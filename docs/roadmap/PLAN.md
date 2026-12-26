@@ -47,6 +47,7 @@ Decisions made 2026-12-26:
 |---|---|---|
 | D60 | New name | **Karchistrate** replaces Archistrate everywhere (Phase R). Organization `karchistrate`, repos `karchistrate-platform` and `karchistrate-workloads`, domain `karchistrate.dev`; `karchistrate.com` and `.io` only redirect to it. Supersedes the names in D1, D2, D3a and D4a; until R.3 the rest of this plan still uses the old ones. |
 | D61 | Capitalization | `karchistrate` for every identifier, **Karchistrate** in prose, `KARCHISTRATE_` for environment variables; never `KArchistrate` |
+| D62 | What is sold | **Not the platform**: a solution that runs on top of it. The platform stays open source. The product gets **its own name**, chosen in 11.4 and not built on Karchistrate; its repo name (D59) is internal. |
 
 > ▶ **Execution unblocked** (2026-12-12): org `archistrate` and domain `archistrate.dev` exist. Start with Step 0.1 (§0 "Session protocol").
 
@@ -964,8 +965,8 @@ The owner decided on it on 2026-12-24. It is created at 7.0; until then there is
   without the product.
 * **When in doubt, start private.** Private code can be published later. Published Apache-2.0 code can't be taken back.
 * It is one more tenant for the platform (Phase 1), which also proves that tenancy works for a repo it can't see.
-* Open: whether the product is the autonomous software development process or the platform itself (S.0, 11.4). The
-  boundary holds either way.
+* The product is a solution on top of the platform, not the platform itself (D62, 2026-12-26). Which one comes first, such as
+  the autonomous software development process, is decided in S.0 and 11.4. The boundary holds either way.
 
 ---
 
@@ -1647,7 +1648,6 @@ workloads commits use the owner's noreply address (checked 2026-12-26). To keep 
 * `karchistrate.dev` has no website yet, so those redirects would end nowhere. Until it has one, a **302** from `@` and `www` to
   `https://github.com/karchistrate`. The rule matches only these two hostnames, never `*.kind`.
 * Verify `karchistrate.dev` for the organization (a TXT record), then set it as the organization's website and both repos'.
-* Give `CLOUDFLARE_API_TOKEN` DNS edit rights on the `karchistrate.dev` zone; R.4 needs them.
 * *Done when:* `curl -sI` on `.com` and `.io`, with and without `www`, shows a 301 to `.dev` with the path kept.
 
 **R.3 Rename in Git, both repos** · L · R (build session) · deps: R.1, E.8 (and E.10, if it's done at all)
@@ -1685,6 +1685,8 @@ workloads commits use the owner's noreply address (checked 2026-12-26). To keep 
 * **Why a rebuild:** kind can't rename a cluster or its nodes, and the local PVs are pinned to node names. 0.3b and 0.8b2 went
   the same way.
 * *Order:*
+  0. Owner: add the `karchistrate.dev` zone to `CLOUDFLARE_API_TOKEN` (edit it, don't roll it; keep `archistrate.dev` until
+     R.5). Then `deploy-cloudflare-dns-tls.sh --check` passes.
   1. Keep the Mac awake (`caffeinate`). Record the baseline: applications, and the 0.9a results.
   2. `cnpg-backups.sh backup`, and wait for each end WAL (0.8b2 lost newer backups by not waiting). ClickHouse backup too.
   3. Delete the cluster. Its Kafka topics and OpenSearch indexes are lost, as in every rebuild.
@@ -2877,13 +2879,14 @@ redaction.
   * the `examples/` catalog as the portfolio entry point
 * **11.3** Upstream contributions: kagent per-agent authorization or an OpenFGA authorizer, the Copilot harness, MCP
   servers.
-* **11.4** Product framing: brand, license strategy for the product (Apache-2.0 core vs. open-core, building on the
+* **11.4** Product framing: the product's own name (D62; clear it before the launch), license strategy for the product (Apache-2.0 core vs. open-core, building on the
   Step 0.8 license ADR), dependency license audit (refresh 0.8's, plus Synapse/MAS AGPL if chosen in 8.1), packaging as an OCI "distribution", SaaS vs. self-hosted, multi-tenant
   realms, whether to promote config documents to CRDs (§1.16), and a custom agent console UI (D33). The SaaS path
   itself is **Phase S**.
 
 ### Phase S: Platform as a service: customer tenancy (larger initiative, after Phase D, prod EKS and 11.4)
-**Goal:** offer Archistrate to customers as a SaaS, probably with a web application. Each customer is isolated, either
+**Goal:** offer the product (D62), a solution running on the platform, to customers as a SaaS, probably with a web application.
+The platform itself isn't sold. Each customer is isolated, either
 in **its own tenant** (a separate installation, account or cluster) or by **isolation inside a shared installation**.
 Which one is the core decision of this phase. "Customer tenant" here is a different thing from Phase 1's workload
 tenant (§1.5 terminology note).
@@ -2898,8 +2901,8 @@ tenant (§1.5 terminology note).
 
 **S.0 🔒 Product definition and glossary** · M · R (with you)
 * Decide what a customer buys:
-  * agents and workloads running on a platform you operate
-  * a dedicated platform instance you manage for them
+  * the solution, running on a platform you operate ★ (D62)
+  * the solution on a dedicated installation you manage for them
   * or both, as tiers
 * Who the customer is (company, team or individual), and the target compliance bar (e.g. SOC 2).
 * Define the terms once: customer, customer tenant, workload tenant, Keycloak realm or organization, atespace, account.
@@ -3103,9 +3106,9 @@ Resolved decisions are in the tables at the top of this file. No open decision b
 | E.7b | done (2026-12-24) | branches `se3/E.7b-scheduled-agent` in both repos (build and verify sessions). Owner decision: an Argo Events calendar (Mondays 06:00 UTC) in front of the `waker`, not kagent's `ScheduledRunService` (ADR 0008 decision 6): same identity, route and rate limit, in Git, no new grant. One slot is one run. Mac: deploy 22 s → verify **23/23** (E.7a's 19 and 4 new; two ticks of one slot gave one kagent session; the real model answered) → teardown 46 s, zero leftovers, idempotent; Ctrl-C during verify deletes `schedule-now`, and Argo CD leaves it alone. No fixes, no `helm upgrade`, no platform app touched. Not proven: a real Monday tick. See [handoffs/E.7b.md](handoffs/E.7b.md). |
 | E.8 | done (2026-12-24) | branches `se3/E.8-approval-gate` in both repos (build and verify sessions). Platform (kind only): [ADR 0011](../adr/0011-approval-gates-for-application-workflows.md), agent namespace `ex-08-approval-gate`, gate namespace `ex-08-approval-gate-workflows` with an approver account, two admission policies and a quota (`kind-argo-workflows-approval-gates`), `WorkflowTemplate` in the `examples` whitelist (`helm upgrade argocd`, revision 11). Workloads: `examples/08-approval-gate`, one Rust binary (MCP tool, notify, publish) and ntfy. Mac: deploy 46 s → verify **52/52** with the full 30 minutes (nothing is published without a person; the agent and the tool server can't approve, change or forge a request; the same request publishes once) → the owner's approval in a browser → teardown 60 s, zero leftovers, idempotent; `02-mcp-actor-jwt` still 20/20, `spark-platform-smoke` succeeded. One fix: the route syncs after its policy. Merged as #187 + archistrate/archistrate-workloads#26. Then, on `se3/E.8-approval-form`: the approval form asks `approve-or-reject` and starts with `choose`, because the owner overlooked the preselected `reject` twice (`verify.sh` **53/53**). See [handoffs/E.8.md](handoffs/E.8.md). |
 | E.9 | not started | |
-| R.0 | in progress | 2026-12-26: organization `karchistrate`, the empty organization `archistrate` holds the old name, repos renamed, old SSH and HTTPS URLs redirect, rulesets and secrets kept, 163/163 Synced/Healthy; mirrors in `~/backups/karchistrate-pre-rename-2026-12-26/`. Display name and organization profile updated. Left: trademark search |
+| R.0 | done (2026-12-26) | organization `karchistrate`, the empty organization `archistrate` holds the old name, repos renamed, old SSH and HTTPS URLs redirect, rulesets and secrets kept, 163/163 Synced/Healthy; mirrors in `~/backups/karchistrate-pre-rename-2026-12-26/`. Display name and organization profile updated; the owner did the trademark search |
 | R.1 | done (2026-12-26) | #9 and karchistrate/karchistrate-workloads#33 merged after a backup of all 6 databases; Argo CD's own image through the bootstrap `helm upgrade` (revision 13). About 5 minutes to 163/163 Synced/Healthy; only finished Jobs still name the old registry. `cnpg-backups.sh backup` timed out on the idle `kagent-db`: `select pg_switch_wal()` archived its end WAL. Do the same in R.4 |
-| R.2 | not started | owner, in Cloudflare |
+| R.2 | done (2026-12-26) | `.com` and `.io`, with and without `www`: 301 to `https://karchistrate.dev`, path and query kept. `karchistrate.dev` and `www`: 302 to the GitHub organization until there is a website. Domain verified on GitHub and set as the website of the organization and both repos. The API token's new zone moved to R.4 |
 | R.3 – R.5 | not started | after E.8/E.10, before Phase 1; R.4 needs 0.9a ★ |
 | K.0 | done (2026-12-20) | approved by the owner; merged as #152 + archistrate/archistrate-workloads#3 (branches `se3/K.0-kafka-markets-design`). Workloads `examples/11-kafka-markets/DESIGN.md` + ADR 0002 (images: native amd64/arm64, tags = hash of the inputs, digest pins with no bot token) + ADR 0003 (Kafka clients and event contracts), both Accepted. Owner decisions (DESIGN §12): chapters confirmed; 10×, with a configurable universe (★ 100) and rate; Iceberg access limited to the example's namespace; new platform ADR 0010 (0009 is C.0's); Cruise Control as a runtime switch, off by default; a separate **Lab** area in the console for every parameter and start/stop of producers and consumers (K.3–K.5; PLAN Phase K aligned). Live Mac: ≈ 9 GiB memory free, Kafka at 27 MiB/broker. Anchor changes: realm roles `kafka-viewer`/`kafka-admin`, `.v1` on every topic and DLQs per source topic, `ex11.lab.state.v1`, `partitioner=murmur2_random`, deterministic sink rotation, `linger.ms` 500 (measured), console structural ACLs only on `ex11.scratch.`, Spark in a platform-owned example namespace. Platform PRs P1–P9 (K.1: P1–P7 + ADR 0010). Refined the same day: break-it experiments (bounded runs, 8 lab consumers, event timeline, the owner's six themes, worked example G6 in K.4) and `ch-sink` as K.7's third ClickHouse path. See [handoffs/K.0.md](handoffs/K.0.md). |
 | K.1 | done (2026-12-20) | merged as #153 + archistrate/archistrate-workloads#4 (branches `se3/K.1-kafka-markets-grants`, `se3/K.1-kafka-markets-generator`). Platform P1–P7 + [ADR 0010](../adr/0010-data-plane-grants-for-application-namespaces.md) (found live: Argo CD needs a platform Role for the Spark chart's ServiceAccount in the namespace); brokers didn't roll; `helm upgrade argocd` rev 6; realm synced. Workloads: Rust workspace, `market-sim` (GBM + factor model + jumps, deterministic, 4 delivery modes, restart replay, bounded runs), `ex11-lab`, 8 schemas, the first image pipeline (native amd64/arm64, `inputs-<hash>`, digest pins, CI check). Owner decision: `rate` is the wall rate at 10×. Mac: deploy → verify 19/19 (4 negative) → restart resumed from its checkpoint → teardown, zero leftovers. After the merge (checked 2026-12-20): root re-enabled, no app pinned to a branch, 141/141 Synced/Healthy on `main`, `kafka-lab` in the workstation's hosts block. See [handoffs/K.1.md](handoffs/K.1.md). |
