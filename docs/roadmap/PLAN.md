@@ -2082,7 +2082,7 @@ and further per theme if either grows
 * Every `LAB.md` experiment is a script under `experiments/` with assertions: predict, break, observe, restore. They
   become Phase 10 eval fixtures.
 * Each run writes `experiments/results/<id>/<UTC>.md` (prediction, parameters, steps, observations, then **your
-  explanation** and the production takeaway). LAB.md quotes the runs worth keeping. This is the portfolio piece.
+  explanation** and the production takeaway). RUNS.md quotes the runs worth keeping. This is the portfolio piece.
 * **K.6a, inside the example's scope:** every experiment that doesn't need `EX11_DISRUPTIVE=1`. It also checks the
   network-isolation lever against kind's NetworkPolicy implementation (DESIGN §11.1).
 * **K.6b, shared-cluster events, in a session of their own:**
