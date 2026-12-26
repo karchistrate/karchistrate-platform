@@ -41,4 +41,4 @@ images:
       platforms: "linux/amd64,linux/arm64"
       args:
         SPARK_BASE_TAG: "4.0.4-scala2.13-java21-python3-ubuntu"
-    digest: "sha256:88913cdb6539dd8de76fcf7726f154af03410f30b1e6d6405d798027ba230ad0"
+    digest: "sha256:aa1d7f0779f0b66a32eec55eb516282a1095c42ad678b7e192da69532db6a5c1"

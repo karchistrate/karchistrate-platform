@@ -33,7 +33,7 @@ images:
       platforms: "linux/amd64,linux/arm64"
       args:
         OPENSEARCH_VERSION: "3.9.0"
-    digest: "sha256:f2a5ebaec05191de769e8543d35f7c253e8366639f0a79e6921a8e922e533680"
+    digest: "sha256:80ee7b154f27c05bfd8daec2c78cea9bd7a6539c9f82ed81116328c3358dd40e"
   - name: opensearch-dashboards
     role: dashboards
     source: "docker.io/opensearchproject/opensearch-dashboards"
