@@ -33,7 +33,7 @@ resources:
   - ../../../../../products/polaris/config-job
 images:
   - name: python
-    newName: ghcr.io/archistrate/images/python
+    newName: ghcr.io/karchistrate/images/python
     newTag: "3.13-slim"
 configMapGenerator:
   - name: polaris-config-payload

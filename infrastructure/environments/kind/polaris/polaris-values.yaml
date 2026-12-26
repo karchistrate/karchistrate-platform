@@ -37,7 +37,7 @@
 replicaCount: 1
 
 image:
-  repository: ghcr.io/archistrate/images/polaris
+  repository: ghcr.io/karchistrate/images/polaris
   tag: "1.8.0"
 
 serviceAccount:

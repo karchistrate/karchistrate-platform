@@ -23,7 +23,7 @@ rbac:
 
 manager:
   image:
-    repository: "ghcr.io/archistrate/images/clickhouse-operator"
+    repository: "ghcr.io/karchistrate/images/clickhouse-operator"
     tag: "v0.0.9"
     pullPolicy: IfNotPresent
   args:

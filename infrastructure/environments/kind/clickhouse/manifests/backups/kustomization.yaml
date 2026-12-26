@@ -13,7 +13,7 @@ resources:
   - external-secrets.yaml
 images:
   - name: python
-    newName: ghcr.io/archistrate/images/python
+    newName: ghcr.io/karchistrate/images/python
     newTag: "3.13-slim"
 patches:
   - target: { kind: CronJob, name: clickhouse-backup }

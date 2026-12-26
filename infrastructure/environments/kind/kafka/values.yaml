@@ -25,10 +25,10 @@ watchNamespaces: [kafka, ex-11-kafka-markets]
 watchAnyNamespace: false
 
 # The controller image is mirrored through GHCR. These fields form
-# ghcr.io/archistrate/images/strimzi-kafka-operator:1.1.0.
+# ghcr.io/karchistrate/images/strimzi-kafka-operator:1.1.0.
 image:
   registry: "ghcr.io"
-  repository: "archistrate/images"
+  repository: "karchistrate/images"
   name: "strimzi-kafka-operator"
   tag: "1.1.0"
 
@@ -55,7 +55,7 @@ operatorNetworkPolicy:
 kafka:
   image:
     registry: "ghcr.io"
-    repository: "archistrate/images"
+    repository: "karchistrate/images"
     name: "strimzi-kafka"
     tagPrefix: "1.1.0"
 
@@ -64,7 +64,7 @@ kafka:
 kafkaExporter:
   image:
     registry: "ghcr.io"
-    repository: "archistrate/images"
+    repository: "karchistrate/images"
     name: "strimzi-kafka"
     tagPrefix: "1.1.0"
 
@@ -73,7 +73,7 @@ kafkaExporter:
 cruiseControl:
   image:
     registry: "ghcr.io"
-    repository: "archistrate/images"
+    repository: "karchistrate/images"
     name: "strimzi-kafka"
     tagPrefix: "1.1.0"
 

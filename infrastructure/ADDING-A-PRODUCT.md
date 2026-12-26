@@ -1470,7 +1470,7 @@ product — e.g. [`environments/dev/keycloak`](environments/dev/keycloak) — an
 
 | Concern | kind | dev / prod (EKS) |
 | --- | --- | --- |
-| **Image registry** | GHCR mirror `ghcr.io/archistrate/images/<img>` | ECR mirror `<acct>.dkr.ecr.<region>.amazonaws.com/<prefix>/<img>` (placeholder acct `111122223333`, region `us-east-1`, prefix `archistrate-dev`) |
+| **Image registry** | GHCR mirror `ghcr.io/karchistrate/images/<img>` | ECR mirror `<acct>.dkr.ecr.<region>.amazonaws.com/<prefix>/<img>` (placeholder acct `111122223333`, region `us-east-1`, prefix `archistrate-dev`) |
 | **Image pull auth** | node kubelet `config.json` (GHCR) | **node IAM role** `AmazonEC2ContainerRegistryReadOnly` — so **drop `imagePullSecrets`** entirely |
 | **Storage** | static local PVs + `no-provisioner` StorageClass pinned to kind workers | **dynamic gp3** via the AWS EBS CSI addon — a dedicated `<product>-gp3-retain` StorageClass (`provisioner: ebs.csi.aws.com`, `reclaimPolicy: Retain`, `encrypted: "true"`), **no static PVs** |
 | **Secrets (ESO)** | per-namespace `kubernetes`-provider `SecretStore` over an in-cluster mock vault, seeded by a `deploy-<product>.sh` script | the **shared `aws-secrets-manager` `ClusterSecretStore`** (AWS Secrets Manager via **EKS Pod Identity**). `ExternalSecret`s reference it **directly** — **no per-namespace `ServiceAccount` / reader `Role` / `SecretStore`**. Store one JSON secret `archistrate-dev/<product>` and address keys with `remoteRef.property` |

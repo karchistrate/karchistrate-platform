@@ -27,7 +27,7 @@ extraArgs:
   - --dns01-recursive-nameservers=1.1.1.1:53,8.8.8.8:53
   - --dns01-recursive-nameservers-only
 image:
-  repository: "ghcr.io/archistrate/images/cert-manager-controller"
+  repository: "ghcr.io/karchistrate/images/cert-manager-controller"
   tag: "v1.21.3"
 resources:
   requests: { cpu: 10m, memory: 64Mi }
@@ -43,7 +43,7 @@ prometheus:
 webhook:
   replicaCount: 1
   image:
-    repository: "ghcr.io/archistrate/images/cert-manager-webhook"
+    repository: "ghcr.io/karchistrate/images/cert-manager-webhook"
     tag: "v1.21.3"
   resources:
     requests: { cpu: 10m, memory: 32Mi }
@@ -52,7 +52,7 @@ webhook:
 cainjector:
   replicaCount: 1
   image:
-    repository: "ghcr.io/archistrate/images/cert-manager-cainjector"
+    repository: "ghcr.io/karchistrate/images/cert-manager-cainjector"
     tag: "v1.21.3"
   resources:
     requests: { cpu: 10m, memory: 64Mi }
@@ -60,10 +60,10 @@ cainjector:
 
 acmesolver:
   image:
-    repository: "ghcr.io/archistrate/images/cert-manager-acmesolver"
+    repository: "ghcr.io/karchistrate/images/cert-manager-acmesolver"
     tag: "v1.21.3"
 
 startupapicheck:
   image:
-    repository: "ghcr.io/archistrate/images/cert-manager-startupapicheck"
+    repository: "ghcr.io/karchistrate/images/cert-manager-startupapicheck"
     tag: "v1.21.3"

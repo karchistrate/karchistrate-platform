@@ -33,7 +33,7 @@ keeper:
 clickhouse:
   enabled: true
   image:
-    repository: ghcr.io/archistrate/images/clickhouse-server
+    repository: ghcr.io/karchistrate/images/clickhouse-server
   meta:
     name: clickhouse
   spec:

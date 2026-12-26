@@ -58,7 +58,7 @@ PodMonitor (Apache-2.0).
 ## Container images
 
 [scripts/staging/mirror-images.sh](scripts/staging/mirror-images.sh) copies these upstream images **unmodified**
-(all architectures) to `ghcr.io/archistrate/`. The lists live in `infrastructure/images/*/images.yaml`. Each image
+(all architectures) to `ghcr.io/karchistrate/`. The lists live in `infrastructure/images/*/images.yaml`. Each image
 carries its upstream licenses. For the copyleft components, the corresponding source is the upstream source at the
 same tag: [grafana/grafana](https://github.com/grafana/grafana) for Grafana (AGPL-3.0), and the Alpine, BusyBox,
 Debian and Ubuntu source archives for the base OS layers. If a copyleft component is ever patched or rebuilt here, its source

@@ -360,8 +360,8 @@ only through kubelet credential-provider exec plugins.
   kubelet's own GHCR auth (`/var/lib/kubelet/config.json`) does not apply to
   atelet. The kind harness images are pinned by digest, and must be public
   (GitHub → package → Package settings → Change visibility):
-  - `ghcr.io/archistrate/images/golang-adk` (GHCR mirror)
-  - `ghcr.io/archistrate/images/kagent-codex-harness` (GHCR mirror)
+  - `ghcr.io/karchistrate/images/golang-adk` (GHCR mirror)
+  - `ghcr.io/karchistrate/images/kagent-codex-harness` (GHCR mirror)
   - `ghcr.io/kagent-dev/kagent/claude-harness` (upstream, same digest as the
     mirror: it bundles the proprietary Claude Code CLI, so the
     `kagent-claude-harness` mirror must not be public; ADR 0007)

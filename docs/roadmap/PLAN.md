@@ -41,6 +41,13 @@ Decisions made 2026-12-06:
 | D36 | Argo CD project for examples | **Explained in §4 Phase E**; restricted `examples` AppProject ★ (pending your OK) |
 | D44 | Postgres corruption scenario | It's **an example** of a general "recovery-aware agents" capability (§1.15) |
 
+Decisions made 2026-12-26:
+
+| # | Decision | Answer |
+|---|---|---|
+| D60 | New name | **Karchistrate** replaces Archistrate everywhere (Phase R). Organization `karchistrate`, repos `karchistrate-platform` and `karchistrate-workloads`, domain `karchistrate.dev`; `karchistrate.com` and `.io` only redirect to it. Supersedes the names in D1, D2, D3a and D4a; until R.3 the rest of this plan still uses the old ones. |
+| D61 | Capitalization | `karchistrate` for every identifier, **Karchistrate** in prose, `KARCHISTRATE_` for environment variables; never `KArchistrate` |
+
 > ▶ **Execution unblocked** (2026-12-12): org `archistrate` and domain `archistrate.dev` exist. Start with Step 0.1 (§0 "Session protocol").
 
 Open decisions are in **§6 Decision log**. Defaults marked ★ are what this plan assumes unless you change them.
@@ -973,6 +980,9 @@ likely land in **month 2**. The plan is ordered so each phase ships something de
 **Detour (added 2026-12-20): Phase K (Kafka streaming lab) and Phase C (ClickHouse product)** run next, after E.1b and
 before E.2. They're off the critical path and add **~2–3 weeks**. See "Detour" after Phase E.
 
+**Detour (added 2026-12-26): Phase R (rename to Karchistrate).** R.0–R.2 secure the names now; R.3–R.5 rename the platform after
+E.8/E.10 and before Phase 1. See "Phase R" after Phase E.
+
 **Why examples come before the SDLC scaffolding (your question).** I considered moving the SDLC scaffolding
 (golden-path charts 1.6, scaffolder 2.5) earlier and recommend **against** it. A scaffolder freezes patterns into
 templates, and the patterns aren't proven yet. The canonical approach is to *pave the cowpath*:
@@ -1555,6 +1565,149 @@ kubectl, argocd, helm, yq, crane), so the repo builds on any machine or in Codes
 
 Examples E.1–E.4 are the **minimum** before Phase 1. The rest can interleave with Phases 1–4, whenever you want to
 explore something.
+
+### Phase R: rename to Karchistrate (detour, added 2026-12-26)
+**Goal:** the name "Archistrate" becomes **Karchistrate** everywhere: GitHub, images, domains, cluster, code and docs. The
+owner wants less risk that someone else's trademark forces a rename later. Protecting the name himself matters less.
+
+**When.** R.0–R.2 run now: they secure the names. R.3–R.5 run after E.8 and the optional E.10, and before Phase 1, which
+adds many new labels, API groups and hostnames. E.9 needs Phase 1, so it comes after the rename. ★ Run 0.9a before R.4: its
+suite is the acceptance check of the rebuild.
+
+**Capitalization (D61):**
+
+| Form | Where |
+|---|---|
+| `karchistrate` | GitHub login, repos, images, domains, Kubernetes names, labels, paths. Image references and Kubernetes names must be lowercase |
+| **Karchistrate** | prose, titles, the organization's display name: "Karchistrate Platform" |
+| `KARCHISTRATE_` | environment variables |
+| never `KArchistrate` or `KarchiStrate` | a capital A shows the old name inside the new one, which is what the rename moves away from |
+
+**History is safe.** Renaming an organization or a repo rewrites no commit: hashes, authors, PRs, issues and stars stay, and so
+does the contribution graph, which matches commits by author email. All 234 platform commits (since 2024-12-23) and all 32
+workloads commits use the owner's noreply address (checked 2026-12-26). To keep it that way:
+* rename; never re-create a repo, and never rewrite history to remove the old name
+* keep `archistrate-platform-archive`: it holds the original PRs #1–#192. It isn't renamed
+
+**What the organization rename breaks:**
+
+| Thing | After the rename |
+|---|---|
+| Git and web URLs of the repos | redirect, until someone creates a repo with the old owner and name. Argo CD keeps syncing through the redirect |
+| `ghcr.io/archistrate/*` | the packages move to `ghcr.io/karchistrate/*`; pulls from the old name answer 404 (checked 2026-12-26). **R.1 fixes this** |
+| `github.com/archistrate` (the profile), `api.github.com/…/archistrate/…` | 404 |
+| The name `archistrate` | free for anyone, so R.0 takes it back |
+
+**R.0 🔒 Rename the organization and the repos** · S · E (human-led) · deps: none · **now**
+* *Done 2026-12-26:* both repo descriptions rewritten. `karchistrate` was free on GitHub, npm, PyPI, crates.io and Docker Hub.
+* *Before:*
+  * `git clone --mirror` of both repos into `~/backups/`.
+  * Prepare R.1's changes locally, but don't push them: a branch push starts `mirror-images`, which can't write to
+    `ghcr.io/karchistrate` yet.
+  * Search USPTO, EUIPO and WIPO for `karchistrate`, `archistrate` and similar names in software classes (9, 42). One added
+    letter lowers the risk but doesn't remove it: trademarks are compared by similarity, not by exact match. A finding here is
+    cheap; after R.4 it isn't.
+* *Owner, in the browser:*
+  1. Organization → Settings → Danger zone → **Rename organization** → `karchistrate`. The API can't do this.
+  2. Right away, create an empty free organization named `archistrate`. It keeps strangers from taking over the redirects.
+     **Never create a repo in it**: one with an old name would break that repo's redirect.
+  3. Display name `Karchistrate`; description and the `.github` repo's description likewise.
+* *Then:*
+  * `gh repo rename karchistrate-platform -R karchistrate/archistrate-platform`, and the same for `karchistrate-workloads`.
+    `.github` keeps its name.
+  * `git remote set-url origin …` in the clones on the workstation (worktrees share it) and on the Mac. The directories keep
+    their names until R.4/R.5.
+  * `profile/README.md` in `.github`: name and links.
+* *Done when:* the old SSH and HTTPS URLs still answer `git ls-remote`; Argo CD refreshes without errors; the Actions policy,
+  rulesets, two-factor rule and both secrets (`GHCR_TOKEN`, `MIRROR_IMAGES_PR_TOKEN`) survived; R.1 is under way.
+
+**R.1 Image references → `ghcr.io/karchistrate`** · S · E · deps: R.0 · **in the same sitting as R.0**
+* **Why it can't wait:** the kind cluster runs 174 container references from `ghcr.io/archistrate`. The 167 with
+  `IfNotPresent` run from the nodes' caches, but the 7 with `Always` (Keycloak, Argo Workflows, the Argo Events webhook) fail
+  at their next restart. A stranger's `quickstart.sh` fails at once, and so do the image workflows.
+* *Tasks:*
+  * Platform: `registry.target`; the 99 lines with `ghcr.io/archistrate`; and the 26 split ones (`repository:
+    archistrate/images/…`) that a search for `ghcr.io/archistrate` misses.
+  * Workloads: manifests, `images.yaml` and `lib.sh`. **Not** the two defaults in `kafka-console`'s Rust code: they're image
+    inputs and would trigger a rebuild. The manifest overrides them; R.3 changes them.
+  * **Leave every `repoURL` alone.** The AppProjects allow exactly the current URL, and the redirect serves it (0.3a's incident).
+  * Digests don't change, so nothing is rebuilt.
+* *Before the merge:* pull every new reference anonymously (`crane manifest`), because a private package stops the rollout
+  (0.3a, 0.3b). Take a `cnpg-backups.sh backup`: the merge auto-syncs and restarts nearly every pod, databases included.
+* *After the merge:* the Argo CD image is set in `kind/bootstrap/values.yaml`, so re-run the bootstrap `helm upgrade`. Sync
+  examples that are deployed.
+* *Done when:* no running pod uses `ghcr.io/archistrate`, all apps are Synced/Healthy, and `mirror-images` and `build-images`
+  pass on `main`.
+
+**R.2 Domains** · S · E (human-led) · deps: R.0 · **now**
+* The three zones exist in Cloudflare (`karchistrate.dev`, `.com`, `.io`). As with D4a, only `.dev` ever appears in labels, API
+  groups and hostnames.
+* `.com` and `.io` → `.dev`: in each zone, proxied placeholder records for `@` and `www` (`AAAA 100::`), plus one Redirect Rule:
+  all requests → `concat("https://karchistrate.dev", http.request.uri.path)`, 301, keep the query string.
+* `karchistrate.dev` has no website yet, so those redirects would end nowhere. Until it has one, a **302** from `@` and `www` to
+  `https://github.com/karchistrate`. The rule matches only these two hostnames, never `*.kind`.
+* Verify `karchistrate.dev` for the organization (a TXT record), then set it as the organization's website and both repos'.
+* Give `CLOUDFLARE_API_TOKEN` DNS edit rights on the `karchistrate.dev` zone; R.4 needs them.
+* *Done when:* `curl -sI` on `.com` and `.io`, with and without `www`, shows a 301 to `.dev` with the path kept.
+
+**R.3 Rename in Git, both repos** · L · R (build session) · deps: R.1, E.8 (and E.10, if it's done at all)
+* *Context pack:* this phase, [0.3a](handoffs/0.3a.md) and [0.8b2](handoffs/0.8b2.md) handoffs, [identifier-inventory.md](identifier-inventory.md).
+* *Size (2026-12-26):* platform 585 files / 2,422 lines, workloads 156 files / 395 lines. Most of it is mechanical.
+* **Rewrite with a guard**, because `karchistrate` contains `archistrate` and a second pass would write `kkarchistrate`:
+  `s/(?<![Kk])archistrate/karchistrate/g`, and the same for `Archistrate` and `ARCHISTRATE`. Search for leftovers with the same
+  guard (`git grep -P`).
+* *What changes:*
+
+  | Family | Examples |
+  |---|---|
+  | Repo URLs | ~500 `repoURL` lines in the ApplicationSets, the bootstrap `sourceRepos`, schema `$id`s |
+  | Hostnames and OIDC issuer | `*.kind.archistrate.dev`, `iam.kind.archistrate.dev/realms/platform`, `github-webhooks.archistrate.dev` |
+  | Labels, annotations, API groups | `platform.…/trust-bundle`, `examples.platform.…/name`, `config.autonomous.…/v1alpha1` |
+  | kind cluster | cluster, context, node names in the local PVs, `archistrate-gateway`, `archistrate-tls`, the CA names |
+  | dev/prod (Git only, nothing is deployed) | `archistrate-<env>` for EKS, ECR, S3, IAM and Secrets Manager; the Terraform state names |
+  | Paths and variables | `/etc/archistrate/…`, `~/.config/archistrate`, `~/.local/state/archistrate`, `ARCHISTRATE_*` |
+  | Event types | `dev.archistrate.ex07.…`, `dev.archistrate.ex11.…`, in Rust, Python and the schemas together |
+  | File names | `kind/scripts/archistrate-gateway*.yaml`; `events/schemas/archistrate.dev/`, `workflows/archistrate.dev/` |
+
+* *What stays:* the handoffs, `move-manifest.md`, `identifier-inventory.md` and finished plan steps: they're history. This
+  plan's open steps and the ADRs' current identifiers do change. A short ADR 0012 records the rename.
+* The hosts block: `lib-hosts.sh` must also remove an old `# BEGIN archistrate` block, as 0.3a did for `devenv-kind`.
+* Changing Rust code, schemas and Cargo files changes the inputs of every workloads image: rebuild and re-pin them
+  (`scripts/images/pin.sh`).
+* `senglehardt/devenv`: `archistrate/kind-owner.env` and its directory, `steve.code-workspace`, the READMEs.
+* Rebase or close the two trademark drafts (archistrate/archistrate-platform#1, archistrate/archistrate-workloads#29).
+* **Merge neither PR before R.4 starts.** The live cluster syncs `main`; new labels, issuer and node names can't be applied to
+  a running cluster piece by piece.
+* *Done when:* `validate-helm.sh kind dev prod`, `terraform validate` and the workloads CI pass, and no unguarded old name is
+  left outside the list above.
+
+**R.4 🔒 Rebuild the kind cluster under the new name** · M · R (verify session) · deps: R.2, R.3, ★ 0.9a
+* **Why a rebuild:** kind can't rename a cluster or its nodes, and the local PVs are pinned to node names. 0.3b and 0.8b2 went
+  the same way.
+* *Order:*
+  1. Keep the Mac awake (`caffeinate`). Record the baseline: applications, and the 0.9a results.
+  2. `cnpg-backups.sh backup`, and wait for each end WAL (0.8b2 lost newer backups by not waiting). ClickHouse backup too.
+  3. Delete the cluster. Its Kafka topics and OpenSearch indexes are lost, as in every rebuild.
+  4. On the Mac: rename the clone, which carries `local_mount/` and with it the RustFS data; move `~/.config/archistrate` and
+     `~/.local/state/archistrate`. The same two directories on the workstation.
+  5. Merge both R.3 PRs. Run `deploy-kind-argocd.sh` with the owner profile. It creates the DNS records and orders a new Let's
+     Encrypt certificate for `*.kind.karchistrate.dev`.
+  6. `sync-keycloak-realm.sh`: the restored realm still has the old redirect URLs. Then `use-cluster.sh fetch-remote`, a new
+     hosts block and `trust-ca` on the workstation.
+  7. Search the restored databases for the old hostnames: Keycloak clients, Polaris catalogs, Agent Registry entries, Grafana.
+  8. Owner: point the Cloudflare tunnel route at `karchistrate-gateway` and `github-webhooks.karchistrate.dev`.
+* *Rollback:* the old `main` commit and the same backups rebuild the old cluster. Keep the old DNS records until R.5.
+* *Done when:* all apps are Synced/Healthy, the 6 databases are restored and archiving, sign-in works on every web UI, the 0.9a
+  suite matches the baseline, and `kubectl get … -A -o yaml` finds no old name outside restored history.
+
+**R.5 Clean up** · S · E · deps: R.4
+* Workstation: finish or delete the 11 extra workloads worktrees *before* renaming the clones, then run `git worktree repair` for
+  the ones that stay. Update the VS Code workspace, and re-store the Copilot memories that cite old names.
+* Remove the old local CA from the trust stores, and the old `*.kind.archistrate.dev` record and tunnel hostname.
+* `archistrate.dev`, `.io` and `.ai` → 301 to `karchistrate.dev`. Before each renewal, decide whether to let them lapse. Keep the
+  empty `archistrate` organization as long as old links may exist.
+* The stranger check of 0.8c3, on a fresh machine, now under the new name.
+* *Done when:* a guarded search over the three repos finds only history, and a stranger's `quickstart.sh` works.
 
 ### Detour (added 2026-12-20): Kafka streaming lab (Phase K) and ClickHouse (Phase C)
 **Why here.** The owner asked for these on 2026-12-20, after E.1b. Neither phase needs agents, tenancy or E.2–E.9,
@@ -2909,6 +3062,8 @@ Resolved decisions are in the tables at the top of this file. No open decision b
 | Agent escapes guardrails via CI edits | App without `workflows` permission; CODEOWNERS; rulesets |
 | Identifier migration breaks live selectors | full kind rebuild in 0.3b; backups taken in 0.1 |
 | Cost runaway | agentgateway budgets per actor, plus a global ceiling and alerts |
+| The organization rename breaks image pulls (`ghcr.io/archistrate` answers 404) | R.1 in the same sitting as R.0; anonymous pull check and database backup before its merge |
+| Someone takes the freed name `archistrate` and overrides the redirects | an empty organization holds it right after the rename (R.0) |
 | The Phase K/C detour delays the MVP | both phases have done-when checks and are off the critical path; E.2 resumes after them; K.6 splits per theme if needed |
 | The ClickHouse Operator is pre-1.0 (alpha CRDs) | C.0 pins versions, sets a CRD upgrade policy and records the Altinity exit path; data lives on PVCs and in S3 backups |
 | kind can't run the Kafka lab, Spark and ClickHouse at once | low default rates, Spark and generators toggled from the console, a budget set in K.0/C.0; Kafka PVs are only 1 Gi (retention.bytes, or a PV PR) |
@@ -2948,6 +3103,10 @@ Resolved decisions are in the tables at the top of this file. No open decision b
 | E.7b | done (2026-12-24) | branches `se3/E.7b-scheduled-agent` in both repos (build and verify sessions). Owner decision: an Argo Events calendar (Mondays 06:00 UTC) in front of the `waker`, not kagent's `ScheduledRunService` (ADR 0008 decision 6): same identity, route and rate limit, in Git, no new grant. One slot is one run. Mac: deploy 22 s → verify **23/23** (E.7a's 19 and 4 new; two ticks of one slot gave one kagent session; the real model answered) → teardown 46 s, zero leftovers, idempotent; Ctrl-C during verify deletes `schedule-now`, and Argo CD leaves it alone. No fixes, no `helm upgrade`, no platform app touched. Not proven: a real Monday tick. See [handoffs/E.7b.md](handoffs/E.7b.md). |
 | E.8 | done (2026-12-24) | branches `se3/E.8-approval-gate` in both repos (build and verify sessions). Platform (kind only): [ADR 0011](../adr/0011-approval-gates-for-application-workflows.md), agent namespace `ex-08-approval-gate`, gate namespace `ex-08-approval-gate-workflows` with an approver account, two admission policies and a quota (`kind-argo-workflows-approval-gates`), `WorkflowTemplate` in the `examples` whitelist (`helm upgrade argocd`, revision 11). Workloads: `examples/08-approval-gate`, one Rust binary (MCP tool, notify, publish) and ntfy. Mac: deploy 46 s → verify **52/52** with the full 30 minutes (nothing is published without a person; the agent and the tool server can't approve, change or forge a request; the same request publishes once) → the owner's approval in a browser → teardown 60 s, zero leftovers, idempotent; `02-mcp-actor-jwt` still 20/20, `spark-platform-smoke` succeeded. One fix: the route syncs after its policy. Merged as #187 + archistrate/archistrate-workloads#26. Then, on `se3/E.8-approval-form`: the approval form asks `approve-or-reject` and starts with `choose`, because the owner overlooked the preselected `reject` twice (`verify.sh` **53/53**). See [handoffs/E.8.md](handoffs/E.8.md). |
 | E.9 | not started | |
+| R.0 | in progress | 2026-12-26: organization `karchistrate`, the empty organization `archistrate` holds the old name, repos renamed, old SSH and HTTPS URLs redirect, rulesets and secrets kept, 163/163 Synced/Healthy; mirrors in `~/backups/karchistrate-pre-rename-2026-12-26/`. Left: display name, organization profile, trademark search |
+| R.1 | in progress | branches `se3/R.1-ghcr-namespace` in both repos (not merged). Confirmed: `ghcr.io/archistrate/*` answers 404 since the rename; every new reference pulls anonymously |
+| R.2 | not started | owner, in Cloudflare |
+| R.3 – R.5 | not started | after E.8/E.10, before Phase 1; R.4 needs 0.9a ★ |
 | K.0 | done (2026-12-20) | approved by the owner; merged as #152 + archistrate/archistrate-workloads#3 (branches `se3/K.0-kafka-markets-design`). Workloads `examples/11-kafka-markets/DESIGN.md` + ADR 0002 (images: native amd64/arm64, tags = hash of the inputs, digest pins with no bot token) + ADR 0003 (Kafka clients and event contracts), both Accepted. Owner decisions (DESIGN §12): chapters confirmed; 10×, with a configurable universe (★ 100) and rate; Iceberg access limited to the example's namespace; new platform ADR 0010 (0009 is C.0's); Cruise Control as a runtime switch, off by default; a separate **Lab** area in the console for every parameter and start/stop of producers and consumers (K.3–K.5; PLAN Phase K aligned). Live Mac: ≈ 9 GiB memory free, Kafka at 27 MiB/broker. Anchor changes: realm roles `kafka-viewer`/`kafka-admin`, `.v1` on every topic and DLQs per source topic, `ex11.lab.state.v1`, `partitioner=murmur2_random`, deterministic sink rotation, `linger.ms` 500 (measured), console structural ACLs only on `ex11.scratch.`, Spark in a platform-owned example namespace. Platform PRs P1–P9 (K.1: P1–P7 + ADR 0010). Refined the same day: break-it experiments (bounded runs, 8 lab consumers, event timeline, the owner's six themes, worked example G6 in K.4) and `ch-sink` as K.7's third ClickHouse path. See [handoffs/K.0.md](handoffs/K.0.md). |
 | K.1 | done (2026-12-20) | merged as #153 + archistrate/archistrate-workloads#4 (branches `se3/K.1-kafka-markets-grants`, `se3/K.1-kafka-markets-generator`). Platform P1–P7 + [ADR 0010](../adr/0010-data-plane-grants-for-application-namespaces.md) (found live: Argo CD needs a platform Role for the Spark chart's ServiceAccount in the namespace); brokers didn't roll; `helm upgrade argocd` rev 6; realm synced. Workloads: Rust workspace, `market-sim` (GBM + factor model + jumps, deterministic, 4 delivery modes, restart replay, bounded runs), `ex11-lab`, 8 schemas, the first image pipeline (native amd64/arm64, `inputs-<hash>`, digest pins, CI check). Owner decision: `rate` is the wall rate at 10×. Mac: deploy → verify 19/19 (4 negative) → restart resumed from its checkpoint → teardown, zero leftovers. After the merge (checked 2026-12-20): root re-enabled, no app pinned to a branch, 141/141 Synced/Healthy on `main`, `kafka-lab` in the workstation's hosts block. See [handoffs/K.1.md](handoffs/K.1.md). |
 | K.2a | done (2026-12-20) | merged as #155 + archistrate/archistrate-workloads#6 (branches `se3/K.2-kafka-metrics`, `se3/K.2-kafka-console`). K.2 split into K.2a/K.2b (owner). Image build cache (cargo-chef + GHA cache, `main` warms it; owner: release builds everywhere, no LTO): warm rebuild 1.6–2.5 min/arch vs 7–8.5 cold. P8: metrics reporter + Kafka Exporter (brokers rolled once), dashboards, PodMonitor, Prometheus grant (ADR 0010 monitoring row). Console: Rust BFF + React SPA behind oauth2-proxy at `kafka-lab`; Mac: deploy 58 s → verify **34/34** (viewer walks cluster → topic → partition; nobody 403; BFF 401 ×3) → teardown 35 s, zero leftovers, idempotent. Found: reporter labels sanitize `.`→`_`; KRaft metadata's controller id is random (UI shows the quorum leader). After the merge (checked 2026-12-20): root re-enabled, no app pinned to a branch, 143/143 Synced/Healthy on `main` (141 + the two P8 elements), the brokers didn't roll again; the example redeployed from workloads `main` verifies 34/34 and is left running for the owner. Workloads `main`'s images run warmed the build cache for both images × arches (cache-only, nothing pushed). See [handoffs/K.2a.md](handoffs/K.2a.md). |
