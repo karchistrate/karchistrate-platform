@@ -132,7 +132,7 @@ scripts/bootstrap/deploy-rustfs.sh kind
 
 # Ad-hoc admin with the rc CLI and the root keys (the pod label passes the
 # NetworkPolicy).
-kubectl -n rustfs run rc --rm -it --restart=Never --image=ghcr.io/archistrate/images/rc:v0.1.38 \
+kubectl -n rustfs run rc --rm -it --restart=Never --image=ghcr.io/karchistrate/images/rc:v0.1.38 \
   --labels=app=rustfs-iam --env=HOME=/tmp --command -- sh
 #   rc alias set root https://rustfs-svc.rustfs.svc.cluster.local:9000 <root-access-key> <root-secret-key> --insecure
 #   rc admin user list root

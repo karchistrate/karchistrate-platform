@@ -36,7 +36,7 @@ environments/dev/
 | --- | --- | --- |
 | Secrets backend | kubernetes-provider `SecretStore` over an in-cluster mock vault (seeded by scripts) | **AWS Secrets Manager** via a shared `aws-secrets-manager` **ClusterSecretStore** (EKS Pod Identity) |
 | Storage | static local-path PVs pinned to workers | **gp3** EBS, dynamically provisioned (Retain for roots of trust) |
-| Image registry | GHCR mirror (`ghcr.io/archistrate/images/...`) | **ECR** (`<account>.dkr.ecr.us-east-1.amazonaws.com/archistrate-dev/...`) |
+| Image registry | GHCR mirror (`ghcr.io/karchistrate/images/...`) | **ECR** (`<account>.dkr.ecr.us-east-1.amazonaws.com/archistrate-dev/...`) |
 | Image pull auth | kubelet `config.json` | node IAM role (`AmazonEC2ContainerRegistryReadOnly`) |
 | Hostnames | `*.kind.archistrate.dev` (Cloudflare DNS only → LAN IP, or `/etc/hosts`) | `*.dev.example.com` (Route53 + ACM/CA-signed TLS) |
 | Argo CD OIDC | Let's Encrypt cert, verified | CA-signed cert, no skip-verify |

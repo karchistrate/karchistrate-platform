@@ -573,7 +573,7 @@ grafana-mcp. Upstream ships no migration path, so the upgrade is a **re-install*
 
 Tracked/mirrored in
 [images/kagent/images.yaml](../../infrastructure/images/kagent/images.yaml)
-(mirrored to `ghcr.io/archistrate/images/<name>:<tag>`; the values files reference
+(mirrored to `ghcr.io/karchistrate/images/<name>:<tag>`; the values files reference
 the mirror). Image-pull auth is node-level (kubelet `config.json`), so no
 `imagePullSecrets` are used.
 
