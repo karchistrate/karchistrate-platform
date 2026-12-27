@@ -64,18 +64,25 @@ HOSTS=(--add-host "iam.kind.archistrate.dev:$GATEWAY_IP"
        --add-host "kafka-oauth-broker-1.kind.archistrate.dev:$GATEWAY_IP"
        --add-host "kafka-oauth-broker-2.kind.archistrate.dev:$GATEWAY_IP")
 
-echo "==> Producing 3 messages to '$TOPIC'..."
-printf 'oauth-msg-1\noauth-msg-2\noauth-msg-3\n' | \
+# This run's own messages: older ones in the topic prove nothing.
+RUN="oauth-$(date +%s)-$$"
+echo "==> Producing 3 messages to '$TOPIC' ($RUN)..."
+printf '%s\n' "$RUN-1" "$RUN-2" "$RUN-3" | \
   docker run --rm -i --network host "${HOSTS[@]}" -v "$WORK:/work" \
     --entrypoint /opt/kafka/bin/kafka-console-producer.sh "$IMAGE" \
     --bootstrap-server kafka-oauth.kind.archistrate.dev:9095 --topic "$TOPIC" \
     --producer.config /work/client-oauth.properties
 
+# The consumer reads until 20 s pass without a message. Its exit code doesn't tell
+# whether it read anything, so look for the messages.
 echo "==> Consuming from '$TOPIC' (group '$GROUP')..."
-docker run --rm -i --network host "${HOSTS[@]}" -v "$WORK:/work" \
+CONSUMED="$(docker run --rm -i --network host "${HOSTS[@]}" -v "$WORK:/work" \
   --entrypoint /opt/kafka/bin/kafka-console-consumer.sh "$IMAGE" \
   --bootstrap-server kafka-oauth.kind.archistrate.dev:9095 --topic "$TOPIC" --group "$GROUP" \
-  --from-beginning --max-messages 3 --timeout-ms 20000 \
-  --consumer.config /work/client-oauth.properties
+  --from-beginning --timeout-ms 20000 \
+  --consumer.config /work/client-oauth.properties)" || true
+grep -F "$RUN-" <<<"$CONSUMED" || true
+READ="$(grep -cxE "$RUN-[123]" <<<"$CONSUMED" || true)"
+(( READ >= 3 )) || { echo "Error: read $READ of the 3 messages back." >&2; exit 1; }
 
 echo "==> OAuth smoke test complete."
