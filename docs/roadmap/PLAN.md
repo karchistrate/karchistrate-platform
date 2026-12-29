@@ -79,7 +79,10 @@ Open decisions are in **§6 Decision log**. Defaults marked ★ are what this pl
 3. **Design steps (🔒 ADR)** end with a draft for your approval. The matching build step starts only after you approve.
 4. **End every session with a handoff.** Update the §8 row (status, date, branch or PR, one-line result). For M/L steps,
    also write `docs/roadmap/handoffs/<step>.md` (≤ 30 lines: what changed, how it was verified, open issues, the exact
-   next action). The next session reads the handoff, not the old transcript.
+   next action). "How it was verified" names the suites of the changed paths (`scripts/live-verify.sh suites
+   platform|workloads` in archistrate-workloads) and their result, or says why they didn't run. A product upgrade isn't done
+   without them ([UPGRADING.md §F](../../infrastructure/UPGRADING.md#f-verify--promote)). The next session reads the handoff,
+   not the old transcript.
 5. **One branch per step** (`se3/<step>-<slug>`). Commit or push only when you ask (repo convention).
 6. **If a step grows past its size**, stop, split it into `a`/`b` in this file, write the handoff, and continue in a new
    session.
@@ -1360,7 +1363,7 @@ hostname move alone touches ~200 files) · R · deps: 0.1b · (can run in parall
 * Not chosen: a public tunnel route per UI. It would put every sign-in page on the internet.
 * *Done when:* the phone signs in to one UI over cellular, and the same URL doesn't answer with the VPN off.
 
-**0.9 Continuous regression: what was verified stays verified** · deps: E.8 · 0.9a and 0.9b are done, 0.9c is in progress; 0.9c and 0.9d run before R.3
+**0.9 Continuous regression: what was verified stays verified** · deps: E.8 · 0.9a and 0.9b are done, 0.9c is built and waits for its verify session; 0.9c and 0.9d run before R.3
 * **Why:** every K, C and E step was verified once, by a session. Nothing runs those checks again, so a later platform
   change can break an example without anyone noticing.
 * **0.9a The suite, by hand** · M · R. `scripts/verify-all.sh` in archistrate-workloads runs, one after another: Argo CD
@@ -1386,6 +1389,17 @@ hostname move alone touches ~200 files) · R · deps: 0.1b · (can run in parall
 * **0.9c Before a merge, optional** · M · R. A map from paths to suites (`kafka/` → `11-kafka-markets`, `07-ambient-agent`). The
   runner tests the branch on request and posts the commit status `live-verify` in both repos. It isn't a
   required check; the handoff template asks for the suites of the changed paths.
+  * **As built:** `scripts/live-verify.sh` in archistrate-workloads, with a map for each repo. The request is a comment,
+    `/live-verify <full commit>`, on a pull request from a branch of the repo itself; only the owner's count. The workstation
+    asks GitHub every 5 minutes. A path that the map doesn't know runs every suite and makes the status `error`.
+  * **A platform branch is pinned** (approved by the owner 2026-12-29): the root Application is paused, and the commit's
+    ApplicationSets are applied wave by wave with the commit as `targetRevision`. To undo it, the root gets its auto-sync back
+    and is asked to sync until everything is on `main`. A Job on the cluster does that if the workstation is gone and the
+    lock has run out.
+  * **The six database Applications stay on `main`.** Changing their source drops the setting for their backups, which only
+    the cluster has. This was found after the approval.
+  * **Upgrades that can't be undone are refused** (owner's decision): going back to `main` would be a downgrade. Those are
+    merged after a backup, and their suites run right after (UPGRADING.md §F).
 * **0.9d Fresh cluster, weekly** · M · R · deps: 0.9b. A kind cluster from nothing with fewer tiers, which finds what an
   existing cluster hides: ordering, missing seeds, deadlocks. One script: create, wait for the apps, run the suites that fit,
   delete, report like 0.9b.
@@ -1731,7 +1745,8 @@ workloads commits use the owner's noreply address (checked 2026-12-26). To keep 
      Mac in this step. Then keep the Mac awake (`caffeinate`) and record the baseline: applications, and a new full 0.9a run.
   2. `cnpg-backups.sh backup`, and wait for each end WAL (0.8b2 lost newer backups by not waiting). ClickHouse backup too.
      Then disable the weekly timer, before the cluster is deleted: `systemctl --user disable --now
-     archistrate-weekly-run.timer` on the workstation. It stays off until R.5.
+     archistrate-weekly-run.timer` on the workstation. It stays off until R.5. The same for
+     `archistrate-live-verify.timer`, if it is enabled.
   3. Delete the cluster. Its Kafka topics and OpenSearch indexes are lost, as in every rebuild.
   4. On the Mac: rename the clone, which carries `local_mount/` and with it the RustFS data; move `~/.config/archistrate` and
      `~/.local/state/archistrate`. The same two directories on the workstation.
@@ -3189,7 +3204,8 @@ Resolved decisions are in the tables at the top of this file. No open decision b
 | 0.8d | not started | the web UIs from the phone, over a VPN (added 2026-12-24) |
 | 0.9a | done (2026-12-26) | merged as #15 and karchistrate/karchistrate-workloads#35. `scripts/verify-all.sh`, the lock, a throwaway publisher for `04-registry`; platform: `oauth-smoke-test.sh` fails unless it reads its own messages back. Full run on the Mac: 14 of 14 suites, 569 checks, 87 minutes; `--quick`: 60. A grant taken away failed only `04-registry`. Fixed: `08-approval-gate` depended on the model's exact words. [Handoff](handoffs/0.9a.md) |
 | 0.9b | done (2026-12-29) | merged as #18 and karchistrate/karchistrate-workloads#37. `scripts/weekly-run.sh`, a systemd user timer and one public GitHub issue with names only. A grant taken away failed only `04-registry` and was reported (karchistrate/karchistrate-workloads#36); restored, the same suites passed. Timer enabled on 2026-12-29; the first run is on Sunday, 2027-01-03. [Handoff](handoffs/0.9b.md) |
-| 0.9c – 0.9d | not started | continuous regression (added 2026-12-24). **Next: 0.9c**, then 0.9d, both before R.3 (2026-12-29); 0.9d trimmed, no longer waits for 1.0c |
+| 0.9c | built (2026-12-29), **next: verify** | branches `se3/0.9c-before-merge` in both repos. `scripts/live-verify.sh`: `/live-verify <commit>` on a pull request runs the suites of the changed paths and posts the status `live-verify`. A platform commit is pinned and always undone; upgrades that can't be undone are refused. Tested with stand-ins and with Argo CD 3.5.2 on a throwaway cluster, not on the Mac. No timer enabled, no status posted. [Handoff](handoffs/0.9c.md) |
+| 0.9d | not started | a fresh cluster every week (added 2026-12-24), after 0.9c and before R.3; trimmed, no longer waits for 1.0c (2026-12-29) |
 | E.0 | done (2026-12-19) | merged as #145 (branch `se3/E.0-workloads-examples`); workloads fixes in archistrate-workloads#1; round-trip re-run from workloads `main` `37a528b`. Private `archistrate/archistrate-workloads` (Apache-2.0 + DCO, its ADR 0001), §3.2 layout, CI `ci-ok` (shellcheck, yamllint, kind/dev/prod render + kubeconform, Rust when present), ruleset `main`. `examples/_lib` + `00-smoke`: deploy/verify (3 negative AppProject checks)/teardown round-trip with zero leftovers on the Mac. Kind-only `examples` AppProject live (Helm rev 3). Argo CD reads the workloads repo with the platform's fine-grained token (extended to the repo). Spike → 1.4b. See [handoffs/E.0.md](handoffs/E.0.md). |
 | E.1a | done (2026-12-19) | merged as #148 (branch `se3/E.1a-kagent-app-namespaces`); root re-enabled, 141/141 Synced/Healthy on `main`. [ADR 0008](../adr/0008-kagent-agents-in-application-namespaces.md) **Accepted**. Platform-owned agent namespace `ex-01-hello-agent` (kagent prereq + watch list), Substrate grant, `kagent/shared-openai`, Harness/WorkerPool in the `examples` whitelist and `ex-*` in the `kind` project (found in the build; Helm rev 5). Mac: a scratch Agent answered a `kagent-users`-only throwaway user through `invoke-agent-as.sh`; no extra NetworkPolicy. Teardown finding: sessions pin actor templates and tags (→ E.1b). See [handoffs/E.1a.md](handoffs/E.1a.md). |
 | E.1b | done (2026-12-20) | merged as #149 + archistrate/archistrate-workloads#2 (branches `se3/E.1b-hello-agent`). Workloads `examples/01-hello-agent`: Argo CD syncs SA + WorkerPool + Harness + Agent (`kagent/shared-openai`) into `ex-01-hello-agent`; throwaway user `ex-01-hello-agent` (`kagent-users`, password in a labelled Secret); new `_lib/substrate.sh`, `_lib/kagent.sh`. Platform: `scripts/kagent/sessions-as.sh` (list/delete a user's sessions via `/mcp`), sign-in shared with `invoke-agent-as.sh`. Mac: deploy → verify (10/10, incl. 2 negative 401s) → teardown (sessions first; template, golden tag, session actor and worker pod gone in ~15 s) → zero leftovers; teardown idempotent. Golden tags are named by uid (`status.actorTemplateUid`). See [handoffs/E.1b.md](handoffs/E.1b.md). |
