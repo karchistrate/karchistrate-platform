@@ -1360,7 +1360,7 @@ hostname move alone touches ~200 files) · R · deps: 0.1b · (can run in parall
 * Not chosen: a public tunnel route per UI. It would put every sign-in page on the internet.
 * *Done when:* the phone signs in to one UI over cellular, and the same URL doesn't answer with the VPN off.
 
-**0.9 Continuous regression: what was verified stays verified** · deps: E.8 · 0.9a is done, 0.9b is in review, 0.9c is next; 0.9b–0.9d run before R.3
+**0.9 Continuous regression: what was verified stays verified** · deps: E.8 · 0.9a and 0.9b are done, 0.9c is in progress; 0.9c and 0.9d run before R.3
 * **Why:** every K, C and E step was verified once, by a session. Nothing runs those checks again, so a later platform
   change can break an example without anyone noticing.
 * **0.9a The suite, by hand** · M · R. `scripts/verify-all.sh` in archistrate-workloads runs, one after another: Argo CD
@@ -1730,6 +1730,8 @@ workloads commits use the owner's noreply address (checked 2026-12-26). To keep 
      MacBook. Fix what it finds before anything is deleted. The other tiers, the restore and Let's Encrypt are verified on the
      Mac in this step. Then keep the Mac awake (`caffeinate`) and record the baseline: applications, and a new full 0.9a run.
   2. `cnpg-backups.sh backup`, and wait for each end WAL (0.8b2 lost newer backups by not waiting). ClickHouse backup too.
+     Then disable the weekly timer, before the cluster is deleted: `systemctl --user disable --now
+     archistrate-weekly-run.timer` on the workstation. It stays off until R.5.
   3. Delete the cluster. Its Kafka topics and OpenSearch indexes are lost, as in every rebuild.
   4. On the Mac: rename the clone, which carries `local_mount/` and with it the RustFS data; move `~/.config/archistrate` and
      `~/.local/state/archistrate`. The same two directories on the workstation.
@@ -1750,7 +1752,11 @@ workloads commits use the owner's noreply address (checked 2026-12-26). To keep 
 * `archistrate.dev`, `.io` and `.ai` → 301 to `karchistrate.dev`. Before each renewal, decide whether to let them lapse. Keep the
   empty `archistrate` organization as long as old links may exist.
 * The stranger check of 0.8c3, on a fresh machine, now under the new name.
-* *Done when:* a guarded search over the three repos finds only history, and a stranger's `quickstart.sh` works.
+* **Last:** install the weekly unit under its new name (`scripts/weekly-run.sh install`), and remove the old unit files. Run all
+  suites, not `--quick`, through that unit against `main` on the renamed cluster, and compare the result with R.4's baseline.
+  Enable the timer only after all of them have passed.
+* *Done when:* a guarded search over the three repos finds only history, a stranger's `quickstart.sh` works, and all suites
+  passed through the renamed weekly unit, matched R.4's baseline, and its timer is enabled.
 
 ### Detour (added 2026-12-20): Kafka streaming lab (Phase K) and ClickHouse (Phase C)
 **Why here.** The owner asked for these on 2026-12-20, after E.1b. Neither phase needs agents, tenancy or E.2–E.9,
@@ -3182,7 +3188,7 @@ Resolved decisions are in the tables at the top of this file. No open decision b
 | 0.8c3 | in progress | public since 2026-12-24; the step lists what is left |
 | 0.8d | not started | the web UIs from the phone, over a VPN (added 2026-12-24) |
 | 0.9a | done (2026-12-26) | merged as #15 and karchistrate/karchistrate-workloads#35. `scripts/verify-all.sh`, the lock, a throwaway publisher for `04-registry`; platform: `oauth-smoke-test.sh` fails unless it reads its own messages back. Full run on the Mac: 14 of 14 suites, 569 checks, 87 minutes; `--quick`: 60. A grant taken away failed only `04-registry`. Fixed: `08-approval-gate` depended on the model's exact words. [Handoff](handoffs/0.9a.md) |
-| 0.9b | in review (2026-12-29) | karchistrate/karchistrate-workloads#37, and branch `se3/0.9b-weekly-run` here. `scripts/weekly-run.sh`, a systemd user timer and one public GitHub issue with names only. A grant taken away failed only `04-registry` and was reported (karchistrate/karchistrate-workloads#36); restored, the same suites passed. The owner enables the timer after the merge. [Handoff](handoffs/0.9b.md) |
+| 0.9b | done (2026-12-29) | merged as #18 and karchistrate/karchistrate-workloads#37. `scripts/weekly-run.sh`, a systemd user timer and one public GitHub issue with names only. A grant taken away failed only `04-registry` and was reported (karchistrate/karchistrate-workloads#36); restored, the same suites passed. Timer enabled on 2026-12-29; the first run is on Sunday, 2027-01-03. [Handoff](handoffs/0.9b.md) |
 | 0.9c – 0.9d | not started | continuous regression (added 2026-12-24). **Next: 0.9c**, then 0.9d, both before R.3 (2026-12-29); 0.9d trimmed, no longer waits for 1.0c |
 | E.0 | done (2026-12-19) | merged as #145 (branch `se3/E.0-workloads-examples`); workloads fixes in archistrate-workloads#1; round-trip re-run from workloads `main` `37a528b`. Private `archistrate/archistrate-workloads` (Apache-2.0 + DCO, its ADR 0001), §3.2 layout, CI `ci-ok` (shellcheck, yamllint, kind/dev/prod render + kubeconform, Rust when present), ruleset `main`. `examples/_lib` + `00-smoke`: deploy/verify (3 negative AppProject checks)/teardown round-trip with zero leftovers on the Mac. Kind-only `examples` AppProject live (Helm rev 3). Argo CD reads the workloads repo with the platform's fine-grained token (extended to the repo). Spike → 1.4b. See [handoffs/E.0.md](handoffs/E.0.md). |
 | E.1a | done (2026-12-19) | merged as #148 (branch `se3/E.1a-kagent-app-namespaces`); root re-enabled, 141/141 Synced/Healthy on `main`. [ADR 0008](../adr/0008-kagent-agents-in-application-namespaces.md) **Accepted**. Platform-owned agent namespace `ex-01-hello-agent` (kagent prereq + watch list), Substrate grant, `kagent/shared-openai`, Harness/WorkerPool in the `examples` whitelist and `ex-*` in the `kind` project (found in the build; Helm rev 5). Mac: a scratch Agent answered a `kagent-users`-only throwaway user through `invoke-agent-as.sh`; no extra NetworkPolicy. Teardown finding: sessions pin actor templates and tags (→ E.1b). See [handoffs/E.1a.md](handoffs/E.1a.md). |
