@@ -28,6 +28,8 @@ kind: HTTPRoute
 metadata:
   name: agentregistry
   namespace: agentregistry
+  annotations:
+    platform.archistrate.dev/live-verify: "0.9c"
 spec:
   parentRefs:
     - group: gateway.networking.k8s.io
