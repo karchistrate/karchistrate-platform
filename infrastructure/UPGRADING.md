@@ -72,6 +72,11 @@ Scripts live in [`scripts/staging`](../scripts/staging) and
 So to make your local kind actually deploy a pushed branch's charts/images you
 must move level 2 (the element revisions), not just level 1.
 
+> **Not the databases.** Changing the `targetRevision` of a `kind-*-db` Application drops the Helm values that
+> `scripts/bootstrap/cnpg-backups.sh` keeps there, and the cluster then archives its backups to another place. This includes
+> `ARGOCD_TARGET_REVISION`, and going back to `main`: run `cnpg-backups.sh reapply` after both. `/live-verify` (section F)
+> leaves these Applications on `main`.
+
 The generators are **self-managed** by `kind-applicationsets` (bootstrap
 `applicationSets.selfManaged: true`). Two ways to move the child apps to a branch:
 
@@ -128,7 +133,24 @@ ARGOCD_TARGET_REVISION=<branch> scripts/argocd/deploy-applicationsets.sh kind
 
 ## F. Verify → promote
 
-10. Verify on kind: `kubectl -n argocd get applications` (Synced / Healthy).
+10. Verify on kind: `kubectl -n argocd get applications` (Synced / Healthy), and **run the suites of what you changed**. An
+    upgrade isn't done without them. They are in archistrate-workloads, which also knows which ones:
+
+    ```bash
+    scripts/live-verify.sh suites platform    # there; ARCHISTRATE_PLATFORM_DIR=<this checkout>
+    ```
+
+    * **It can be undone** (no data involved: agentgateway, cert-manager, External Secrets, Argo Workflows, Spark, …): before the
+      merge. Comment `/live-verify <full commit>` on the pull request. It pins kind to the commit, runs the suites, goes back
+      to `main`, and posts the commit status `live-verify`. That replaces section E and step 11.
+    * **It can't be undone** (`Refused` in that output: Keycloak, Kafka, CloudNativePG, OpenSearch, ClickHouse, Polaris,
+      RustFS, monitoring, kagent, Substrate, Agent Registry): going back to `main` would be a downgrade, so it is not tested on
+      the live cluster before the merge. Back up (`scripts/bootstrap/cnpg-backups.sh backup all`,
+      `scripts/clickhouse/restore.sh backup`), merge, wait until everything is Synced / Healthy, then run
+      `scripts/verify-all.sh --only <suites>` from archistrate-workloads.
+    * **Argo CD itself, kgateway, the realm, the kind cluster:** deploy them by hand first, then the same command.
+
+    Put the suites and their result into the pull request, and into the handoff of a roadmap step.
 11. **Reset kind to main:** if you used the global env var, just re-run
     `scripts/argocd/deploy-applicationsets.sh kind` (no env var). If you edited a
     per-product/component element `targetRevision:` in the ApplicationSet file,

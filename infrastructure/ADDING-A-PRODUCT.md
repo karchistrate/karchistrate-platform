@@ -1360,6 +1360,10 @@ scripts/staging/validate-helm.sh kind dev prod     # helm lint + template all ch
 
 Also sanity-check new YAML: `yq -e '.' <file>` and `bash -n <script>`.
 
+Which suites test the product is one line per path in archistrate-workloads, `scripts/live-verify/platform.map`. Add them for
+its folders under `charts/`, `images/`, `products/` and `environments/kind/`, and a suite in `scripts/suites/` if no existing
+one covers it. Until then `/live-verify` runs every suite and reports the paths.
+
 If the operator has a companion chart that renders its custom resources, add the
 pair to `CR_CHARTS` in the same script. Its step 3 then checks every render
 against the vendored CRDs and rejects unknown fields (example:
