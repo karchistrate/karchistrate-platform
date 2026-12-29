@@ -85,7 +85,9 @@ Open decisions are in **§6 Decision log**. Defaults marked ★ are what this pl
    session.
 7. **Plan changes** (new decisions, reordering) are made in a short planning session that edits only this file.
 8. **Steps verified on the live cluster run as two sessions** (see "Effort and session cost" below):
-   * **build:** code, local tests, commit and push. It ends with the handoff's next action set to "verify".
+   * **build:** code, local tests, commit and push. It ends with the handoff's next action set to "verify". What needs a
+     cluster is tried on a throwaway kind cluster on the workstation, with only the components the step needs, installed
+     directly. It gets its own `--name` and `--kubeconfig`, and is deleted at the end (as in C.0–C.4, E.2–E.8 and K.6b).
    * **verify:** deploy, verify and fix on the Mac, starting from that handoff. It updates the same handoff and the §8
      row.
 
@@ -1393,8 +1395,11 @@ hostname move alone touches ~200 files) · R · deps: 0.1b · (can run in parall
     refuses to run a check unless these names resolve to 127.0.0.1 and `kubectl` targets the local cluster.
   * **From nothing means without old data.** `local_mount/` in the clone survives a deleted cluster, so it uses its own clone,
     `TLS_DIR` and state directory, and purges them after each run.
-  * **Host:** ★ the 128 GB MacBook Pro (D25). The workstation's WSL has 15 GiB, enough for the core tiers at most
-    (`--without agentgateway,kafka,monitoring`, minimum 12 GiB). Until the MacBook is there, build it and prove it with those.
+  * **Host:** built and proven on the workstation, like every build session (§0 item 8). Its WSL has 15 GiB, enough for the
+    core tiers (`--without agentgateway,kafka,monitoring`, minimum 12 GiB). The profile above runs on the 128 GB MacBook Pro
+    (D25) ★ once it's there. The step doesn't wait for it.
+  * It doesn't replace the build sessions' throwaway clusters. Those test one change with few components; this one tests the
+    platform's own bootstrap.
   * It takes a branch (`ARGOCD_TARGET_REVISION`), so R.4 can try the rename first.
   * *Done when:* a run from nothing passes and leaves nothing behind, a seed removed on a branch fails it, and both refusals work.
 * **Every new step adds its suite.** A step isn't done until its checks run in 0.9a. Phase 7's evals (7.8) and the platform
@@ -1717,9 +1722,9 @@ workloads commits use the owner's noreply address (checked 2026-12-26). To keep 
 * *Order:*
   0. Owner: add the `karchistrate.dev` zone to `CLOUDFLARE_API_TOKEN` (edit it, don't roll it; keep `archistrate.dev` until
      R.5). Then `deploy-cloudflare-dns-tls.sh --check` passes.
-  1. Try R.3's branch with 0.9d's fresh cluster, on the other machine; fix what it finds before anything is deleted. It doesn't
-     cover the restore, Let's Encrypt or the dropped tiers. Then keep the Mac awake (`caffeinate`) and record the baseline:
-     applications, and a new full 0.9a run.
+  1. Bootstrap R.3's branch with 0.9d's script on the workstation: the core tiers are enough, so this doesn't wait for the
+     MacBook. Fix what it finds before anything is deleted. The other tiers, the restore and Let's Encrypt are verified on the
+     Mac in this step. Then keep the Mac awake (`caffeinate`) and record the baseline: applications, and a new full 0.9a run.
   2. `cnpg-backups.sh backup`, and wait for each end WAL (0.8b2 lost newer backups by not waiting). ClickHouse backup too.
   3. Delete the cluster. Its Kafka topics and OpenSearch indexes are lost, as in every rebuild.
   4. On the Mac: rename the clone, which carries `local_mount/` and with it the RustFS data; move `~/.config/archistrate` and
