@@ -70,7 +70,7 @@ values file) or `path` (raw manifests or a Kustomize folder).
 - **Toggle a product:** add/remove/edit its file (or comment elements, like the
   postgres cluster stack). The diff shows the exact operational change.
 - **Bootstrap a subset (deploy only some products):** set
-  `applicationSets.include` (glob / brace-list) in
+  `applicationSets.include` (a brace-list of file names) in
   `environments/<env>/bootstrap/values.yaml` — the
   `<env>-applicationsets` root then reconciles only the matched files. Argo CD
   itself always installs from this chart. Example (ESO + postgres + kagent,
@@ -82,7 +82,20 @@ values file) or `path` (raw manifests or a Kustomize folder).
   ```
 
   Empty/absent `include` = every file under `appsets/`. Use
-  `applicationSets.exclude` for the inverse.
+  `applicationSets.exclude` for the inverse. A name that doesn't exist is an error,
+  and Argo CD then keeps what is deployed.
+- **Remove a product:** leave it out of the selection, or delete its file. **That deletes
+  its data too, so Argo CD waits until you confirm it** (`Prune=confirm` on every
+  ApplicationSet): with *Confirm Pruning* on the root Application in the UI, or
+
+  ```sh
+  kubectl -n argocd annotate --overwrite applications.argoproj.io <env>-applicationsets \
+    argocd.argoproj.io/deletion-approved="$(date -u +%FT%TZ)"
+  ```
+
+  Until then the root Application deploys nothing else, not even later commits. To keep the
+  product instead, put it back, stop the waiting sync (*Terminate* in the UI), and run
+  `deploy-argo-cd.sh` again. The script says all this while it waits.
 - **Per-machine layering:** `BOOTSTRAP_VALUES_EXTRA` (colon-separated values
   files, last wins) is layered on `values.yaml` by `deploy-argo-cd.sh` and
   `seed-secrets.sh` alike, so the seeders follow the same subset.
@@ -92,8 +105,8 @@ values file) or `path` (raw manifests or a Kustomize folder).
   upgrade without it drops the overlay.
 - **Name the products you want** (`applicationSets.products: [kagent]`, in a file for
   `BOOTSTRAP_VALUES_EXTRA`): they and all that they need are deployed, by the annotation
-  `platform.karchistrate.dev/requires` on each ApplicationSet. Only kagent has it yet; the
-  others follow in step 1.0b, and `quickstart.sh` uses it from step 1.0c.
+  `platform.karchistrate.dev/requires` on each ApplicationSet. Only kagent has it yet, so this
+  is not complete before step 1.0b (cert-manager is missing). `quickstart.sh` uses it from step 1.0c.
 - **Pick a branch:** `ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind`,
   or `revision` in the settings. The root Application follows it, and pins every Application
   to the commit that it finds there.

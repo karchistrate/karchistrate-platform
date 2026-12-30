@@ -89,6 +89,9 @@ echo "Environment : $ENVIRONMENT"
 echo "Chart       : $CHART (-f ${VALUES_FILES[*]})"
 [[ -n "$TARGET_REVISION" ]] && echo "Branch      : $TARGET_REVISION (ARGOCD_TARGET_REVISION override)"
 
+# A mistake in the selection or the settings stops here, before anything changes.
+"$REPO_ROOT/scripts/staging/render-apps.sh" sets "$ENVIRONMENT" "${VALUES_FILES[@]:1}" >/dev/null
+
 # --- Namespace -------------------------------------------------------------
 # Image pull auth is NODE-LEVEL (kubelet config.json set by deploy-kind.sh), so
 # no argocd pull secret is created here.

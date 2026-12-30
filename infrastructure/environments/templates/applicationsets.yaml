@@ -3,8 +3,10 @@ The ApplicationSets <environment>/appsets/<environment>-<product>.yaml, for the 
   products: [kagent]  these and everything that they need: the annotation
                       platform.karchistrate.dev/requires: "<product>,<product>" of their ApplicationSets
   include, exclude    without products: "{a.yaml,b.yaml}", file names. An empty include is all of them
+A name that doesn't exist is an error: otherwise a typing mistake would delete a product with its data.
 A file lists its Applications (list generator). What is the same for all of them is added here: their
-sources (_sources.tpl) and the templatePatch (application.yaml.gotmpl).
+sources (_sources.tpl), the templatePatch (application.yaml.gotmpl) and Prune=confirm: Argo CD deletes an
+ApplicationSet, and with it the product and its data, only after somebody has confirmed it.
 databases.<release name>: Helm values of a database that only this cluster has (scripts/bootstrap/cnpg-backups.sh).
 */ -}}
 {{- if .Values.environment }}
@@ -36,6 +38,11 @@ databases.<release name>: Helm values of a database that only this cluster has (
 {{- else }}
 {{-   $include := .Values.include | default "" | nospace | trimAll "{}" | splitList "," | compact }}
 {{-   $exclude := .Values.exclude | default "" | nospace | trimAll "{}" | splitList "," | compact }}
+{{-   $files := list }}
+{{-   range $name := keys $sets | sortAlpha }}{{ $files = append $files (printf "%s-%s.yaml" $environment $name) }}{{ end }}
+{{-   range concat $include $exclude }}
+{{-     if not (has . $files) }}{{ fail (printf "include or exclude has %s, which doesn't exist, only %s" . (join ", " $files)) }}{{ end }}
+{{-   end }}
 {{-   range $name := keys $sets }}
 {{-     $file := printf "%s-%s.yaml" $environment $name }}
 {{-     if and (or (not $include) (has $file $include)) (not (has $file $exclude)) }}{{ $_ := set $active $name true }}{{ end }}
@@ -44,6 +51,7 @@ databases.<release name>: Helm values of a database that only this cluster has (
 
 {{- range $name := keys $active | sortAlpha }}
 {{-   $set := get $sets $name }}
+{{-   $_ := set $set.metadata "annotations" (merge ($set.metadata.annotations | default dict) (dict "argocd.argoproj.io/sync-options" "Prune=confirm")) }}
 {{-   $_ := set $set.spec "templatePatch" ($.Files.Get "application.yaml.gotmpl") }}
 {{-   range $set.spec.generators }}
 {{-     range $element := .list.elements }}
