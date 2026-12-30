@@ -16,3 +16,8 @@ namespace: clickhouse
 resources:
   - external-secrets.yaml
   - job
+# Of job/. It is here because the root Application overrides only the images of the outermost folder.
+images:
+  - name: python
+    newName: ${settings.registry}/python
+    newTag: "3.13-slim"

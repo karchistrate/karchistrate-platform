@@ -11,5 +11,5 @@ resources:
   - external-secrets.yaml
 images:
   - name: python
-    newName: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod/python
+    newName: ${settings.registry}/python
     newTag: "3.13-slim"

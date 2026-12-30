@@ -33,7 +33,7 @@ keeper:
 clickhouse:
   enabled: true
   image:
-    repository: ghcr.io/karchistrate/images/clickhouse-server
+    repository: ${settings.registry}/clickhouse-server
   meta:
     name: clickhouse
   spec:
@@ -82,7 +82,7 @@ clickhouse:
             secretKeyRef:
               name: clickhouse-server-users
               key: platform-admin-password-sha256
-        # Token requests to https://iam.kind.karchistrate.dev: the machine's local
+        # Token requests to https://iam.${settings.domain}: the machine's local
         # gateway CA, in addition to the public roots in /etc/ssl/certs.
         - name: SSL_CERT_FILE
           value: /etc/clickhouse-server/gateway-ca/ca.crt
@@ -150,7 +150,7 @@ clickhouse:
         # s3_bucket allows one bucket, and not the rest of its host.
         remote_url_allow_hosts:
           host:
-            - iam.kind.karchistrate.dev:443 # tokens (Kafka, Polaris)
+            - iam.${settings.domain}:443 # tokens (Kafka, Polaris)
             - polaris.polaris.svc.cluster.local:8181
             - kafka-kafka-bootstrap.kafka.svc.cluster.local:9096
           s3_bucket:

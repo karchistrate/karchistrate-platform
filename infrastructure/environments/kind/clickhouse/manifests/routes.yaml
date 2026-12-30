@@ -4,10 +4,10 @@
 #
 # | Client            | Address                                    | TLS             |
 # |-------------------|--------------------------------------------|-----------------|
-# | DBeaver, JDBC     | https://clickhouse.kind.karchistrate.dev    | ends at the     |
+# | DBeaver, JDBC     | https://clickhouse.${settings.domain}    | ends at the     |
 # |                   |                                            | gateway, then a |
 # |                   |                                            | new one to 8443 |
-# | clickhouse-client | clickhouse-native.kind.karchistrate.dev:443 | passthrough to  |
+# | clickhouse-client | clickhouse-native.${settings.domain}:443 | passthrough to  |
 # |                   |                                            | 9440: verify it |
 # |                   |                                            | with the        |
 # |                   |                                            | platform CA     |
@@ -33,7 +33,7 @@ spec:
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - clickhouse.kind.karchistrate.dev
+    - clickhouse.${settings.domain}
   rules:
     - matches:
         - path:
@@ -98,7 +98,7 @@ spec:
       namespace: kgateway-system
       sectionName: clickhouse-native
   hostnames:
-    - clickhouse-native.kind.karchistrate.dev
+    - clickhouse-native.${settings.domain}
   rules:
     - backendRefs:
         - group: ""

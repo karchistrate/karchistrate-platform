@@ -23,7 +23,7 @@ rbac:
 
 manager:
   image:
-    repository: "111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-dev/clickhouse-operator"
+    repository: "${settings.registry}/clickhouse-operator"
     tag: "v0.0.9"
     pullPolicy: IfNotPresent
   args:

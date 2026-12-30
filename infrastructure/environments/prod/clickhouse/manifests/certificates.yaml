@@ -41,7 +41,7 @@ spec:
     - "*.clickhouse-clickhouse-headless.clickhouse.svc.cluster.local"
     - "*.clickhouse.svc.cluster.local"
     # TLS passthrough through kgateway (routes.yaml).
-    - clickhouse-native.example.com
+    - clickhouse-native.${settings.domain}
     - localhost
   issuerRef:
     group: cert-manager.io
