@@ -12,10 +12,9 @@ metadata:
   annotations:
     # Tier order (ADDING-A-PRODUCT.md "ApplicationSet waves"): the
     # <env>-applicationsets app creates this ApplicationSet only after every
-    # lower wave's rollout finished. Wave 3: needs keycloak, and monitoring's
-    # CRDs, without which its chart leaves the PodMonitors out for good.
+    # lower wave's rollout finished. Wave 3, as on kind, where it needs monitoring too.
     argocd.argoproj.io/sync-wave: "3"
-    platform.karchistrate.dev/requires: "keycloak,monitoring,shared-infra"
+    platform.karchistrate.dev/requires: "keycloak,shared-infra"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: dev

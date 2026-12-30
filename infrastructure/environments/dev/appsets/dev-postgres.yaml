@@ -17,7 +17,6 @@ metadata:
     # ApplicationSet health) before creating the product tiers, whose first
     # syncs need the ESO / cert-manager / CNPG webhooks to be serving.
     argocd.argoproj.io/sync-wave: "-1"
-    platform.karchistrate.dev/requires: "cert-manager"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: dev
