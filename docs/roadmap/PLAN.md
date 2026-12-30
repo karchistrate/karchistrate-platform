@@ -1,6 +1,7 @@
-# Karchistrate Platform — Master Plan (v0.3, draft for refinement)
+# Karchistrate Platform — Master Plan
 
-> Status: **PLAN ONLY — nothing executed.** Owner: @senglehardt. Drafted 2026-12-05, revised 2026-12-06.
+> Status: **in progress.** §8 has the state of every step; the order of the next ones is at the start of §4.
+> Owner: @senglehardt. Drafted 2026-12-05, reviewed throughout on 2026-12-29.
 > Inputs reviewed: `infrastructure/{ADDING-A-PRODUCT,AUTH,IDENTITIES,UPGRADING,FOLDERS}.md`,
 > `environments/kind/bootstrap/values.yaml`, the kagent/substrate/argo-workflows platform READMEs,
 > `scripts/bootstrap/cnpg-backups.sh`, kagent 1.0 API (`go/api/v1alpha3`), Microsoft Copilot SDK README.
@@ -9,14 +10,14 @@ Decisions already made (2026-12-05):
 
 | # | Decision | Answer |
 |---|---|---|
-| D1 | Platform repo name | **archistrate-platform** (rename of `devenv`, history preserved; brand-prefixed per §1.1, revised 2026-12-12 from `autonomous-platform`) |
-| D2 | Workloads monorepo name | **archistrate-workloads** (revised 2026-12-12 from `autonomous-workloads`) |
+| D1 | Platform repo name (now D60) | **archistrate-platform** (rename of `devenv`, history preserved; brand-prefixed per §1.1, revised 2026-12-12 from `autonomous-platform`) |
+| D2 | Workloads monorepo name (now D60) | **archistrate-workloads** (revised 2026-12-12 from `autonomous-workloads`) |
 | D3 | GitHub owner | **New GitHub organization** (heat-map concern addressed in §1.2) |
 | D4 | Embedded `devenv` identifiers | **Migrate everything now** (repo URLs, `platform.devenv/` labels, `devenv-<env>` AWS/Terraform prefixes, GHCR namespace) |
-| D5 | Live environments | **kind only** for now. dev EKS bring-up is Phase D after the kind MVP; prod stays design-only (§1.18). |
+| D5 | Live environments | **kind only** for now. dev EKS comes up once as a short proof of concept (1.0d, D47) and again in Phase D after the kind MVP; prod stays design-only (§1.18). |
 | D6 | LLM access | Copilot Pro/Pro+ and Business/Enterprise, OpenAI, Anthropic, Bedrock, Ollama |
 | D7 | Carry the moved folders' history into the new `devenv` repo | **Yes** (`git filter-repo`) |
-| D25 | kind host capacity | **Apple Silicon**: the **remote kind host (192.168.1.47) is already the max-spec Mac mini** (Docker Desktop, 4 arm64 nodes, 12 tiers running since 2026-11-15; verified 2026-12-12). MacBook Pro 128 GB arrives next month. The workstation you drive it from is x86_64 Linux/WSL. |
+| D25 | kind host capacity | **Apple Silicon**: the **remote kind host (192.168.1.47) is already the max-spec Mac mini** (Docker Desktop, 4 arm64 nodes; 12 tiers when this was decided on 2026-12-12, all 18 since). A 128 GB MacBook Pro joins later (expected in January 2027); no step waits for it. The workstation you drive it from is x86_64 Linux/WSL. |
 | D29 | Monthly LLM budget ceiling | **$1,000/month**, enforced at agentgateway, with provider-side caps as backstop |
 
 Decisions made 2026-12-06:
@@ -34,11 +35,11 @@ Decisions made 2026-12-06:
 | D42 | Keycloak MCP | **None.** Identity changes go through Git (§1.8). |
 | D43 | SMS (10DLC) | **Deferred to the last step** (Step 12.1) |
 | D35 | LLM providers | **OpenAI + Anthropic APIs** (via agentgateway) everywhere. **Ollama is an optional self-hosted LLM** on kind (native on the Mac, routed by agentgateway). **AWS Bedrock is an EKS option.** |
+| D3a | GitHub org (now D60) | **`archistrate`** (created 2026-12-12, personal-account org; switch to Corporate Terms if a company is formed). USPTO screen clean: no marks for `archistrate`/`archestrate`, only two dead 1990s hardware marks for `archistrat`. |
+| D4a | Domain (now D60) | **`archistrate.dev`** (registered 2026-12-12 at Cloudflare; Cloudflare DNS; WHOIS redacted). Labels `platform.archistrate.dev/…`, config documents `config.autonomous.archistrate.dev/v1alpha1`, CRD group reserved `autonomous.archistrate.dev`, kind hosts `*.kind.archistrate.dev`, EKS `dev.`/`prod.archistrate.dev` delegated to Route 53. **Defensive registrations (2026-12-12):** `archistrate.io` and `archistrate.ai` (Cloudflare). They redirect to `archistrate.dev` and are **never** used in labels, API groups, image paths or hostnames, so `.dev` stays the single identifier. Either could become the product's website later. |
 | D45 | Matrix homeserver | **tuwunel preferred** (lighter, Rust); **Synapse stays in the 8.1 comparison** as the mature fallback |
-| D3a | GitHub org | **`archistrate`** (created 2026-12-12, personal-account org; switch to Corporate Terms if a company is formed). USPTO screen clean: no marks for `archistrate`/`archestrate`, only two dead 1990s hardware marks for `archistrat`. |
-| D4a | Domain | **`archistrate.dev`** (registered 2026-12-12 at Cloudflare; Cloudflare DNS; WHOIS redacted). Labels `platform.archistrate.dev/…`, config documents `config.autonomous.archistrate.dev/v1alpha1`, CRD group reserved `autonomous.archistrate.dev`, kind hosts `*.kind.archistrate.dev`, EKS `dev.`/`prod.archistrate.dev` delegated to Route 53. **Defensive registrations (2026-12-12):** `archistrate.io` and `archistrate.ai` (Cloudflare). They redirect to `archistrate.dev` and are **never** used in labels, API groups, image paths or hostnames, so `.dev` stays the single identifier. Either could become the product's website later. |
 | D46 | Element clients | **Add them explicitly** (Step 8.3): self-hosted Element Web in the cluster, plus Element X mobile/desktop pointed at your homeserver |
-| D36 | Argo CD project for examples | **Explained in §4 Phase E**; restricted `examples` AppProject ★ (pending your OK) |
+| D36 | Argo CD project for examples | **Explained in §4 Phase E**; a restricted `examples` AppProject, built in E.0. E.9 deletes it |
 | D44 | Postgres corruption scenario | It's **an example** of a general "recovery-aware agents" capability (§1.15) |
 
 Decisions made 2026-12-26:
@@ -50,9 +51,13 @@ Decisions made 2026-12-26:
 | D62 | What is sold | **Not the platform**: a solution that runs on top of it. The platform stays open source. The product gets **its own name**, chosen in 11.4 and not built on Karchistrate; its repo name (D59) is internal. |
 | D63 | Settings per installation | **One place per installation**: domains, name prefix, AWS account and region, registry, repo URL. Argo CD passes them on through Helm and Kustomize (the *GitOps Bridge* pattern); no script rewrites files. Designed in 1.0a, built in 1.0b, required before D.1. Label and API prefixes stay fixed. |
 
-> ▶ **Execution unblocked** (2026-12-12): org `archistrate` and domain `archistrate.dev` exist. Start with Step 0.1 (§0 "Session protocol").
+Decision made 2026-12-29:
 
-Open decisions are in **§6 Decision log**. Defaults marked ★ are what this plan assumes unless you change them.
+| # | Decision | Answer |
+|---|---|---|
+| D47 | When to deploy dev EKS first | **A proof of concept right after 1.0c** (step 1.0d): one deployment, then teardown, and no AWS upkeep between the stages. Phase D brings dev back after the kind MVP. It replaces the earlier default, "after the kind MVP (7.6)". |
+
+Open decisions, and decided ones with the options that were considered, are in **§6 Decision log**. Defaults marked ★ are what this plan assumes unless you change them.
 
 ---
 
@@ -65,17 +70,17 @@ Open decisions are in **§6 Decision log**. Defaults marked ★ are what this pl
   model (mechanical edits, scaffolding, docs). Design steps produce an ADR you approve before the build steps that use it.
 * **Human gates (🔒)** are explicit. Nothing touches `main` without your OK until Phase 7 automates merges, and even then
   only within the rules you approve.
-* **Each step ends with:** acceptance checks run and an updated *Status* line in this file. No commits unless you ask
-  (existing repo convention).
-* This file lives at `docs/roadmap/PLAN.md` in the platform repo. Update its §8 status tracker at the end of each step.
+* **Each step ends with:** acceptance checks run and an updated §8 row, in the same pull request as the change. Commits follow
+  rule 1 of `AGENTS.md`; only the owner merges.
+* This file lives at `docs/roadmap/PLAN.md` in the platform repo.
 
 **Session protocol (keeps context and token cost small):**
 1. **Start a fresh chat per step.** Prompt:
    > Execute Step `X.Y` of `docs/roadmap/PLAN.md`. Read only §0, the step itself, the sections it references, and its
    > context pack. Check the §8 status tracker and the previous step's handoff note first. Don't start other steps.
-   > When waiting on long jobs, check every 3–4 minutes; never let 5 minutes pass without a check.
+   > When waiting on long jobs with a 5-minute prompt cache, check every 3–4 minutes.
 2. **Use the step's model tier:** R steps on a strong-reasoning model; E steps on a standard model. Set the effort
-   level from the table below.
+   level as described below.
 3. **Design steps (🔒 ADR)** end with a draft for your approval. The matching build step starts only after you approve.
 4. **End every session with a handoff.** Update the §8 row (status, date, branch or PR, one-line result). For M/L steps,
    also write `docs/roadmap/handoffs/<step>.md` (≤ 30 lines: what changed, how it was verified, open issues, the exact
@@ -83,7 +88,7 @@ Open decisions are in **§6 Decision log**. Defaults marked ★ are what this pl
    platform|workloads` in karchistrate-workloads) and their result, or says why they didn't run. A product upgrade isn't done
    without them ([UPGRADING.md §F](../../infrastructure/UPGRADING.md#f-verify--promote)). The next session reads the handoff,
    not the old transcript.
-5. **One branch per step** (`se3/<step>-<slug>`). Commit or push only when you ask (repo convention).
+5. **One branch per step** (`se3/<step>-<slug>`).
 6. **If a step grows past its size**, stop, split it into `a`/`b` in this file, write the handoff, and continue in a new
    session.
 7. **Plan changes** (new decisions, reordering) are made in a short planning session that edits only this file.
@@ -97,7 +102,7 @@ Open decisions are in **§6 Decision log**. Defaults marked ★ are what this pl
    Prompts: *"Execute the **build** session of Step X.Y …"* and *"Execute the **verify** session of Step X.Y …"*, each
    followed by the rest of the item 1 prompt.
 
-**Effort and session cost** (Claude Opus 5.5; added 2026-12-21 from the K.4a session's numbers). K.4a ran at xhigh
+**Effort and session cost** (measured in the K.4a session, 2026-12-21, with a 5-minute prompt cache). K.4a ran at xhigh
 for 2 h 57 min and cost ~5,545 credits. Reasoning output was only 13% of that:
 * 48% was re-reading the context on every turn. It grew to 663k tokens over 304 turns, so a late turn cost
   ~13 credits just to re-read it.
@@ -109,8 +114,8 @@ So:
   that every later turn re-reads.
 * **Split build from verify** (item 8). A fresh verify session starts near 40k tokens instead of carrying the whole
   build.
-* **Never let 5 minutes pass between turns** (check every 3–4 minutes; checking more often is fine). A check at 600k tokens costs ~13 credits; a cache rewrite
-  costs ~300.
+* **Know how long the prompt cache lives.** With a 5-minute cache, check a long job every 3–4 minutes: a check at 600k tokens
+  costs ~13 credits, a cache rewrite ~300. Where it lives for an hour, start the job in the background and wait for it.
 * **Iterate before involving CI.** Every code fix costs a ~15-minute multi-arch CI build before the Mac can redeploy.
   A **dev-image loop** doesn't exist yet. It would build natively on the Mac, `kind load` the image, and pause the
   example Application's auto-sync while iterating. Add it to `scripts/images/` when a verify session expects more
@@ -118,7 +123,10 @@ So:
 * **Use the default context tier.** It compacts; long-context lets a session grow without limit. With item 8 it's
   rarely needed.
 
-| Steps (remaining as of 2026-12-21) | Build session | Verify session | Why |
+**Effort level:** **high** for R steps, **medium** for E steps and **xhigh** for 🔒 design steps. A step that needs something else
+says so. The levels chosen for the Kafka and ClickHouse steps, all finished, show how to judge similar ones:
+
+| Finished steps (set on 2026-12-21) | Build session | Verify session | Why |
 |---|---|---|---|
 | K.4b | **xhigh** | high | the instrument behind every K.6 group and delivery experiment: commit strategies, protocols, static membership, dup/gap evidence |
 | K.5a | high | high | follows the platform's `kafka_to_lakehouse.py` path |
@@ -134,8 +142,6 @@ So:
 | C.2b | high | high | backups and restore drill, Grafana SSO, dashboards |
 | C.3 | **xhigh** | high | the OAuth-through-kgateway spike |
 | C.4 | high | high | lake access (RustFS web identity, Polaris `DataLakeCatalog`) and SQL clients through kgateway; xhigh if a credential spike fails |
-
-Steps not listed (Phases 1–12, D, S) default to **high** for R and **medium** for E, with xhigh for 🔒 design steps.
 
 ---
 
@@ -182,8 +188,8 @@ Why an org is still the right call:
 | `scripts/configure-{debian,mac}.sh` | **→ devenv** | Workstation bootstrap. |
 | `scripts/local_installs/` | **Split** | Platform operator CLIs (kind, kubectl, helm, yq, argocd, kubectl-ate, psql, mcp-inspector, docker) **stay** as `scripts/prereqs/`, because `IDENTITIES.md` and `substrate/grant-access.sh` reference them. Workstation installs (homebrew, python venvs, rust, go, k9s, ohmyopenagent) → devenv. |
 | `deprecated/` | **Split by owner; keep, don't delete** (D40) | Audit of its 45 files: `deprecated/infrastructure/{projects,releases/app_of_apps}` (legacy app-of-apps), `deprecated/kind/{argo-cd,keycloak*,scripts/*-DELETE.sh}` and `deprecated/scripts/argocd/argocd-app-of-apps-sync.sh` are **all platform material**, so all 45 stay in `karchistrate-platform/deprecated/`. Today nothing goes to devenv; devenv gets its own `deprecated/` only if a workstation file is retired later. Step 0.4 re-checks the split. |
-| `local_mount/` | Stays (gitignored) | kind host-mounted PV data (DB data, later RustFS). The workstation copy is backed up (0.1). The remote host has **no `rustfs-data` yet**: the RustFS tier has never been deployed there, so there's nothing to back up before Step 0.1b. |
-| `tls.crt`, `tls.key` (untracked) | **Deleted from the workstation** (2026-12-12; copies in the 0.1 backup) | `kind/scripts/deploy-kgateway.sh` regenerates a self-signed pair at the repo root of whichever machine runs it, so they reappear on the remote host after 0.1b. Step 0.3a points the script at an out-of-tree path; Step 0.7 replaces the self-signed cert with Let's Encrypt. |
+| `local_mount/` | Stays (gitignored) | kind host-mounted PV data (DB data, later RustFS). On the kind host it also holds the RustFS data with every database backup, and the saved passwords (`local-vaults/`), so it is what a rebuild restores from. (Before 0.1b the RustFS tier had never been deployed there.) |
+| `tls.crt`, `tls.key` (untracked) | **Deleted from the workstation** (2026-12-12; copies in the 0.1 backup) | Since 0.3a the key and certificate are kept outside the clone (`~/.local/state/karchistrate/tls/`); since 0.7 the certificate comes from Let's Encrypt. |
 | `kind/` | **Stays** | Platform cluster bootstrap. Referenced by platform docs and scripts. |
 
 ### 1.4 Is a separate workloads repo right? **Yes.**
@@ -763,11 +769,12 @@ do must be a kagent Agent with a charter. Risks to track:
 ### 1.18 How dev and prod (EKS) fit: does kind work port over?
 **Short answer:** the platform was *designed* to port, and the dev/prod trees already exist. But dev has **never
 been deployed**, so portability is **unproven**. The plan makes it likely by following portability rules from day
-one, rendering dev in CI continuously, and adding a dedicated bring-up phase (**Phase D**) once the kind MVP works.
+one and rendering dev in CI continuously. A short **proof of concept (1.0d)** then tests it on AWS before Phase 1 builds on it, and
+**Phase D** brings dev back once the kind MVP works.
 
 **What already exists (verified in the repo):**
-* `infrastructure/environments/{dev,prod}/` contain the **same 15 product tiers as kind** (all except RustFS, which
-  S3 replaces), on the **same ApplicationSet pipeline** and bootstrap chart. `environments/dev/README.md` is a full
+* `infrastructure/environments/{dev,prod}/` contain the **same tiers as kind**, 16 of 18 (S3 replaces RustFS, and
+  `integrations` is kind only), on the **same ApplicationSet pipeline** and bootstrap chart. `environments/dev/README.md` is a full
   runbook and a kind-vs-dev difference table.
 * Terraform modules exist (`vpc`, `eks`, `eks-addons`, `ecr`, `pod-identity-role`, `observability`, `platform`), with
   thin `environments/{dev,prod}` roots.
@@ -778,7 +785,10 @@ one, rendering dev in CI continuously, and adding a dedicated bring-up phase (**
 
 **Known gaps before dev can run (from `environments/dev/README.md` "Still placeholder"):**
 * Terraform remote state isn't initialized, and nothing has been applied.
-* There is no ECR target for `mirror-images.sh` yet. Substrate's gVisor assets must be mirrored to S3.
+* The dev values pull from ECR, but `mirror-images.sh` has no ECR target yet (GHCR or ECR: D64). Substrate's gVisor assets must be
+  mirrored to S3 either way.
+* The Terraform node groups are x86 (`m6i`, `r6i`), not Graviton (D48).
+* The Argo CD client secret is still a `change-me-*` value in the dev and prod bootstrap values (left over from 0.8c2).
 * kgateway, the Gateway API CRDs, the AWS Load Balancer Controller and ExternalDNS are out-of-band and not scripted.
 * Placeholders: `*.dev.example.com`, account ID `111122223333`, the EKS OIDC issuer ID, bucket names.
 * The AWS SM secrets are a manual table (no seeding script).
@@ -794,10 +804,10 @@ one, rendering dev in CI continuously, and adding a dedicated bring-up phase (**
 | Golden-path charts, charter compiler output | env overlay `kind` | env overlay `dev`/`prod` | ✅ if every chart ships all overlays (rule below) |
 | Object storage for workloads | RustFS + web-identity MAP | S3 + **EKS Pod Identity** (Terraform role per SA) | ✅ same SDK settings; the grant moves from `iam.yaml` to Terraform |
 | Secrets | in-cluster mock vault | AWS SM via `ClusterSecretStore` | ✅ ExternalSecret names stay the same; tenant prefix `karchistrate-<env>/tenants/<t>/*` |
-| Images | GHCR (multi-arch) | ECR mirror | ⚠ needs the ECR mirror target (Phase D) |
+| Images | GHCR (multi-arch) | GHCR ★ or an ECR mirror (D64) | ✅ with GHCR; ⚠ ECR needs a mirror target (D.3) |
 | Hostnames / TLS / ingress | `*.kind.karchistrate.dev`, Let's Encrypt DNS-01, Cloudflare Tunnel | `*.dev.karchistrate.dev` delegated to Route 53, ACM or cert-manager, ALB/NLB, ExternalDNS | ✅ by design; Step 0.7 already plans the `aws.`/`dev.` delegation |
 | CNPG backups/restore | Barman → RustFS, `cnpg-backups.sh` generations | Barman → S3 (Pod Identity) | ⚠ Step 1.5 must produce one GitOps-native design for both; dev/prod have none today |
-| Agents on Substrate | gVisor on kind nodes | gVisor on EKS nodes; assets mirrored to S3; ECR pull via the credential provider | ⚠ first real test in Phase D |
+| Agents on Substrate | gVisor on kind nodes | gVisor on EKS nodes; assets mirrored to S3; with ECR, pulls via the credential provider | ⚠ first real test in 1.0d |
 | Coder harness | Copilot subscription | same harness in **BYOK** mode (Anthropic/OpenAI or **Bedrock**) | ✅ by design (D30, D34) |
 | Optional Ollama | native on the Mac | not used (Bedrock instead) | ✅ profile override per env |
 | HITL hub email / push | Mailpit, ntfy | **SES** (domain verified), ntfy or SNS | ✅ adapter config per env |
@@ -819,7 +829,7 @@ one, rendering dev in CI continuously, and adding a dedicated bring-up phase (**
 **Cost reality (pushback):**
 * An always-on dev EKS with this product set is likely **several hundred to well over $1,000/month**: the control
   plane, a 6-node OpenSearch group, Kafka, CNPG, NAT gateways, load balancers. That's comparable to your LLM budget.
-* Phase D therefore treats dev as **on-demand**: `terraform apply`, test, `terraform destroy`, with a slim
+* 1.0d and Phase D therefore treat dev as **on-demand**: `terraform apply`, test, `terraform destroy`, with a slim
   `applicationSets.include` subset and Spot where safe.
 * Set **AWS Budgets** before the first apply (D49).
 
@@ -887,7 +897,7 @@ infrastructure/
   environments/<env>/<product>/…                          # existing
   ADDING-A-TENANT.md            # NEW: counterpart of ADDING-A-PRODUCT.md
 docs/roadmap/PLAN.md            # this plan
-docs/adr/NNNN-*.md              # NEW: architecture decision records
+docs/adr/NNNN-*.md              # architecture decision records
 scripts/prereqs/                # platform CLIs (moved from scripts/local_installs)
 ```
 The **platform contract** is versioned with git tags `contract-v1alpha1.N`. Workloads pin one in
@@ -978,21 +988,25 @@ The owner decided on it on 2026-12-24. It is created at 7.0; until then there is
 
 ## 4. Phased plan
 
-**Critical path to "agentic SDLC MVP on kind":** 0 → **E (first examples)** → 1 → 2 → 3.1–3.2 → 4.1–4.4 → 5.1–5.3 →
-7.0–7.6. Phase E runs alongside Phase 1 after its first examples.
-Realistic estimate: **5–7 weeks** of focused sessions (Phase E adds about a week but de-risks everything after it).
-Pushback on scope: the Copilot harness (3.3–3.4), Matrix (Phase 8) and the recovery-aware SRE agents (Phase 9) will
-likely land in **month 2**. The plan is ordered so each phase ships something demoable.
+**Order of the next steps (owner, 2026-12-29):** R.5 → 1.0a → 1.0b → 1.0c → **1.0d (AWS EKS proof of concept)** → 1.1–1.7 → E.9 →
+Phases 2–7. Phases 0, E (up to E.8), K, C and R (up to R.4) are done.
+E.9 comes after 1.7 because it needs the tenancy of 1.2–1.4.
 
-**Detour (added 2026-12-20): Phase K (Kafka streaming lab) and Phase C (ClickHouse product)** run next, after E.1b and
-before E.2. They're off the critical path and add **~2–3 weeks**. See "Detour" after Phase E.
+**Postponed, to be picked up at any time (owner, 2026-12-29):** **0.8c3** (what is left of going public) and **0.8d** (the web UIs
+from the phone). No step waits for them. E.10 is optional and also independent.
 
-**Detour (added 2026-12-26): Phase R (rename to Karchistrate).** R.0–R.2 secure the names now; R.3–R.5 rename the platform after
-E.8/E.10 and before Phase 1. See "Phase R" after Phase E.
+**Critical path to "agentic SDLC MVP on kind":** 1.0 → 1.1–1.7 → 2 → 3.1–3.2 → 4.1–4.4 → 5.1–5.3 → 7.0–7.6. The estimate of
+2026-12-06 was **5–7 weeks** of focused sessions for the whole path, including Phases 0 and E. Phase E
+added about a week and de-risked everything after it. 1.0d is off this path and adds five or six sessions.
+Pushback on scope: the Copilot harness (3.3–3.4), Matrix (Phase 8) and the recovery-aware SRE agents (Phase 9) come after
+the MVP. The plan is ordered so each phase ships something demoable.
 
-**Order of the next steps (owner, 2026-12-29):** 0.9b → 0.9c → 0.9d (all done) → R.3 (built, not merged) → R.4 → R.5 → 1.0a. The regression steps came
-first, so that 0.9d can try the rename on a throwaway cluster before R.4 deletes the live one. E.9 stays after 1.7: it needs the tenancy
-of 1.2–1.4.
+**Detours so far, all off the critical path:**
+* **Phase K (Kafka streaming lab) and Phase C (ClickHouse product)**, added 2026-12-20, ran after E.1b and before E.2; planned at
+  2–3 weeks. See "Detour" after Phase E.
+* **Phase R (rename to Karchistrate)**, added 2026-12-26. R.0–R.2 secured the names at once; R.3–R.5 rename the platform after E.8 and
+  before Phase 1. The regression steps 0.9b–0.9d came first, so that 0.9d could try the rename on a throwaway cluster before R.4
+  deleted the live one. See "Phase R" after Phase E.
 
 **Why examples come before the SDLC scaffolding (your question).** I considered moving the SDLC scaffolding
 (golden-path charts 1.6, scaffolder 2.5) earlier and recommend **against** it. A scaffolder freezes patterns into
@@ -1010,7 +1024,8 @@ examples need a home. Each example also feeds the SDLC directly:
 
 ```mermaid
 flowchart LR
-  P0[0 Repos] --> PE[E Examples: scripted agents + teardown] --> P1[1 Tenancy] --> P2[2 Workloads + golden path]
+  P0[0 Repos] --> PE[E Examples: scripted agents + teardown] --> PR[R Rename] --> DM[1.0a-c Delivery model] --> POC[1.0d EKS proof of concept] --> P1[1.1-1.7 Tenancy] --> P2[2 Workloads + golden path]
+  POC -. scripts reused .-> PD
   PE -. patterns harvested .-> P2
   P1 --> P3[3 LLM routing] --> P7
   P2 --> P4[4 Events] --> P5[5 Governance + HITL] --> P6[6 MCP servers] --> P7[7 Agentic SDLC]
@@ -1332,15 +1347,17 @@ hostname move alone touches ~200 files) · R · deps: 0.1b · (can run in parall
   * Rotate them on the owner's cluster. Keycloak reads its bootstrap admin only on the first start, so existing users and
     clients also change through `kcadm`. Afterwards take a backup; older ones contain the old credentials.
   * Remove the mock-OAuth key and route if nothing uses them, and `kind/keycloak-app-instance.yaml` (`password: admin`).
-  * dev and prod: the Argo CD client secret comes from AWS Secrets Manager, not from the values file (before D.1).
+  * dev and prod: the Argo CD client secret comes from AWS Secrets Manager, not from the values file (1.0d3).
   * CI fails on a new `change-me-` value in a Secret or a realm import. Update AUTH.md, IDENTITIES.md, QUICKSTART.md and
     the rule about placeholders in both `AGENTS.md`.
 * *Result (2026-12-24):* merged and rotated on the owner's cluster; the old values are refused. `rotate-keycloak-credentials.sh`
-  repeats it. Left: the mock-OAuth key and route, `kind/keycloak-app-instance.yaml`, the dev/prod client secret.
+  repeats it. Left: the mock-OAuth key and route and
+  `kind/keycloak-app-instance.yaml` (with any step that touches them, 1.0b at the latest), and the dev/prod client secret (1.0d3).
 * *Done when:* no committed value signs in anywhere on the owner's cluster, a fresh `quickstart.sh` prints generated
   passwords, SSO works on every web UI, and the regression run (0.9) passes.
 
-**0.8c3 The flip** · S · E (human-led) · deps: 0.8c1, 0.8c2
+**0.8c3 The flip** · S · E (human-led) · deps: 0.8c1, 0.8c2 · the flip is done; **the rest is postponed** (owner, 2026-12-29) and can be
+picked up at any time
 * **Done 2026-12-24:** `archistrate-platform`, `archistrate-workloads` and `.github` are public. Secret scanning with push
   protection, Dependabot alerts and private vulnerability reporting are on, and every outside contributor's workflow run
   needs an approval. 68 platform packages are public; `images/kagent-claude-harness` stays private (ADR 0007).
@@ -1349,13 +1366,15 @@ hostname move alone touches ~200 files) · R · deps: 0.1b · (can run in parall
 * **The owner chose not to wait for 0.9a.** App health and sign-in on the web UIs were checked instead.
 * **Also done:** the 8 packages under `workloads/` are public. `GHCR_TOKEN` (classic, only `write:packages`) and
   `MIRROR_IMAGES_PR_TOKEN` (fine-grained: contents and pull requests of this repo) are set, and both image workflows pass;
-  renew them before they expire. The organization requires two-factor authentication. The tunnel is off (`cloudflared`
-  scaled to 0) until the webhook receiver exists; people's sign-in never used it.
+  renew them before they expire. The organization requires two-factor authentication. The tunnel is
+  connected again since R.4, for `github-webhooks.karchistrate.dev` only. It answers 404 until the webhook receiver exists (4.2).
 * *Left:*
   * The read tokens that only private repos needed revoked (`ARGOCD_REPO_TOKEN`, `ARGOCD_WORKLOADS_REPO_TOKEN`).
-  * The stranger check on a fresh machine: `quickstart.sh` without tokens, and one example cycle.
+    R.4's rebuild already ran without the first one.
+  * The stranger check on a fresh machine, under the new name: `quickstart.sh` without tokens, and one example cycle.
 
-**0.8d The web UIs from the owner's phone, away from home** · S · E (human-led) · deps: 0.8c2
+**0.8d The web UIs from the owner's phone, away from home** · S · E (human-led) · deps: 0.8c2 · **postponed** (owner,
+2026-12-29), can be picked up at any time
 * **Why:** `*.kind.karchistrate.dev` resolves to the Mac's LAN address, so the UIs open only on the home network. The tunnel
   serves one hostname, for webhooks.
 * ★ Tailscale on the Mac as a subnet router for the Mac's own LAN address (`/32`), and Tailscale on the phone. Hostnames,
@@ -1439,7 +1458,7 @@ hostname move alone touches ~200 files) · R · deps: 0.1b · (can run in parall
   contract (§3.1) build on the same runner.
 * *Done when (0.9b):* a deliberately broken grant fails the right suite, and the weekly run reports it.
 
-### Phase E: Examples. Scripted, Argo CD–integrated agents you can deploy and tear down (starts right after 0.2)
+### Phase E: Examples. Scripted, Argo CD–integrated agents you can deploy and tear down (E.0–E.8 done)
 **Goal:** experiment with real agents, MCP servers, policies and identity integrations **now**, before tenancy, the
 compiler and the SDLC exist. Every example is a portfolio piece in `karchistrate-workloads/examples/` (§3.2) with four
 entry points:
@@ -1457,7 +1476,7 @@ entry points:
 * Every object is labelled `examples.platform.karchistrate.dev/name=<NN-name>`, so `_lib/leftovers.sh` can prove teardown is
   complete.
 * Namespaces are `ex-<NN>-<name>`.
-* No secrets are committed beyond kind `change-me-*` placeholders.
+* No secrets are committed, and no placeholder passwords either (0.8c2): scripts generate them.
 * The label domain comes from `_lib/config.sh`, so the Step 0.3a migration is a one-line change.
 * Examples run on whichever kind cluster `use-cluster.sh` selects (today: the remote Mac mini). They don't wait for
   Step 0.6.
@@ -1469,7 +1488,7 @@ entry points:
      and Agent Registry. Demonstrating those integrations is the point.
   2. Argo CD applies each example's manifests (the book uses `kubectl apply`).
 * **Not like the kagent repo,** whose `make create-kind-cluster` builds a throwaway cluster per checkout. A per-example
-  cluster would need all ~16 platform tiers.
+  cluster would need all 18 platform tiers.
 * **Nothing runs as "one big container."** kind runs each Kubernetes *node* as a Docker container. Inside it:
   * every example component is its own pod
   * the agent itself runs as a Substrate actor in a gVisor sandbox on a shared worker pod
@@ -1543,7 +1562,7 @@ the E.0 fallback (Agents in `kagent` with an `ex-` prefix). That pulls the kagen
 * Proves: Agent → Substrate actor lifecycle, Argo CD ownership, and clean teardown. The actors, actor templates and
   tags (snapshots) are gone from the atespace, and the worker pod is gone.
 
-> ▶ **Detour (2026-12-20):** Phases **K** and **C** (after Phase E, below) run next. E.2 resumes after them.
+> Phases **K** and **C** (after Phase E, below) ran between E.1b and E.2.
 
 **E.2 `02-mcp-actor-jwt`: your first Rust MCP server behind agentgateway** · L · R · deps: E.1b
 * A tiny `rmcp` server with one *read* tool and one *write* tool.
@@ -1628,19 +1647,18 @@ client. The scheduled half needs a different security decision, because kagent c
 **E.0 extra (optional):** a `karchistrate-workloads/.devcontainer/` with the toolchains the examples need (Rust,
 kubectl, argocd, helm, yq, crane), so the repo builds on any machine or in Codespaces.
 
-Examples E.1–E.4 are the **minimum** before Phase 1. The rest can interleave with Phases 1–4, whenever you want to
-explore something.
+E.1–E.4 were the **minimum** before Phase 1; E.0–E.8 are done. E.9 comes after 1.7, because it needs the tenancy of 1.2–1.4. E.10 is optional, at any time.
 
 ### Phase R: rename to Karchistrate (detour, added 2026-12-26)
 **Goal:** the name "Archistrate" becomes **Karchistrate** everywhere: GitHub, images, domains, cluster, code and docs. The
 owner wants less risk that someone else's trademark forces a rename later. Protecting the name himself matters less.
 
-**When.** R.0–R.2 run now: they secure the names. R.3–R.5 run after E.8 and the optional E.10, and before Phase 1, which
-adds many new labels, API groups and hostnames. E.9 needs Phase 1, so it comes after the rename. ★ Run 0.9a before R.4: its
-suite is the acceptance check of the rebuild. The owner's order (2026-12-29) also puts 0.9b–0.9d before R.3.
+**When.** After E.8 and 0.9, and before Phase 1, which adds many new labels, API groups and hostnames. R.0–R.4 are done, R.5 is left.
+R.0–R.2 ran first, to secure the names. 0.9a had to run before R.4, because its suite is the acceptance check of the rebuild, and the
+owner's order also put 0.9b–0.9d before R.3. E.9 needs Phase 1, so it comes after the rename.
 
-**Keep `main` quiet from the start of R.3 until R.4 is done.** Merge image digest PRs and upgrades before R.3, or after R.4:
-R.3 rebuilds and re-pins every workloads image, and R.4 compares the cluster with a baseline.
+**`main` was kept quiet from the start of R.3 until R.4 was done:** no image digest PRs or upgrades, because R.3 rebuilt and re-pinned
+every workloads image, and R.4 compared the cluster with a baseline.
 
 **Capitalization (D61):**
 
@@ -1666,7 +1684,7 @@ workloads commits use the owner's noreply address (checked 2026-12-26). To keep 
 | `github.com/archistrate` (the profile), `api.github.com/…/archistrate/…` | 404 |
 | The name `archistrate` | free for anyone, so R.0 takes it back |
 
-**R.0 🔒 Rename the organization and the repos** · S · E (human-led) · deps: none · **now**
+**R.0 🔒 Rename the organization and the repos** · S · E (human-led) · deps: none
 * *Done 2026-12-26:* both repo descriptions rewritten. `karchistrate` was free on GitHub, npm, PyPI, crates.io and Docker Hub.
 * *Before:*
   * `git clone --mirror` of both repos into `~/backups/`.
@@ -1707,7 +1725,7 @@ workloads commits use the owner's noreply address (checked 2026-12-26). To keep 
 * *Done when:* no running pod uses `ghcr.io/archistrate`, all apps are Synced/Healthy, and `mirror-images` and `build-images`
   pass on `main`.
 
-**R.2 Domains** · S · E (human-led) · deps: R.0 · **now**
+**R.2 Domains** · S · E (human-led) · deps: R.0
 * The three zones exist in Cloudflare (`karchistrate.dev`, `.com`, `.io`). As with D4a, only `.dev` ever appears in labels, API
   groups and hostnames.
 * `.com` and `.io` → `.dev`: in each zone, proxied placeholder records for `@` and `www` (`AAAA 100::`), plus one Redirect Rule:
@@ -1785,36 +1803,45 @@ workloads commits use the owner's noreply address (checked 2026-12-26). To keep 
 * *Rollback:* the old `main` commit and the same backups rebuild the old cluster. Keep the old DNS records until R.5.
 * *Done when:* all apps are Synced/Healthy, the 6 databases are restored and archiving, sign-in works on every web UI, the 0.9a
   suite matches the baseline, and `kubectl get … -A -o yaml` finds no old name outside restored history.
+* **As built (2026-12-29):** the rebuild took 36 minutes, and the platform was down for about an hour. The full run
+  gave exactly the baseline's result: 14 of 14 suites, 569 checks ok, 0 failed, 1 skipped, the same counts in every suite.
+  [Handoff](handoffs/R.4.md).
+  For the next rebuild:
+  * **Save the passwords first:** `scripts/bootstrap/local-vaults.sh snapshot kind`, on the kind host. The saved copy was ten days old and 7
+    of 18 stores were missing. New passwords would not have fitted the restored databases.
+  * **An idle database may not archive its end WAL,** and then its newest backup can't be restored: `CHECKPOINT`, then
+    `pg_switch_wal()`.
+  * ClickHouse was missing from the list of products whose passwords the bootstrap creates or restores. Fixed in
+    `deploy-applicationsets.sh`.
+  * `kind-kafka-podmonitors` can stay OutOfSync, because Argo CD tries it before the monitoring CRDs exist and doesn't try again
+    ([argo-cd#30556](https://github.com/argoproj/argo-cd/issues/30556)). One manual sync fixes it.
 
 **R.5 Clean up** · S · E · deps: R.4
-* Workstation: finish or delete the extra worktrees of both repos *before* renaming the clones, and delete R.4's symlinks. Then run
-  `git worktree repair` for the ones that stay. Check the VS Code workspace, and re-store the Copilot memories that cite old names.
-* Remove the old local CA from the trust stores (on the Mac its certificate is `ca-previous.crt` in the TLS directory), and the old
-  `*.kind.archistrate.dev` record and tunnel hostname.
+* Workstation: finish or delete the extra worktrees (R.3's and R.4's among them) of both repos *before* renaming the clones, and delete R.4's symlinks. Then run
+  `git worktree repair` for the ones that stay. Check the VS Code workspace, and update the agents' memory notes that cite old names.
+* Remove the old local CA from the trust stores (on the Mac its certificate is `ca-previous.crt` in the TLS directory, on the
+  workstation `remote-ca-previous.crt`), and the old `*.kind.archistrate.dev` record. The old tunnel hostname went in R.4. Then
+  `archistrate.dev` can leave `CLOUDFLARE_API_TOKEN`.
+* Delete R.4's safety copy on the Mac (`~/backups/karchistrate-r4-2026-12-29`): it holds passwords in plain text.
 * `archistrate.dev`, `.io` and `.ai` → 301 to `karchistrate.dev`. Before each renewal, decide whether to let them lapse. Keep the
   empty `archistrate` organization as long as old links may exist.
-* The stranger check of 0.8c3, on a fresh machine, now under the new name.
 * **Last:** install the weekly units under their new names (`scripts/weekly-run.sh install`, `scripts/fresh-run.sh install`), and
   remove the old unit files. Run all
   suites, not `--quick`, through that unit against `main` on the renamed cluster, and compare the result with R.4's baseline.
   Enable the timer only after all of them have passed.
-* *Done when:* a guarded search over the three repos finds only history, a stranger's `quickstart.sh` works, and all suites
+* *Done when:* a guarded search over the three repos finds only history, and all suites
   passed through the renamed weekly unit, matched R.4's baseline, and its timer is enabled.
 
 ### Detour (added 2026-12-20): Kafka streaming lab (Phase K) and ClickHouse (Phase C)
-**Why here.** The owner asked for these on 2026-12-20, after E.1b. Neither phase needs agents, tenancy or E.2–E.9,
-and neither blocks them. So they run **now**, in either order, and **you can run them independently**:
-* K.0–K.6 need only tiers that already exist: Kafka, Spark, Polaris, RustFS and Keycloak.
-* Phase C needs only Phase 0.
-* The one join point is **K.7** (Kafka → ClickHouse), which needs K.1 and C.3.
+**Done (2026-12-20 to 2026-12-24).** The owner asked for these on 2026-12-20, after E.1b. Neither phase needs agents, tenancy or
+E.2–E.9, so they ran before E.2, in parallel, planned at 2–3 weeks:
+* K.0–K.6 needed only tiers that already existed: Kafka, Spark, Polaris, RustFS and Keycloak.
+* Phase C needed only Phase 0.
+* The one join point was **K.7** (Kafka → ClickHouse), which needed K.1 and C.3.
 
-Phase E resumes at E.2 afterwards. The detour costs about **2–3 weeks** of sessions; the MVP estimate in §4 moves by
-the same amount.
-
-Two things move earlier because of it:
-* **The first workloads image build** (multi-arch → GHCR, digest-pinned) moves from E.2 to K.1. Whichever step runs
-  first builds the pipeline.
-* **Phase 4's event-contract ADR (4.1) gets a rehearsal.** K.0 picks topic naming, keys, schemas and a DLQ for one
+Two things moved earlier because of it:
+* **The first workloads image build** (multi-arch → GHCR, digest-pinned) moved from E.2 to K.1.
+* **Phase 4's event-contract ADR (4.1) got a rehearsal.** K.0 picked topic naming, keys, schemas and a DLQ for one
   domain; 4.1 can adopt or reject those choices.
 
 ### Phase K: Kafka streaming lab, `examples/11-kafka-markets` (detour)
@@ -2494,17 +2521,17 @@ The plan provides:
 ### Phase 1: Platform multi-tenancy (the bridge)
 *"Tenant" in this phase means a **workload tenant** (a team or repo inside one installation, §1.5), not a SaaS customer
 (Phase S).*
-**1.0 The delivery model** · split into 1.0a / 1.0b / 1.0c (2026-12-26) · deps: Phase 0, R.5. Two questions change the same
+**1.0 The delivery model** · split into 1.0a / 1.0b / 1.0c (2026-12-26), and 1.0d added (2026-12-29) · deps: R.5. Two questions change the same
 ApplicationSets, so one ADR answers both: where an installation's settings come from, and how products bring their
 dependencies.
 
-**1.0a 🔒 ADR: central settings, product dependencies and per-product delivery** · L · R · deps: Phase 0, R.5 · runs before
+**1.0a 🔒 ADR: central settings, product dependencies and per-product delivery** · L · R · deps: R.5 · runs before
 1.1, because tenancy builds on whatever delivery model this step chooses
 * **Problem 1, settings (D63):** domains, names and accounts are written into the files. On 2026-12-26 that was ~330 lines
   with kind hostnames, ~350 with `example.com` placeholders and ~190 with the placeholder AWS account `111122223333`. The
-  placeholders have to go before D.1 anyway, and nobody else can install the platform under their own domain.
+  placeholders have to go before 1.0d anyway, and nobody else can install the platform under their own domain.
 * **Problem 2, dependencies:** `applicationSets.include` in `environments/kind/bootstrap/values.yaml` is a hand-kept
-  brace-list of 17 tier files. It brings products up in groups, not one at a time, and dependencies are implicit. To
+  brace-list of 18 tier files. It brings products up in groups, not one at a time, and dependencies are implicit. To
   deploy only kagent, you have to know that it needs Argo CD, ESO, cert-manager, Postgres (CNPG), Keycloak, Substrate, agentgateway and so
   on. Cross-tier glue (`kind-integrations`, product-owned Keycloak clients) adds hidden edges. The list also lives in
   the bootstrap Helm release, so changing it needs a `deploy-argo-cd.sh` run.
@@ -2549,12 +2576,12 @@ dependencies.
   * an ADR with a mermaid dependency graph of today's tiers, the options evaluated, and a recommendation
   * the settings: the schema of the settings file, and one product converted as a trial (one with a chart, a route and a
     Keycloak client), with the same rendered output as before
-  * 1.0b and 1.0c below adjusted to the decision, with Phase D consuming the result
+  * 1.0b and 1.0c below adjusted to the decision, with 1.0d and Phase D consuming the result
   * a prototype proof: on a fresh kind cluster, deploy kagent alone, plus exactly its dependencies
 * *Done when:* the ADR is approved and 1.0b and 1.0c match it.
 
 **1.0b Central settings: convert every product (Helm and Kustomize)** · L, about 3–5 sessions · R for the first product, then E ·
-deps: 1.0a · **required before D.1**
+deps: 1.0a · **required before 1.0d**
 * **This is the step that centralizes the configuration.** Product by product, in kind, dev and prod together, following the
   1.0a trial:
   * vendored charts get domains, names and registries from the settings, not from their values files
@@ -2569,13 +2596,48 @@ deps: 1.0a · **required before D.1**
 * *Done when:* a fresh kind cluster under a different domain and name prefix, changed only in the settings file, reaches all
   apps Synced/Healthy with sign-in working, and the 0.9a suite passes on the owner's cluster.
 
-**1.0c Product dependencies and profiles** · M–L · R · deps: 1.0a, 1.0b · 1.1 doesn't wait for it
+**1.0c Product dependencies and profiles** · M–L · R · deps: 1.0a, 1.0b · 1.0d deploys one of its profiles
 * Build the mechanism that 1.0a chose, so that naming a product also deploys what it needs. It comes after 1.0b because it does
   change what gets deployed.
 * Switch 0.9d from `--without` to a profile.
 * *Done when:* on a fresh kind cluster, kagent alone comes up with exactly its dependencies, and the full set still works.
 
-**1.1 🔒 ADR: tenancy & delivery contract** · M · R · deps: Phase 0, 1.0a, 1.0b
+**1.0d Proof of concept on AWS EKS** · split into 1.0d1–1.0d5, five or six sessions · deps: 1.0b, 1.0c · **before 1.1** (owner,
+2026-12-29; D47)
+* **Goal:** the platform runs on EKS once, installed from scripts and Git only, and is then torn down. It shows whether the design
+  holds on AWS (Pod Identity, EBS, load balancers, Substrate's gVisor sandboxes) before Phases 1–7 build on it.
+* **One deployment, then no AWS until Phase D.** No later step updates or tests AWS. CI keeps rendering `dev`, which finds broken
+  configuration but doesn't prove that it runs. Phase D repeats the bring-up with the same scripts.
+* **The work is described in D.0–D.5;** this step says which part runs when, and what is different. **Not part of it:** backups of
+  the dev databases (D.6, needs 1.5), workloads, the examples and promotion (D.7), and `prod`.
+* **Scope:** the core first, as a profile of 1.0c: shared-infra, cert-manager, postgres, keycloak, substrate, kagent and
+  agentgateway. Argo CD reads the GitHub repos (no Git repo in AWS), Keycloak stays the identity provider, and secrets come from AWS
+  Secrets Manager. The other tiers follow only if the core is healthy and the budget allows. Write down which ones never ran.
+* **Money:** no `apply` before the budget alert has arrived as a test mail. The cluster doesn't stay up overnight unless the next
+  session needs it. If it must stay up, say what it costs per day.
+* *Context pack:* this step, D.0–D.5, §1.18, `environments/dev/README.md`, `terraform/README.md`, `terraform/TODO.md`, the 1.0a ADR.
+
+| Session | Size | What | Ends with |
+|---|---|---|---|
+| **1.0d1** 🔒 Account | S · E, human-led | **First discuss with the owner: an existing AWS account, or a new one named `karchistrate` or similar (D65).** Then D.0, and the vCPU quota request: `terraform/TODO.md` asks for 24 + 6 vCPUs in dev, which a new account rarely has. Decide D64. **Can be done at any time**, and early is better: a quota request can take days. The settings part of D.0 waits for 1.0b | budget alert received, quota granted, `dev.karchistrate.dev` delegated |
+| **1.0d2** Terraform | L · R | D.1. First the inputs that `terraform/TODO.md` lists as unfixed, and Graviton node groups (D48) | `apply`, a node test, and a clean `destroy`, both by script |
+| **1.0d3** Prerequisites | L · R | D.2–D.4: gateway, load balancer, DNS, certificates, images and gVisor assets, secrets. Also the Argo CD client secret from Secrets Manager (left over from 0.8c2) | every script ran against the cluster; no `change-me-*` value is used |
+| **1.0d4** Bring-up | L · R | D.5 for the core, then the other tiers | see *Done when* |
+| **1.0d5** Teardown | S · E | record the evidence (screenshots, versions, application list), `destroy`, look for leftovers, compare the cost | nothing left that costs money |
+
+* **Teardown has traps:** most products in dev keep their volumes (`reclaimPolicy: Retain`), so their EBS disks outlive the cluster.
+  Load balancers and DNS records belong to controllers in the cluster, so delete those objects before `terraform destroy`. Also look
+  for elastic IPs, snapshots, log groups, and secrets and keys that are only scheduled for deletion. Look at the bill again after
+  two days.
+* *Done when:*
+  * the core's applications are Synced/Healthy on EKS, installed by scripts and Git without a manual fix that isn't in either
+  * sign-in with Keycloak works on Argo CD and kagent at `*.dev.karchistrate.dev` with a trusted certificate
+  * an agent answers from a Substrate sandbox. dev's RAG agent needs OpenSearch, so the core uses a small one like `01-hello-agent`
+  * the teardown is checked, the actual cost is in the handoff, and what didn't port is fixed or listed in Phase D
+  * the README says what was proven on EKS, and nothing more
+
+**1.1 🔒 ADR: tenancy & delivery contract** · M · R · deps: 1.0a, 1.0b; after 1.0d (owner's order), whose findings
+it takes into account
 * *Context pack:* this plan §1.5–1.6, `ADDING-A-PRODUCT.md` (sections: ApplicationSet path, Scoped tenant AppProject,
   Application-owned identity clients, Jaeger "shipping into a namespace"), `bootstrap/templates/*`, AUTH.md §9.
 * *Output:*
@@ -2716,7 +2778,7 @@ tenancy).
   5. Can SDK permission requests map cleanly to A2A input-required/approval flows?
   6. Do MCP tools from the bundle map cleanly to SDK tool definitions?
 * *Method:* a minimal adapter (bootstrap fetch, `/readyz`, an echo turn through the SDK) as a throwaway branch of
-  `examples/11-copilot-harness`.
+  `examples/12-copilot-harness`.
 * *Output:* an ADR with a go/no-go for 3.4, a measured size estimate, and the list of contract points that need
   conformance tests.
 
@@ -2727,7 +2789,7 @@ tenancy).
   approval round-trip, suspend/resume with the workspace preserved, telemetry attributes, no secret in the sandbox.
 * Two auth modes: Copilot subscription (kind) and BYOK via agentgateway (dev/prod).
 * Add a "BYO harness" row to UPGRADING.md: re-run the conformance tests on every kagent or copilot-sdk upgrade.
-* Ship it as `examples/11-copilot-harness`. Consider proposing it upstream.
+* Ship it as `examples/12-copilot-harness`. Consider proposing it upstream.
 
 ### Phase 4: Event backbone
 **4.1 🔒 ADR: event contracts** · M · R
@@ -2835,33 +2897,37 @@ tenancy).
 * Prompt-injection tests through issue and PR text. Cost and latency regression gates whenever prompts or models
   change.
 
-### Phase D: dev on EKS. First cloud bring-up (after the kind MVP; on-demand)
+### Phase D: dev on EKS, with the workloads (after the kind MVP; on-demand)
 **Goal:** prove the kind-built platform and the agentic SDLC run on EKS with only environment overlays changing. Then
 add **kind → dev promotion**. prod stays design-only (D5) until you decide otherwise.
+* **D.0–D.5 are built in the proof of concept (1.0d)** and described here once for both. In Phase D they run again with the scripts
+  of 1.0d, on a platform that has changed since: expect one or two sessions. D.6–D.8 are new.
 * *Context pack (every D step):* §1.18, `environments/dev/README.md`, `terraform/README.md`, `terraform/TODO.md`, and
   ADDING-A-PRODUCT "Adding a product to dev/prod (EKS)".
 
 **D.0 🔒 Cost & account guardrails** · S · E (human-led)
-* Create a dedicated AWS account named `karchistrate` (or `karchistrate.dev`), choose its region, and record its account
-  ID. Set up AWS Budgets with alerts (D49), an IAM admin role for Terraform (no long-lived keys; SSO or Identity
+* Discuss with the owner which AWS account to use: an existing one, or a new one named `karchistrate` or similar (D65). Choose its
+  region, and record its account ID. Set up AWS Budgets with alerts (D49), an IAM admin role for Terraform (no long-lived keys; SSO or Identity
   Center), and the Route 53 delegation of `dev.karchistrate.dev` from Cloudflare (Step 0.7).
 * Put the real domain, account ID and region into dev's settings (1.0b). They replace every `example.com` and `111122223333`.
 
 **D.1 Terraform substrate** · L · R · deps: D.0, 1.0b
 * Terraform reads the same settings and writes its outputs (role ARNs, buckets, registry) to Argo CD's cluster Secret (1.0a).
 * Initialize remote state (the `global/remote-state` S3 bucket and lock table, with the `karchistrate-` prefix from 0.3a).
-* `terraform apply` dev: VPC, EKS ≥ 1.37, node groups (**Graviton arm64 ★**, D48), Pod Identity roles, ECR repos,
-  buckets.
+* `terraform apply` dev: VPC, EKS ≥ 1.37, node groups (**Graviton arm64 ★**, D48), Pod Identity roles, buckets, and
+  ECR repos if D64 chooses ECR.
 * Script `apply`/`destroy` for on-demand use.
 
 **D.2 Out-of-band cluster prerequisites** · M · E · deps: D.1
 * kgateway + Gateway API CRDs, AWS Load Balancer Controller, ExternalDNS (scoped to `dev.karchistrate.dev`). Script them as the
   dev analog of `kind/scripts/deploy-kgateway.sh`.
 
-**D.3 Images & assets to ECR/S3** · M · E · deps: D.1, 0.6
-* Add an ECR target to `mirror-images.sh` and `build-images.sh` (multi-arch).
-* `mirror-substrate-assets.sh dev`.
-* Credential-provider ECR pulls for atelet.
+**D.3 Images & assets** · M · E · deps: D.1, 0.6, D64
+* **With GHCR ★:** the nodes pull the public multi-arch images that kind uses; the settings (1.0b) name the registry.
+  `images/kagent-claude-harness` is private there (ADR 0007), so Claude comes from its upstream, as on kind.
+* **With ECR:** add an ECR target to `mirror-images.sh` and `build-images.sh` (multi-arch), and
+  credential-provider ECR pulls for atelet.
+* Either way: `mirror-substrate-assets.sh dev`, because atelet reads its gVisor files from S3.
 
 **D.4 Secrets seeding** · S · E · deps: D.1
 * `scripts/bootstrap/seed-aws-secrets.sh dev` creates the AWS SM entries from the table in
@@ -2884,7 +2950,7 @@ add **kind → dev promotion**. prod stays design-only (D5) until you decide oth
 * The Coder runs the BYO harness in **BYOK** mode (Anthropic/OpenAI or **Bedrock**).
 
 **D.8 Teardown & cost review** · S · E · deps: D.7
-* `terraform destroy` works cleanly (no orphaned LBs, ENIs or buckets). Compare actual spend with the estimate, and
+* `terraform destroy` works cleanly (no orphaned LBs, ENIs, volumes or buckets; 1.0d5 has the list). Compare actual spend with the estimate, and
   decide whether dev stays on-demand or always-on.
 
 ### Phase 8: Chat interface: Matrix (D14)
@@ -2980,11 +3046,11 @@ redaction.
 
 ### Phase 11: Portfolio & productization
 **11.0 README v2: sharpen the purpose and the operator story** · M · E (draft for your review) · deps: 0.6 (macOS),
-0.8 (license), 1.0a–1.0c (the delivery model), D.5+ (EKS proven). Can be pulled earlier and refreshed.
+0.8 (license), 1.0a–1.0c (the delivery model), 1.0d (EKS proven). Can be pulled earlier and refreshed.
 * Keep the 0.5 README's strengths (what/why, architecture, ADR links). Fold in the topics below. The list is
   **incomplete and unordered**, so refine it with you first.
   * **Opening line:** "This is a complete platform for …" (finish the sentence).
-  * **Tested on:** WSL, macOS and AWS EKS. Claim only what has been verified, and link the evidence (0.6, Phase D).
+  * **Tested on:** WSL, macOS and AWS EKS. Claim only what has been verified, and link the evidence (0.6, 1.0d).
   * **System requirements:** CPU, RAM, disk, Docker VM sizing, and host kernel prerequisites.
   * **⚠ Very important: environment variables and secrets.** Document every variable that must be set and what it's
     for (`OPENAI_API_KEY`, `GHCR_USER`/`GHCR_TOKEN`, `ARGOCD_REPO_TOKEN`, …).
@@ -3123,11 +3189,11 @@ tenant (§1.5 terminology note).
 8. **Evals before autonomy:** don't raise an agent's autonomy level without an eval pass rate on golden tasks.
 9. **kind capacity and architecture:** substrate, Kafka, OpenSearch, Keycloak, preview environments and agents
    together. Set quotas per tenant. The Mac hosts are **arm64**, so every image needs an arm64 variant. (D25, Step 0.6)
-10. **A real DNS domain:** label/annotation prefixes, SES email, real TLS on kind via DNS-01, a Cloudflare Tunnel for
-    webhooks, GitHub org verification, the docs site, the product. (D4a, Step 0.7)
+10. **A real DNS domain** (`karchistrate.dev`): label/annotation prefixes, SES email, real TLS on kind via DNS-01, a Cloudflare Tunnel for
+    webhooks, GitHub org verification, the docs site, the product. (D60, Step 0.7)
 11. **Public repos:** good for the portfolio, but use GitHub-hosted runners only (never self-hosted runners on public
-    repos). kind's committed `change-me-*` placeholders are fine; real secrets never are. Choose the license and scan
-    the history before going public. (D18, Step 0.8)
+    repos). No secret and no placeholder password goes into Git. Both repos are public since 2026-12-24, after the license
+    was chosen and the history scanned. (D18, Step 0.8)
 12. **LLM spend control:** a monthly ceiling enforced at agentgateway, plus a daily digest. (D29)
 13. **Contract versioning between repos** (`platform-contract.lock`), so platform changes can't silently break
     workloads.
@@ -3142,7 +3208,8 @@ tenant (§1.5 terminology note).
 ---
 
 ## 6. Decision log (open; ★ = recommended default this plan assumes)
-Resolved decisions are in the tables at the top of this file. No open decision blocks Phase 0 or Phase E.
+The decisions of the first weeks are in the tables at the top of this file; later ones are in the second table here. **Next to
+decide:** D64 and D65, in 1.0d1, then D8, D10 and D11, in 1.1 and 1.3.
 
 | ID | Decision | Options | ★ Recommendation |
 |---|---|---|---|
@@ -3152,8 +3219,7 @@ Resolved decisions are in the tables at the top of this file. No open decision b
 | D12 | MCP language | Rust ★ / Go / Python | ★ Rust; Go for upstream contributions |
 | D15 | First notification channels | ntfy + email ★, Matrix in Phase 8 | ★ |
 | D16 | Event schema registry | JSON Schema in Git + CI ★ / Apicurio | ★ now, Apicurio later |
-| D17 | GitHub event ingress to kind | Cloudflare Tunnel ★ / polling / smee | ★ (comes with the domain, Step 0.7); polling as fallback |
-| D18 | Repo visibility | platform + workloads (incl. `examples/`) **public** ★ / private | ★ (portfolio); GitHub-hosted runners only. Made public in Step 0.8c, after the license review (0.8a) and the portable quickstart (0.8b). A product repo is private (D59) |
+| D17 | GitHub event ingress to kind | Cloudflare Tunnel ★ / polling / smee | ★ the tunnel runs (0.7, R.4), the receiver comes in 4.2; polling as fallback |
 | D19 | Reference app domain | financial-services ledger ★ / other | ★ (your FS background) |
 | D21 | Logging pipeline | Fluent Bit → OpenSearch ★ / Loki | ★ (reuses OpenSearch; recovery agents need logs) |
 | D22 | CNPG generation strategy | decided by the 1.5 spike | — |
@@ -3166,14 +3232,22 @@ Resolved decisions are in the tables at the top of this file. No open decision b
 | D32 | How compiler output reaches Argo CD | rendered manifests committed by CI ★ / Argo CD plugin (CMP) / Source Hydrator | ★ reviewable, no repo-server plugin |
 | D33 | Custom React chat/console UI | not now ★ (Matrix + kagent UI + hub pages) / build now | ★; revisit for the product (Phase 11) |
 | D34 | Coder runtime in dev/prod EKS | the same Copilot harness in **BYOK** mode (Anthropic/OpenAI/Bedrock) ★ / built-in claude/codex harness | ★ same code path in every environment |
-| D36 | Argo CD project for examples before tenancy | one-time restricted `examples` AppProject ★ / use the privileged `kind` project | ★ examples should demonstrate governance, not bypass it (explained in Phase E) |
 | D37 | Recovery gaps (Kafka, RustFS host data, OpenSearch, Velero) | decided in 9.0 | — |
 | D38 | Matrix room → agent authorization | room membership + agent identity, approvals for destructive actions ★ / token exchange on behalf of the speaker | ★ simpler, auditable |
-| D47 | When to first deploy dev EKS | after the kind MVP (7.6) ★ / right after Phase 1 as an early platform-only spike / never | ★ CI renders dev continuously in the meantime (§1.18) |
 | D48 | EKS node architecture | **Graviton arm64** ★ / x86_64 / mixed | ★ same arch as the Macs, cheaper; multi-arch images anyway |
-| D49 | dev EKS cost model | on-demand apply/destroy with AWS Budgets ★ / always-on | ★ until spend is measured in D.8 |
+| D64 | Registry for dev EKS | GHCR, as on kind ★ / ECR mirror | ★ for 1.0d: nothing to copy, and the images are public. ECR brings pulls inside AWS and no dependency on GitHub; look at it again in Phase D |
+| D65 | AWS account for the proof of concept | a new, dedicated account, named `karchistrate` or similar ★ / an existing account of the owner | **discuss with the owner before 1.0d1 starts.** ★ keeps its cost, limits and leftovers apart and can be closed afterwards; an existing one may already have a higher vCPU quota, billing and sign-in set up |
+| D49 | dev EKS cost model | on-demand apply/destroy with AWS Budgets ★ / always-on | ★; 1.0d5 measures the first real cost, D.8 decides |
 | D50 | SaaS customer isolation | silo (installation per customer) / pool (workload tenants per customer) / virtual control planes / hybrid tiers | decided in S.1 |
-| D45 | Matrix homeserver | **tuwunel** (Rust, Apache-2.0) ★ / Synapse (Python, + MAS, AGPL) kept in the comparison | ★ tuwunel if it passes the 8.1 checks; Synapse remains a live option |
+| D45 | Matrix homeserver (decided in 8.1) | **tuwunel** (Rust, Apache-2.0) ★ / Synapse (Python, + MAS, AGPL) kept in the comparison | ★ tuwunel if it passes the 8.1 checks; Synapse remains a live option |
+
+**Decided**, kept with the options that were considered:
+
+| ID | Decision | Options | Outcome (★ = chosen) |
+|---|---|---|---|
+| D18 | Repo visibility | platform + workloads (incl. `examples/`) **public** ★ / private | ★ (portfolio); GitHub-hosted runners only. Made public in Step 0.8c, after the license review (0.8a) and the portable quickstart (0.8b). A product repo is private (D59) |
+| D36 | Argo CD project for examples before tenancy | one-time restricted `examples` AppProject ★ / use the privileged `kind` project | ★ examples should demonstrate governance, not bypass it (explained in Phase E) |
+| D47 | When to first deploy dev EKS | after the kind MVP (7.6), the earlier default / right after 1.0c as a proof of concept / right after Phase 1 as an early platform-only spike / never | right after 1.0c (owner, 2026-12-29); CI renders dev continuously before and after (§1.18) |
 | D51 | ClickHouse data-plane model | central (Kafka model) / app-owned (Postgres model) / hybrid (OpenSearch model) ★ | ★ one shared 2-replica cluster + app-owned clusters from the same chart; decided in ADR 0009 |
 | D52 | ClickHouse operator | ClickHouse Operator (ClickHouse Inc.) ★ / Altinity `clickhouse-operator` | ★ (owner's choice), pinned at 0.0.9 with an explicit watch list; Altinity is the exit path; decided in ADR 0009 |
 | D53 | Kafka → ClickHouse ingestion | Kafka table engine + MV ★ / Strimzi KafkaConnect + ClickHouse sink / custom Rust consumer | ★ native; decided in ADR 0009; the others are compared in K.7 |
@@ -3191,22 +3265,29 @@ Resolved decisions are in the tables at the top of this file. No open decision b
 |---|---|
 | kagent BYO harness contract is private and may change | spike first (3.3); claude/codex baseline; keep the Coder pluggable |
 | kind can't host everything at once | quotas, preview TTLs, scale-to-zero agents (Substrate snapshots), D25 sizing |
-| Scope creep beyond one month | MVP cut at 7.6; phases 8 and 9 are month 2; Phase E examples are capped at E.1–E.4 before Phase 1 |
+| Scope creep | MVP cut at 7.6; Phases 8 and 9 come after it; Phase E was capped at E.1–E.4 before Phase 1, and new examples come only when a step needs one |
 | kagent can't run Agents outside the `kagent` namespace without platform changes | confirmed by the E.0 spike (watch list + namespace-local Harness/WorkerPool); E.1a makes explicit, platform-owned agent namespaces work ([ADR 0008](../adr/0008-kagent-agents-in-application-namespaces.md)); 1.4b generates them from tenant grants |
 | The pre-tenancy imperative prereqs in examples become permanent | E.9 is a scheduled step with a done-when check; the `examples` AppProject is deleted there |
 | Element X needs features a homeserver lacks (SSO, sliding sync) | 8.1 compares both homeservers against an explicit checklist before building |
-| dev EKS surprises on first bring-up (never deployed) | CI renders dev from day one; slim include list; tier-by-tier bring-up in D.5 |
-| EKS cost competes with the LLM budget | on-demand dev, AWS Budgets before the first apply (D.0), measured in D.8 |
+| dev EKS surprises on first bring-up (never deployed) | CI renders dev from day one; a proof of concept (1.0d) before Phases 1–7 build on the design; slim include list, tier by tier |
+| dev drifts between 1.0d and Phase D | accepted, because upkeep would cost more: CI renders dev, and Phase D plans one or two sessions for it |
+| Something keeps running on AWS after a teardown | 1.0d5's list of leftovers, the budget alert, and a second look at the bill after two days |
+| EKS cost competes with the LLM budget | on-demand dev, AWS Budgets before the first apply (1.0d1), measured in 1.0d5 and D.8 |
 | Phones can't reach a kind cluster at home | LAN first; Cloudflare Tunnel (Step 0.7) for away-from-home access, behind Keycloak |
 | Agent escapes guardrails via CI edits | App without `workflows` permission; CODEOWNERS; rulesets |
-| Identifier migration breaks live selectors | full kind rebuild in 0.3b; backups taken in 0.1 |
 | Cost runaway | agentgateway budgets per actor, plus a global ceiling and alerts |
 | Converting products to central settings (1.0b) changes something by accident | one product per PR, identical rendered output on kind, the 0.9a suite |
-| The organization rename breaks image pulls (`ghcr.io/archistrate` answers 404) | R.1 in the same sitting as R.0; anonymous pull check and database backup before its merge |
-| Someone takes the freed name `archistrate` and overrides the redirects | an empty organization holds it right after the rename (R.0) |
-| The Phase K/C detour delays the MVP | both phases have done-when checks and are off the critical path; E.2 resumes after them; K.6 splits per theme if needed |
+| Someone takes the freed name `archistrate` and overrides the redirects | an empty organization holds it since R.0; keep it, and never create a repo in it |
 | The ClickHouse Operator is pre-1.0 (alpha CRDs) | C.0 pins versions, sets a CRD upgrade policy and records the Altinity exit path; data lives on PVCs and in S3 backups |
 | kind can't run the Kafka lab, Spark and ClickHouse at once | low default rates, Spark and generators toggled from the console, a budget set in K.0/C.0; Kafka PVs are only 1 Gi (retention.bytes, or a PV PR) |
+
+**Risks that have passed**, with what was done about them:
+
+| Risk | Mitigation |
+|---|---|
+| Identifier migration breaks live selectors | full kind rebuild in 0.3b; backups taken in 0.1 |
+| The organization rename breaks image pulls (`ghcr.io/archistrate` answers 404) | R.1 in the same sitting as R.0; anonymous pull check and database backup before its merge |
+| The Phase K/C detour delays the MVP | both phases have done-when checks and are off the critical path; E.2 resumes after them; K.6 splits per theme if needed |
 
 ---
 
@@ -3224,12 +3305,12 @@ Resolved decisions are in the tables at the top of this file. No open decision b
 | 0.6b | done (2026-12-18) | merged as #134 (branch `se3/0.6b-kind-hostnames`). `*.local` → `*.kind.archistrate.dev`; a per-machine local CA (name-constrained) signs the gateway cert, trusted via `use-cluster.sh trust-ca`. Mac rebuilt from the branch at 40 GiB: 140/140 Synced/Healthy, zero `exec format error`/`ImagePullBackOff`, all 6 DBs restored from RustFS, and a full Keycloak login works on all 10 web UIs. Fixed on the way: CNPG generations lost on the revision switch (new `cnpg-backups.sh reapply`), Substrate and RustFS trust seeding (broken since 0.3a), `ARGOCD_TARGET_REVISION` branch pinning, realm sync of `argocd` client URLs after a DB restore, and an early check for placeholder tokens. See [handoffs/0.6b.md](handoffs/0.6b.md). |
 | 0.7 | done (2026-12-18) | #136 and #138 (#138 also carried the docs of the closed #137). `*.kind.archistrate.dev` A → Mac LAN IP (DNS only); Let's Encrypt wildcard on the gateway via Cloudflare DNS-01, issued by the bootstrap (new `deploy-cert-manager.sh` seeder; the token is checked before the cluster is deleted) and restored from a saved copy on rebuilds. All 8 kind OIDC clients now verify TLS (no skip-verify). Cloudflare Tunnel serves `github-webhooks.archistrate.dev`; token rotated. GitHub org domain verified. Open: point the tunnel route at the webhook receiver once it exists. See [handoffs/0.7.md](handoffs/0.7.md). |
 | 0.8a | done (2026-12-19) | merged as #140 (branch `se3/0.8a-license`). 0.8 split into 0.8a/b/c (portable quickstart before the public flip). [ADR 0007](../adr/0007-licensing.md) accepted: Apache-2.0 (docs too), DCO, `TRADEMARKS.md`; workloads license decided at E.0. `NOTICE` + `THIRD_PARTY_NOTICES.md` (26 charts, 64 mirrored + 4 built images; Grafana AGPL unmodified; `claude-harness` mirror stays private). History scan of all refs: 0 verified secrets (one dead OpenAI key in #4, not rewritten). 0.8c gates added. See [handoffs/0.8a.md](handoffs/0.8a.md). |
-| 0.8b1 | done (2026-12-19) | branch `se3/0.8b-quickstart` (not merged). 0.8b split into 0.8b1 / 0.8b2. [`quickstart.sh`](../../kind/scripts/quickstart.sh) + [QUICKSTART.md](../../QUICKSTART.md): full set by default, `--without` cascades. The local CA is trusted in-cluster (trust-manager Bundle `kind-gateway-ca`, 9 OIDC clients); owner tokens are optional; one managed `/etc/hosts` block; the owner profile moved to devenv. Mac, fresh clone with only repo/GHCR tokens: 140/140 Synced/Healthy, Keycloak login on all 10 UIs. The Mac now runs the stranger cluster. See [handoffs/0.8b1.md](handoffs/0.8b1.md). |
-| 0.8b2 | done (2026-12-20) | branch `se3/0.8b2-archistrate-rename` (not merged). Cluster `archistrate`, `archistrate-gateway`, `archistrate-tls` (90 files). Mac owner rebuild: Let's Encrypt, 140/140 Synced/Healthy, 6 DBs restored and archiving, Keycloak login on all 10 UIs. The 0.8b1 pre-delete backups of 3 DBs lacked their end WAL: restored by PITR (kagent to 2026-12-18 22:35Z). `cnpg-backups.sh backup` now waits for the end WAL. Owner: re-point the tunnel route to `archistrate-gateway`. See [handoffs/0.8b2.md](handoffs/0.8b2.md). |
+| 0.8b1 | done (2026-12-19) | branch `se3/0.8b-quickstart` (merged). 0.8b split into 0.8b1 / 0.8b2. [`quickstart.sh`](../../kind/scripts/quickstart.sh) + [QUICKSTART.md](../../QUICKSTART.md): full set by default, `--without` cascades. The local CA is trusted in-cluster (trust-manager Bundle `kind-gateway-ca`, 9 OIDC clients); owner tokens are optional; one managed `/etc/hosts` block; the owner profile moved to devenv. Mac, fresh clone with only repo/GHCR tokens: 140/140 Synced/Healthy, Keycloak login on all 10 UIs. The Mac now runs the stranger cluster. See [handoffs/0.8b1.md](handoffs/0.8b1.md). |
+| 0.8b2 | done (2026-12-20) | branch `se3/0.8b2-archistrate-rename` (merged). Cluster `archistrate`, `archistrate-gateway`, `archistrate-tls` (90 files). Mac owner rebuild: Let's Encrypt, 140/140 Synced/Healthy, 6 DBs restored and archiving, Keycloak login on all 10 UIs. The 0.8b1 pre-delete backups of 3 DBs lacked their end WAL: restored by PITR (kagent to 2026-12-18 22:35Z). `cnpg-backups.sh backup` now waits for the end WAL. Owner: re-point the tunnel route to `archistrate-gateway`. See [handoffs/0.8b2.md](handoffs/0.8b2.md). |
 | 0.8c1 | done (2026-12-24) | READMEs, language bar, descriptions, organization profile. The trademark policy waits in an open draft PR in each repo. |
 | 0.8c2 | done (2026-12-24) | generated vaults for keycloak, agentgateway, argo-workflows and kafka; CI rejects `change-me`; rotated on the owner's cluster, 162/162 Synced/Healthy. Cleanups left, see the step. |
-| 0.8c3 | in progress | public since 2026-12-24; the step lists what is left |
-| 0.8d | not started | the web UIs from the phone, over a VPN (added 2026-12-24) |
+| 0.8c3 | flip done (2026-12-24), rest **postponed** | public since 2026-12-24. Left: revoke two read tokens, the stranger check. Can be picked up at any time; nothing waits for it (owner, 2026-12-29) |
+| 0.8d | **postponed** | the web UIs from the phone, over a VPN. Can be picked up at any time; nothing waits for it (owner, 2026-12-29) |
 | 0.9a | done (2026-12-26) | merged as #15 and karchistrate/karchistrate-workloads#35. `scripts/verify-all.sh`, the lock, a throwaway publisher for `04-registry`; platform: `oauth-smoke-test.sh` fails unless it reads its own messages back. Full run on the Mac: 14 of 14 suites, 569 checks, 87 minutes; `--quick`: 60. A grant taken away failed only `04-registry`. Fixed: `08-approval-gate` depended on the model's exact words. [Handoff](handoffs/0.9a.md) |
 | 0.9b | done (2026-12-29) | merged as #18 and karchistrate/karchistrate-workloads#37. `scripts/weekly-run.sh`, a systemd user timer and one public GitHub issue with names only. A grant taken away failed only `04-registry` and was reported (karchistrate/karchistrate-workloads#36); restored, the same suites passed. Timer enabled on 2026-12-29; the first run is on Sunday, 2027-01-03. [Handoff](handoffs/0.9b.md) |
 | 0.9c | done (2026-12-29) | merged as #19 and karchistrate/karchistrate-workloads#38, fix #39, docs #21. `scripts/live-verify.sh`: `/live-verify <commit>` on a pull request runs the suites of the changed paths and posts the status `live-verify`. A platform commit is pinned and always undone; upgrades that can't be undone are refused. On the Mac: 155 Applications pinned in 1 min 40 s, restored in 30 s; after `kill -9` the guard restored `main` when the lock ran out. First status: `success` on #21. The timer stays off (owner's decision): sessions run live-verify themselves. [Handoff](handoffs/0.9c.md) |
@@ -3249,8 +3330,9 @@ Resolved decisions are in the tables at the top of this file. No open decision b
 | R.0 | done (2026-12-26) | organization `karchistrate`, the empty organization `archistrate` holds the old name, repos renamed, old SSH and HTTPS URLs redirect, rulesets and secrets kept, 163/163 Synced/Healthy; mirrors in `~/backups/karchistrate-pre-rename-2026-12-26/`. Display name and organization profile updated; the owner did the trademark search |
 | R.1 | done (2026-12-26) | #9 and karchistrate/karchistrate-workloads#33 merged after a backup of all 6 databases; Argo CD's own image through the bootstrap `helm upgrade` (revision 13). About 5 minutes to 163/163 Synced/Healthy; only finished Jobs still name the old registry. `cnpg-backups.sh backup` timed out on the idle `kagent-db`: `select pg_switch_wal()` archived its end WAL. Do the same in R.4 |
 | R.2 | done (2026-12-26) | `.com` and `.io`, with and without `www`: 301 to `https://karchistrate.dev`, path and query kept. `karchistrate.dev` and `www`: 302 to the GitHub organization until there is a website. Domain verified on GitHub and set as the website of the organization and both repos. The API token's new zone moved to R.4 |
-| R.3 | built (2026-12-29), **not merged: R.4 merges it** | branches `se3/R.3-karchistrate-rename`: #24, karchistrate/karchistrate-workloads#41 and senglehardt/devenv#6, all drafts. Every workloads image rebuilt and pinned. Not tried on any cluster. The trademark drafts were left alone. [Handoff](handoffs/R.3.md) |
-| R.4 – R.5 | not started, R.4 is **next** | before 1.0a; R.4 needs 0.9a ★ |
+| R.3 | done (2026-12-29) | merged inside R.4: #24, karchistrate/karchistrate-workloads#41 and senglehardt/devenv#6. Every workloads image rebuilt and pinned. The trademark drafts were left alone. See [handoffs/R.3.md](handoffs/R.3.md). |
+| R.4 | done (2026-12-29) | cluster `karchistrate`, rebuilt from `main` in 36 minutes: 162/162 Synced/Healthy, all 6 DBs restored and archiving, sign-in OK on 10 UIs, Let's Encrypt, tunnel route moved, no old name left. Full run: 14 of 14 suites, 569 checks, the same as the baseline. See [handoffs/R.4.md](handoffs/R.4.md). |
+| R.5 | not started, **next** | clean-up; before 1.0a |
 | K.0 | done (2026-12-20) | approved by the owner; merged as #152 + archistrate/archistrate-workloads#3 (branches `se3/K.0-kafka-markets-design`). Workloads `examples/11-kafka-markets/DESIGN.md` + ADR 0002 (images: native amd64/arm64, tags = hash of the inputs, digest pins with no bot token) + ADR 0003 (Kafka clients and event contracts), both Accepted. Owner decisions (DESIGN §12): chapters confirmed; 10×, with a configurable universe (★ 100) and rate; Iceberg access limited to the example's namespace; new platform ADR 0010 (0009 is C.0's); Cruise Control as a runtime switch, off by default; a separate **Lab** area in the console for every parameter and start/stop of producers and consumers (K.3–K.5; PLAN Phase K aligned). Live Mac: ≈ 9 GiB memory free, Kafka at 27 MiB/broker. Anchor changes: realm roles `kafka-viewer`/`kafka-admin`, `.v1` on every topic and DLQs per source topic, `ex11.lab.state.v1`, `partitioner=murmur2_random`, deterministic sink rotation, `linger.ms` 500 (measured), console structural ACLs only on `ex11.scratch.`, Spark in a platform-owned example namespace. Platform PRs P1–P9 (K.1: P1–P7 + ADR 0010). Refined the same day: break-it experiments (bounded runs, 8 lab consumers, event timeline, the owner's six themes, worked example G6 in K.4) and `ch-sink` as K.7's third ClickHouse path. See [handoffs/K.0.md](handoffs/K.0.md). |
 | K.1 | done (2026-12-20) | merged as #153 + archistrate/archistrate-workloads#4 (branches `se3/K.1-kafka-markets-grants`, `se3/K.1-kafka-markets-generator`). Platform P1–P7 + [ADR 0010](../adr/0010-data-plane-grants-for-application-namespaces.md) (found live: Argo CD needs a platform Role for the Spark chart's ServiceAccount in the namespace); brokers didn't roll; `helm upgrade argocd` rev 6; realm synced. Workloads: Rust workspace, `market-sim` (GBM + factor model + jumps, deterministic, 4 delivery modes, restart replay, bounded runs), `ex11-lab`, 8 schemas, the first image pipeline (native amd64/arm64, `inputs-<hash>`, digest pins, CI check). Owner decision: `rate` is the wall rate at 10×. Mac: deploy → verify 19/19 (4 negative) → restart resumed from its checkpoint → teardown, zero leftovers. After the merge (checked 2026-12-20): root re-enabled, no app pinned to a branch, 141/141 Synced/Healthy on `main`, `kafka-lab` in the workstation's hosts block. See [handoffs/K.1.md](handoffs/K.1.md). |
 | K.2a | done (2026-12-20) | merged as #155 + archistrate/archistrate-workloads#6 (branches `se3/K.2-kafka-metrics`, `se3/K.2-kafka-console`). K.2 split into K.2a/K.2b (owner). Image build cache (cargo-chef + GHA cache, `main` warms it; owner: release builds everywhere, no LTO): warm rebuild 1.6–2.5 min/arch vs 7–8.5 cold. P8: metrics reporter + Kafka Exporter (brokers rolled once), dashboards, PodMonitor, Prometheus grant (ADR 0010 monitoring row). Console: Rust BFF + React SPA behind oauth2-proxy at `kafka-lab`; Mac: deploy 58 s → verify **34/34** (viewer walks cluster → topic → partition; nobody 403; BFF 401 ×3) → teardown 35 s, zero leftovers, idempotent. Found: reporter labels sanitize `.`→`_`; KRaft metadata's controller id is random (UI shows the quorum leader). After the merge (checked 2026-12-20): root re-enabled, no app pinned to a branch, 143/143 Synced/Healthy on `main` (141 + the two P8 elements), the brokers didn't roll again; the example redeployed from workloads `main` verifies 34/34 and is left running for the owner. Workloads `main`'s images run warmed the build cache for both images × arches (cache-only, nothing pushed). See [handoffs/K.2a.md](handoffs/K.2a.md). |
@@ -3263,7 +3345,7 @@ Resolved decisions are in the tables at the top of this file. No open decision b
 | K.5b | done (2026-12-22) | branches `se3/K.5b-spread-reconcile` (build and verify sessions; workloads; platform = plan + handoff only). A third query of the bars stream: every trade as-of its latest quote (≤ 120 simulated s) and the effective spread in Iceberg `trade_spreads`, over sliding windows (interval join measured at 38–78 s per 20,000 trades near the open, windows 6–12 s). A per-batch ledger on S3 (Spark's counters end with the driver). `bars_batch.py` + `reconcile.py`: which trades were late is computed from the ledger, checked per batch against `numRowsDroppedByWatermark`, and has to explain every differing bar. Console: `spark-reconcile` runs, reports and panel; `spark.max_concurrent` 1 enforced. Local, with the real simulator, sink, Kafka and RustFS: a clean day equal on 21,198 bars; with 10% late events difference 327 = dropped 327, 0 unexplained. Mac: fresh deploy 65 s → verify **153/153** → teardown 106 s, zero leftovers, 143/143 Synced/Healthy; clean window 2,119 bars equal; S1 difference 71 = dropped 71, 0 unexplained; a run from the Lab area in a browser. Found in the verify: a Spark restart slower than Envoy's 15 s route timeout left the stream deleted and unaudited (the BFF now finishes it; 150 s for that route); verify.sh's reconcile helper ignored its filter. Open: the Mac mini sleeps about every 48 s when idle, the likely cause of K.4b's churn, clock and auth issues: set `pmset` before K.6. See [handoffs/K.5b.md](handoffs/K.5b.md). |
 | K.5c | done (2026-12-23) | branch `se3/K.5c-spark-token-renewal` (platform only). The failure was real: on both paths the first commit after the token's 5 minutes failed, because Keycloak refuses Iceberg's token exchange. `token-exchange-enabled=false` in all six files; `scripts/spark/check-token-renewal.sh` (commits at 0, 6 and 11 minutes) fails before and passes after, through `spark-submit` and Spark Connect; `validate-helm.sh` rejects one property without the other. Smoke passes. Spark Connect isn't deployed on kind, so the check starts a temporary server. dev/prod untested. The live `kind-spark-argo-workflows` tracks the branch until the merge. See [handoffs/K.5c.md](handoffs/K.5c.md). |
 | K.6a | done (2026-12-22) | branches `se3/K.6a-experiments` (build and verify sessions; workloads; platform = plan + handoff only). 29 experiment scripts next to G6 (partitioning, groups, backpressure, delivery, replay, state, admin) on a shared framework (evidence as JSON, claims as predicates over it, every change undone), `run-all.sh`, `LAB.md` with the runs worth keeping. Mac: all 30 held, 17 of them again after a clean redeploy; final commit: fresh deploy 57 s → verify **153/153** → teardown 109 s, zero leftovers, 143/143 Synced/Healthy. Found in the verify: the bars stream died every 5 minutes and recovered unnoticed (Iceberg's token exchange, refused by Keycloak; now `token-exchange-enabled=false`); kindnet's NetworkPolicy doesn't cut established connections and a forced pod delete is a clean stop, so faults are now a network cut from an ephemeral container, then the delete; no sizes in the console for topics with a hyphen; four checks that measured the wrong thing (S2, G5, B6, O3); a race in the scripts' lag sampler. Open: the platform's own Spark defaults probably have the same token problem (untested); K.6b needs a real broker crash, not a pod delete. See [handoffs/K.6a.md](handoffs/K.6a.md). |
-| K.6b | done (2026-12-22) | branches `se3/K.6b-cruise-control` (platform, P9) and `se3/K.6b-broker-failures` (workloads), build and verify sessions; not merged yet. P9: `scripts/kafka/cruise-control.sh on\|off\|status` lists a kustomize component on the generated Application; the ApplicationSet keeps it, RollingSync never syncs it (argo-cd#30556), so the script starts the sync and the Git-switch fallback isn't needed. D1, D2, O1, O2, O4 on `experiments/brokers.sh`, gated by `EX11_DISRUPTIVE=1`, with a restore that runs on failure, Ctrl-C and SIGKILL (watchdog), and `restore-brokers.sh --check`. Mac: clean deploy → verify **154/154** → broker experiments **5/5** → zero leftovers, `kind-kafka` back on `main`, 145/145 Synced/Healthy, Data Prepper's group back after each one. Corrected hypotheses: a crashed broker stops acks=all on every partition, until it is fenced (≈ 8 s) or its restarted process follows again (≈ 4–5 s), whichever comes first; two brokers down give `NOT_ENOUGH_REPLICAS` only after a clean stop; Cruise Control can't see a hot partition. Open: why Data Prepper got stuck on 2026-12-20. See [handoffs/K.6b.md](handoffs/K.6b.md). |
+| K.6b | done (2026-12-22) | branches `se3/K.6b-cruise-control` (platform, P9) and `se3/K.6b-broker-failures` (workloads), build and verify sessions; merged. P9: `scripts/kafka/cruise-control.sh on\|off\|status` lists a kustomize component on the generated Application; the ApplicationSet keeps it, RollingSync never syncs it (argo-cd#30556), so the script starts the sync and the Git-switch fallback isn't needed. D1, D2, O1, O2, O4 on `experiments/brokers.sh`, gated by `EX11_DISRUPTIVE=1`, with a restore that runs on failure, Ctrl-C and SIGKILL (watchdog), and `restore-brokers.sh --check`. Mac: clean deploy → verify **154/154** → broker experiments **5/5** → zero leftovers, `kind-kafka` back on `main`, 145/145 Synced/Healthy, Data Prepper's group back after each one. Corrected hypotheses: a crashed broker stops acks=all on every partition, until it is fenced (≈ 8 s) or its restarted process follows again (≈ 4–5 s), whichever comes first; two brokers down give `NOT_ENOUGH_REPLICAS` only after a clean stop; Cruise Control can't see a hot partition. Open: why Data Prepper got stuck on 2026-12-20. See [handoffs/K.6b.md](handoffs/K.6b.md). |
 | K.7a | done (2026-12-23) | branches `se3/K.7a-clickhouse-sink` in both repos (build and verify sessions). Platform: database `ex11_markets`, three users, the trades collection and the network grant (kind only). Workloads: `ch-sink` on lake-sink's framework (now `ex11_common::sink`), the Kafka engine with live bars, the console's ClickHouse page, all optional (`EX11_CLICKHOUSE`). Mac: deploy 73 s → verify **214/214** → teardown 2 min, zero leftovers; with `EX11_CLICKHOUSE=0` **205/205**, zero leftovers; `check.sh --kafka --grant` 100/100; brokers not restarted; no fixes needed. Rows on both replicas after ~3 s (p50); both tables equal the auditor, also after `ch-sink` was killed and paused. In the build, under an accidental overload, the Kafka engine wrote 303 duplicates and `ch-sink` none. The live tiers track the branch until the merge. See [handoffs/K.7a.md](handoffs/K.7a.md). |
 | K.7b | done (2026-12-23) | branches `se3/K.7b-kafka-connect` in both repos (build and verify sessions). **P10:** Strimzi watches the example's namespace (owner's OK), the `examples` project allows `KafkaConnect` and `KafkaConnector`, ClickHouse allows `KeeperMap` and has a user for the connector. Not planned: the namespace moved from the Spark tier to the Kafka tier (a fresh cluster would have deadlocked). Workloads: image `connect`, Component `manifests/connect` (`EX11_CONNECT`), the console's third path, experiment A3. Mac: deploy 2 min → verify **218/218** → teardown 2 min, zero leftovers; with `EX11_CONNECT=0` **215/215**, zero leftovers; A3 **8/8** with the Kafka engine's part; `check.sh --kafka --grant --lake --backup` **128/128**; brokers not restarted; Connect uses about 0.5 GiB, peak 0.83. A3: ch-sink is exact; the Connect sink is exactly-once while records keep coming, but stores the batch in flight twice if it crashes on a topic that goes quiet; at least once it wrote 1,943 rows twice under the same crashes; the Kafka engine 108. Fixed in the verify: A3's kill came too late on the Mac; Connect could start before its CA Secret and then waited 8 minutes; the ClickHouse restore drill failed for a database with a `KeeperMap` table. The annotation did save the namespace: Argo CD wanted to prune it. The live tiers track the branch until the merge. See [handoffs/K.7b.md](handoffs/K.7b.md). |
 | C.0 | done (2026-12-22) | branch `se3/C.0-clickhouse-adr`. [ADR 0009](../adr/0009-clickhouse-product-design.md) **Accepted** by the owner (alpha operator with Altinity as the fallback, stated in the product README from C.1; trailing slash on the Polaris endpoint, noted where it is set): ClickHouse Operator 0.0.9 (explicit watch list, Altinity as exit), 26.8 LTS, hybrid model, Kafka engine, sizing 2.1 GiB requested / 3.9 GiB limits (fits next to the lab with one Spark application, not two). Tested on a throwaway local kind cluster, not only read in the docs. Corrected the plan: web identity can't work with RustFS; Polaris does vend on kind; 26.8 LTS breaks Iceberg reads through our Polaris without a workaround; 8443/9440 aren't mapped on the kind host, so clients use 443; Grafana OSS can't restrict a data source by role. See [handoffs/C.0.md](handoffs/C.0.md). |
@@ -3273,8 +3355,10 @@ Resolved decisions are in the tables at the top of this file. No open decision b
 | C.3 | done (2026-12-22) | branch `se3/C.3-clickhouse-kafka` (build and verify sessions). **The OAuth spike passed**: ClickHouse's Kafka engine signs in with a Keycloak token fetched through kgateway, token renewal included; no fallback needed. Keycloak client and KafkaUser `clickhouse`, one named collection per grant (optional last element), the ADR 0010 grant for applications, and `check.sh --kafka --grant`, for kind, dev and prod. Mac: `check.sh --kafka --grant` **100/100** and `--failover` 73/73, tokens renewed (consumers ran 9 and 11 minutes; tokens last 5), brokers not restarted, 152 of 153 apps Synced/Healthy (the paused root is OutOfSync until the merge); no fixes needed. Collection names are generated per cluster (C.2b and C.4 too). The live tier tracks the branch until the merge. [Handoff](handoffs/C.3.md) |
 | C.4 | done (2026-12-23) | branch `se3/C.4-clickhouse-lake-clients` (build and verify sessions). ClickHouse reads the lakehouse: the database `lakehouse` (Iceberg through Polaris, Keycloak token, vended credentials) and `s3()` with a named collection; DBeaver/JDBC and `clickhouse-client` through kgateway on 443, with a personal SQL user; for kind, dev and prod (Terraform role). **Both risky parts passed, no fallback needed**: the Keycloak token at Polaris, and Iceberg reads with the trailing slash (404 without it). Found in the build: a lost replica got no traffic until the operator could copy `lakehouse` (fixed; it still needs Polaris at that moment); the access Job failed on an empty cluster (old bug of C.2a, fixed); the Keycloak operator removes a service account's realm roles with every change of the client, so the realm sync has to run after it. Mac: `check.sh` with every option **150/150**, no insert lost; the Spark smoke workflow passes with the slash, and both replicas count what Spark wrote; the owner connected with DBeaver. Found in the verify: DBeaver didn't list the lake tables, because ClickHouse hides them by default (fixed). 158 of 159 apps Synced/Healthy (the paused root is OutOfSync until the merge). The live tiers track the branch until the merge. See [handoffs/C.4.md](handoffs/C.4.md) |
 | 1.0a | not started | ADR: central settings (D63) and product dependencies (1.0 split 2026-12-26) |
-| 1.0b | not started | central settings through Helm and Kustomize; required before D.1 |
-| 1.0c | not started | product dependencies and profiles; 1.1 doesn't wait for it |
+| 1.0b | not started | central settings through Helm and Kustomize; required before 1.0d |
+| 1.0c | not started | product dependencies and profiles; 1.0d deploys one of them |
+| 1.0d | not started | proof of concept on AWS EKS, 1.0d1–1.0d5; after 1.0c and before 1.1 (owner, 2026-12-29). The account part of 1.0d1 can be done at any time |
 | 1.1 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13 |
-| D.0 – D.8 | not started | after the kind MVP (D47) |
+| D.0 – D.5 | not started | built in 1.0d, run again after the kind MVP |
+| D.6 – D.8 | not started | after the kind MVP |
 | S.0 – S.7 | not started | SaaS customer tenancy (added 2026-12-13); after Phase D, prod EKS and 11.4 |
