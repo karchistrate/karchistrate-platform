@@ -99,8 +99,9 @@ cycle: jaeger needs opensearch, which needs kagent.
    its product. The chart and CI check that (1.0b), and with it that there is no cycle. A limit on the depth would not: the longest chain has eight products today.
 7. **The same mechanism for kind, dev and prod.** They differ in their files, not in how they are delivered.
 8. **The selection is in the settings of the bootstrap release, not in this repo** (1.0c). It is a property of an installation, like its domain.
-   In this repo it would be the same for everybody. Profiles, which are named lists of products, are in this repo. For dev and prod it is in the private
-   configuration repo, next to the settings.
+   In this repo it would be the same for everybody. Profiles, which are named lists of products, are in this repo (`environments/profiles.yaml`), and
+   `products` takes their names like a product's. For dev and prod the selection is in the private configuration repo, next to the settings.
+   Without names, every product is deployed. The list of file names (`include`, `exclude`) is gone, and a root Application that still has one is an error.
 9. **`kind-integrations` is dissolved** (1.0c). Each of its secrets serves one consumer: the OpenAI key goes to kagent, OpenSearch's client key
    to opensearch, and the Keycloak client of the RustFS console to keycloak, which always has RustFS below it on kind.
 10. **What only one cluster knows of its databases** (the backup archive, a restore) is a value of the root Application, `databases.<name>`.

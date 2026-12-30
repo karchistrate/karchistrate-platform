@@ -1428,7 +1428,7 @@ picked up at any time
   delete, report like 0.9b.
   * **Trimmed (2026-12-29), so it no longer waits for 1.0c:** the small profile is `quickstart.sh up --without kafka,opensearch`
     (minimum 17 GiB for Docker). 1.0c replaces it with a real profile. The step works out which suites pass without the
-    dropped tiers; `integrations`, which holds the LLM egress keys, is one of them.
+    dropped tiers; `integrations`, which holds the LLM egress keys, is one of them. **Since 1.0c:** the profile `light`, or `FRESH_PRODUCTS`.
   * **Never on the Mac mini.** Every kind cluster is named `archistrate`, and 11 files under `environments/kind/` pin its node
     names, so a second one can't run next to the live one: `quickstart.sh up --yes` would delete it. The script refuses to
     start if a cluster `archistrate` exists that it didn't create.
@@ -2648,6 +2648,9 @@ deps: 1.0a · **required before 1.0d**
   root Application; a check compares the live root Application with the file. kind stays free. Not encrypted (SOPS, Sealed Secrets): settings
   have no secrets, and nobody could read the changes. A commit there deploys nothing by itself: `deploy-argo-cd.sh` does. The repo is created in 1.0d.
 * *Done when:* on a fresh kind cluster, kagent alone comes up with exactly its dependencies, and the full set still works.
+* **Result (2026-12-30), before the run on the Mac:** [handoffs/1.0c.md](handoffs/1.0c.md). `applicationSets.products` takes products and profiles
+  (`environments/profiles.yaml`; `light` is all that needs neither Kafka nor OpenSearch). `quickstart.sh up kagent`, `up light`, and `--without` still
+  works. `deploy-argo-cd.sh <env> --check` is the check of the live root Application. The fresh run has `FRESH_PRODUCTS` instead of `FRESH_WITHOUT`.
 
 **1.0d Proof of concept on AWS EKS** · split into 1.0d1–1.0d5, five or six sessions · deps: 1.0b, 1.0c · **before 1.1** (owner,
 2026-12-29; D47)
@@ -2658,7 +2661,7 @@ deps: 1.0a · **required before 1.0d**
 * **The work is described in D.0–D.5;** this step says which part runs when, and what is different. **Not part of it:** backups of
   the dev databases (D.6, needs 1.5), workloads, the examples and promotion (D.7), and `prod`.
 * **Scope:** the core first, as a profile of 1.0c: shared-infra, cert-manager, postgres, keycloak, substrate, kagent and
-  agentgateway. That is exactly what `products: [kagent]` deploys in dev (1.0a). Argo CD reads the GitHub repos (no Git repo in AWS), Keycloak stays the identity provider, and secrets come from AWS
+  agentgateway. That is exactly what `products: [kagent]` deploys in dev (1.0a), so it needs no profile. Argo CD reads the GitHub repos (no Git repo in AWS), Keycloak stays the identity provider, and secrets come from AWS
   Secrets Manager. The other tiers follow only if the core is healthy and the budget allows. Write down which ones never ran.
 * **Money:** no `apply` before the budget alert has arrived as a test mail. The cluster doesn't stay up overnight unless the next
   session needs it. If it must stay up, say what it costs per day.
