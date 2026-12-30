@@ -17,10 +17,6 @@ namespace: clickhouse
 nameSuffix: -lake
 resources:
   - ../../../../../../products/clickhouse/access-job
-images:
-  - name: python
-    newName: ghcr.io/karchistrate/images/python
-    newTag: "3.13-slim"
 configMapGenerator:
   - name: clickhouse-access-sql
     behavior: merge

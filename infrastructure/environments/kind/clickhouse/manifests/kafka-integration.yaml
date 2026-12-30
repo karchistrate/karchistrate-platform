@@ -95,7 +95,7 @@ spec:
                 sasl_oauthbearer_method: { "@overridable": false, "#text": "oidc" }
                 sasl_oauthbearer_client_id: { "@overridable": false, "#text": "clickhouse" }
                 sasl_oauthbearer_client_secret: { "@overridable": false, "#text": {{ $.clientSecret | toJson }} }
-                sasl_oauthbearer_token_endpoint_url: { "@overridable": false, "#text": "https://iam.kind.karchistrate.dev/realms/platform/protocol/openid-connect/token" }
+                sasl_oauthbearer_token_endpoint_url: { "@overridable": false, "#text": "https://iam.${settings.domain}/realms/platform/protocol/openid-connect/token" }
                 ssl_ca_pem: { "@overridable": false, "#text": {{ $.clusterCa | toJson }} }
           {{- end }}
   data:

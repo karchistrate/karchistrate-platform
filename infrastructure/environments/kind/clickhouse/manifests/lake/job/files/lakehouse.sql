@@ -7,7 +7,7 @@
 CREATE DATABASE IF NOT EXISTS lakehouse
     ENGINE = DataLakeCatalog('http://polaris.polaris.svc.cluster.local:8181/api/catalog')
     SETTINGS catalog_type = 'rest', warehouse = 'lakehouse', vended_credentials = 1,
-        oauth_server_uri = 'https://iam.kind.karchistrate.dev/realms/platform/protocol/openid-connect/token',
+        oauth_server_uri = 'https://iam.${settings.domain}/realms/platform/protocol/openid-connect/token',
         auth_scope = 'microprofile-jwt', catalog_credential = 'clickhouse:${secret:oidc-client-secret}';
 
 -- The only setting that a re-run updates. After a change to another one, drop the

@@ -22,7 +22,7 @@ clickhouse:
 keeper:
   enabled: true
   image:
-    repository: ghcr.io/karchistrate/images/clickhouse-keeper
+    repository: ${settings.registry}/clickhouse-keeper
   meta:
     name: clickhouse
   spec:
