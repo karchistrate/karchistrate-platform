@@ -1,46 +1,49 @@
 # ---------------------------------------------------------------------------
-# ApplicationSet — kagent tier (kind). EXPLICIT / static. Reconciled by the
-# kind app-of-applicationsets root (kind-applicationsets).
+# ApplicationSet — substrate tier (kind). Agent Substrate: the shared actor
+# runtime (gVisor sandboxes, snapshots, suspend/resume, actor identity, egress
+# policy) that kagent 1.0 runs every Agent on. An INDEPENDENT platform product:
+# one control plane per cluster (cluster-scoped CRDs, a node DaemonSet and a
+# cluster-wide pod certificate signer cannot be installed twice); consumers own
+# their WorkerPools (kagent: environments/kind/kagent/manifests/runtime).
+# Design + integration contract: platforms/substrate/README.md.
 #
-# RollingSync ordering:
-#   -2 prereq (namespaces + Argo CD RBAC)
-#    0 CRDs (api.kagent.dev/v1alpha3), storage, secrets (OpenAI key, oauth2 SSO,
-#      DB logins), default ModelConfig, prompts, Keycloak client
-#    1 dedicated CloudNativePG database (kagent-db, reuses the shared postgres
-#      operator)
-#    2 db-setup: Sync-hook Job creating kagent 1.0's owner/readwrite logins,
-#      roles and `kagent` schema (vendored upstream setup.sql)
-#    3 controller/UI/oauth2-proxy/tools + UI HTTPRoute
-#      + runtime: platform Harness + kagent's substrate WorkerPool
-#      + controller API route via agentgateway (strict JWT; agentgateway tier)
-#      (agents call MCP tools behind agentgateway with their OWN Substrate Actor
-#      JWT — RemoteMCPServer spec.actorJwt — no shared kagent identity proxy)
+# RollingSync ordering (also substrate's version-skew UPGRADE order:
+# crds -> podcertificate-controller -> atelet -> ate-api-server/controller):
+#   -2 prereq: ate-system + podcertificate-controller-system namespaces, Argo CD
+#      RBAC, local PVs
+#    0 CRDs; ESO secrets (DB logins; RustFS IAM keys); bootstrap Sync-hook Job (CA
+#      pools, actor JWT pool, API JWT providers); Keycloak client `substrate`
+#    1 pod certificate controller; substrate-db (CNPG); NetworkPolicies; RustFS
+#    2 db-setup Sync-hook Job (upstream setup.sql); atelet (substrate-atelet)
+#    3 control plane (substrate chart, atelet.enabled=false, rustfs disabled)
+#      + the credential provider's Secret-reader Role in workbench-secrets
+#      (credential-provider-rbac.yaml; the chart skips it, secretReaderRbac:
+#      false). Its `kagent` Role is deployed by kind-kagent.yaml: kagent is
+#      a later tier.
+# Snapshots: the platform-shared RustFS (kind-rustfs.yaml; bucket ate-snapshots,
+# IAM user substrate). substrate-db backups: Barman Cloud -> RustFS too.
 #
-# CROSS-TIER PREREQUISITE: the `substrate` tier (<env>-substrate.yaml). kagent
-# 1.0 runs every Agent as an Agent Substrate actor; the controller needs the
-# substrate API + actor JWT issuer at startup and the WorkerPool needs the
-# ate.dev CRDs. RollingSync cannot order across ApplicationSets, so the
-# controller/runtime elements retry (backoff) until substrate is Healthy. Keep
-# both files in applicationSets.include.
-#
-# Wave 0 includes kagent-secrets (ExternalSecrets); they are Healthy only when
-# ESO has materialised them, so the controller won't start until the vault is
-# seeded. The controller's connection strings name the logins db-setup creates.
+# CROSS-TIER PREREQUISITES: postgres (shared CNPG operator), external-secrets
+# (ESO), keycloak (client CR), agentgateway (its mirrored v1.7.0 image is the
+# router/egress dataplane), and Kubernetes >= 1.37 (PodCertificateRequest +
+# ClusterTrustBundle GA). Consumer: kagent (keep both files in
+# applicationSets.include). Relying party: kind-agentregistry.yaml (its
+# /mcp/actors/agentregistry route trusts the actor JWT issuer).
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: kind-kagent
+  name: kind-substrate
   namespace: argocd
   annotations:
     # Tier order (ADDING-A-PRODUCT.md "ApplicationSet waves"): the
     # <env>-applicationsets app creates this ApplicationSet only after every
-    # lower wave's rollout finished. Wave 4: needs substrate, agentgateway.
-    argocd.argoproj.io/sync-wave: "4"
+    # lower wave's rollout finished. Wave 3: needs keycloak, rustfs, monitoring.
+    argocd.argoproj.io/sync-wave: "3"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: kind
-    argocd.argoproj.io/tier: kagent
+    argocd.argoproj.io/tier: substrate
 spec:
   goTemplate: true
   goTemplateOptions: ["missingkey=default"]
@@ -53,18 +56,11 @@ spec:
         - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w1"] }]
         - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w2"] }]
         - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w3"] }]
-  # scripts/bootstrap/cnpg-backups.sh sets per-cluster-LIFETIME helm values
-  # on the database Application (Barman archive serverName; `mode: recovery`
-  # when restoring). Keep them when the ApplicationSet regenerates it.
-  ignoreApplicationDifferences:
-    - name: kind-kagent-db
-      jsonPointers:
-        - /spec/sources/0/helm/valuesObject
   generators:
     - list:
         elements:
-          - name: kind-kagent-prereq
-            namespace: kagent-system
+          - name: kind-substrate-prereq
+            namespace: ate-system
             wave: "-2"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
@@ -72,9 +68,11 @@ spec:
             server: https://kubernetes.default.svc
             valuesRef: values
             type: path
-            path: infrastructure/environments/kind/kagent/manifests/prereq
-          - name: kind-kagent-crds
-            namespace: kagent-system
+            path: infrastructure/environments/kind/substrate/manifests/prereq
+          # ate.dev CRDs (WorkerPool, SandboxConfig, CSIDriverConfig) — first in the
+          # version-skew order.
+          - name: kind-substrate-crds
+            namespace: ate-system
             wave: "0"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
@@ -82,32 +80,10 @@ spec:
             server: https://kubernetes.default.svc
             valuesRef: values
             type: helm
-            chart: infrastructure/charts/kagent-crds
-            releaseName: kagent-crds
-          - name: kind-kagent-storage
-            namespace: kagent
-            wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
-            type: path
-            path: infrastructure/environments/kind/kagent/manifests
-            directoryInclude: storage.yaml
-          - name: kind-kagent-secrets
-            namespace: kagent
-            wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
-            type: path
-            path: infrastructure/environments/kind/kagent/manifests
-            directoryInclude: external-secrets.yaml
-          - name: kind-kagent-substrate-credential-provider
-            namespace: kagent
+            chart: infrastructure/charts/substrate-crds
+            releaseName: substrate-crds
+          - name: kind-substrate-secrets
+            namespace: ate-system
             wave: "0"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
@@ -116,9 +92,11 @@ spec:
             valuesRef: values
             type: path
             path: infrastructure/environments/kind/substrate/manifests
-            directoryInclude: credential-provider-rbac-kagent.yaml
-          - name: kind-kagent-modelconfig
-            namespace: kagent
+            directoryInclude: external-secrets.yaml
+          # CA pools + actor JWT pool (create-if-absent, in-cluster) and the
+          # ate-api-server JWT providers (kubernetes + Keycloak) — Sync-hook Job.
+          - name: kind-substrate-bootstrap
+            namespace: ate-system
             wave: "0"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
@@ -126,20 +104,8 @@ spec:
             server: https://kubernetes.default.svc
             valuesRef: values
             type: path
-            path: infrastructure/environments/kind/kagent/manifests
-            directoryInclude: modelconfig.yaml
-          - name: kind-kagent-builtin-prompts
-            namespace: kagent
-            wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
-            type: path
-            path: infrastructure/environments/kind/kagent/manifests
-            directoryInclude: builtin-prompts.yaml
-          - name: kind-kagent-keycloak-client
+            path: infrastructure/environments/kind/substrate/manifests/bootstrap
+          - name: kind-substrate-keycloak-client
             namespace: keycloak
             wave: "0"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
@@ -148,10 +114,38 @@ spec:
             server: https://kubernetes.default.svc
             valuesRef: values
             type: path
-            path: infrastructure/environments/kind/kagent/manifests
+            path: infrastructure/environments/kind/substrate/manifests
             directoryInclude: keycloak-client.yaml
-          - name: kind-kagent-db
-            namespace: kagent-system
+          # trust-manager Bundle: service-DNS CA roots (published by bootstrap) ->
+          # namespaces labelled platform.karchistrate.dev/substrate-trust-bundle (actor-JWT
+          # verifiers fetching substrate's JWKS over TLS).
+          - name: kind-substrate-trust-bundle
+            namespace: cert-manager
+            wave: "1"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/substrate/manifests
+            directoryInclude: trust-bundle.yaml
+          # Cluster-wide pod certificate signer (needs the CA pools from bootstrap).
+          - name: kind-substrate-podcert
+            namespace: podcertificate-controller-system
+            wave: "1"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: helm
+            chart: infrastructure/charts/substrate-podcert
+            releaseName: substrate-podcert
+            valuesFile: infrastructure/environments/kind/substrate/podcert-values.yaml
+          # App-owned CloudNativePG cluster (shared operator from the postgres tier).
+          - name: kind-substrate-db
+            namespace: ate-system
             wave: "1"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
@@ -160,13 +154,22 @@ spec:
             valuesRef: values
             type: helm
             chart: infrastructure/charts/cloudnative-pg-cluster
-            releaseName: kagent-db
-            valuesFile: infrastructure/environments/kind/kagent/db-cluster-values.yaml
-          # kagent 1.0 DB identities (owner/readwrite logins + kagent schema):
-          # Sync-hook Job running the vendored upstream setup.sql
-          # (products/kagent/db-setup) once kagent-db is Healthy.
-          - name: kind-kagent-db-setup
-            namespace: kagent-system
+            releaseName: substrate-db
+            valuesFile: infrastructure/environments/kind/substrate/db-cluster-values.yaml
+          - name: kind-substrate-networking
+            namespace: ate-system
+            wave: "1"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/substrate/manifests
+            directoryInclude: networking.yaml
+          # Substrate DB identities (upstream setup.sql) — Sync-hook Job.
+          - name: kind-substrate-db-setup
+            namespace: ate-system
             wave: "2"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
@@ -174,9 +177,23 @@ spec:
             server: https://kubernetes.default.svc
             valuesRef: values
             type: path
-            path: infrastructure/environments/kind/kagent/manifests/db-setup
-          - name: kind-kagent-controller
-            namespace: kagent
+            path: infrastructure/environments/kind/substrate/manifests/db-setup
+          # Node agent — upgraded BEFORE ate-api-server (version-skew policy).
+          - name: kind-substrate-atelet
+            namespace: ate-system
+            wave: "2"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: helm
+            chart: infrastructure/charts/substrate-atelet
+            releaseName: substrate-atelet
+            valuesFile: infrastructure/environments/kind/substrate/atelet-values.yaml
+          # Control plane: API server, IdP, controller, router + egress gateway.
+          - name: kind-substrate-control-plane
+            namespace: ate-system
             wave: "3"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
@@ -184,13 +201,11 @@ spec:
             server: https://kubernetes.default.svc
             valuesRef: values
             type: helm
-            chart: infrastructure/charts/kagent
-            releaseName: kagent
-            valuesFile: infrastructure/environments/kind/kagent/values.yaml
-          # Agent runtime: the platform Harness + kagent's substrate WorkerPool
-          # (ate.dev CRD from the substrate tier; Argo CD retries until it exists).
-          - name: kind-kagent-runtime
-            namespace: kagent
+            chart: infrastructure/charts/substrate
+            releaseName: substrate
+            valuesFile: infrastructure/environments/kind/substrate/substrate-values.yaml
+          - name: kind-substrate-credential-provider-rbac
+            namespace: workbench-secrets
             wave: "3"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
@@ -198,59 +213,14 @@ spec:
             server: https://kubernetes.default.svc
             valuesRef: values
             type: path
-            path: infrastructure/environments/kind/kagent/manifests/runtime
-          - name: kind-kagent-networking
-            namespace: kagent-system
-            wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
-            type: path
-            path: infrastructure/environments/kind/kagent/manifests
-            directoryInclude: networking.yaml
-          - name: kind-kagent-controller-gateway
-            namespace: kagent-system
-            wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
-            type: path
-            path: infrastructure/environments/kind/kagent/manifests
-            directoryInclude: controller-gateway.yaml
-          # Agents that people reach through the edge gateway: grants, a route and a policy each.
-          - name: kind-kagent-edge-agents
-            namespace: kagent-system
-            wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
-            type: path
-            path: infrastructure/environments/kind/kagent/manifests
-            directoryInclude: edge-agents.yaml
-          # Machine callers of single Agents: a route, a policy and a rate limit each.
-          - name: kind-kagent-agent-callers
-            namespace: kagent-system
-            wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
-            type: path
-            path: infrastructure/environments/kind/kagent/manifests
-            directoryInclude: agent-callers.yaml
+            path: infrastructure/environments/kind/substrate/manifests
+            directoryInclude: credential-provider-rbac.yaml
   template:
     metadata:
-      name: kind-kagent-placeholder
+      name: kind-substrate-placeholder
       labels:
         argocd.argoproj.io/environment: kind
-        argocd.argoproj.io/tier: kagent
+        argocd.argoproj.io/tier: substrate
       finalizers:
         - resources-finalizer.argocd.argoproj.io/foreground
     spec:

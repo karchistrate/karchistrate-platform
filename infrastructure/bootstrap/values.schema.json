@@ -1,0 +1,64 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Values of the bootstrap chart. Only what an installation sets is checked.",
+  "type": "object",
+  "properties": {
+    "global": {
+      "type": "object",
+      "required": ["settings"],
+      "properties": {
+        "settings": { "$ref": "#/definitions/settings" }
+      }
+    }
+  },
+  "definitions": {
+    "hostname": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$",
+      "maxLength": 200
+    },
+    "settings": {
+      "description": "The settings of one installation (docs/adr/0013). infrastructure/environments/<env>/settings.yaml, or a file outside of the repo.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["domain", "namePrefix", "registry", "repoURL", "revision"],
+      "properties": {
+        "domain": {
+          "description": "The base domain. Every hostname is <product>.<domain>.",
+          "$ref": "#/definitions/hostname"
+        },
+        "namePrefix": {
+          "description": "kind: the cluster's name, and so its nodes' names. EKS: what the names in AWS begin with (secrets, buckets, roles, repositories).",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$",
+          "maxLength": 32
+        },
+        "registry": {
+          "description": "Where the platform's images are: <registry>/<image>. No slash at the end.",
+          "type": "string",
+          "pattern": "^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$"
+        },
+        "repoURL": {
+          "description": "The Git repo that Argo CD deploys: this one, or a fork.",
+          "type": "string",
+          "pattern": "^(https://|ssh://|git@).+"
+        },
+        "revision": {
+          "description": "The branch, tag or commit that Argo CD deploys.",
+          "type": "string",
+          "minLength": 1
+        },
+        "aws": {
+          "description": "EKS only.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["accountId", "region"],
+          "properties": {
+            "accountId": { "type": "string", "pattern": "^[0-9]{12}$" },
+            "region": { "type": "string", "pattern": "^[a-z]{2}(-[a-z]+)+-[0-9]$" }
+          }
+        }
+      }
+    }
+  }
+}

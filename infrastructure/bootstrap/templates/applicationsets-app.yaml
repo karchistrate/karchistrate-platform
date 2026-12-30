@@ -1,24 +1,24 @@
 {{- if .Values.applicationSets.selfManaged }}
 # ---------------------------------------------------------------------------
-# Self-managed "app of ApplicationSets".
+# The root Application: everything else that Argo CD deploys comes from it.
 #
-# Reconciles the static ApplicationSet generators under
-# environments/<env>/applicationsets/ directly from git. Editing a generator
-# (add/remove/toggle a list element, change a product) now flows via git + Argo
-# CD sync — no imperative re-apply. The generators in turn render the per-
-# component Applications, so the whole tree becomes GitOps-managed.
+# It renders the chart infrastructure/environments: the ApplicationSets of this
+# environment, with the installation's settings (global.settings) filled in and
+# only the products that were asked for (docs/adr/0013). The ApplicationSets
+# generate the Applications. So a merged change to an ApplicationSet is deployed
+# without running this chart again; a changed setting or selection needs it.
 #
-# NOTE: this tracks global.targetRevision. The generators' own element
-# targetRevisions are static (baked to main), so pointing this at a feature
-# branch picks up generator STRUCTURE changes, but the generated child
-# Applications still track whatever each element pins. For full branch testing
-# use the imperative scripts/argocd/deploy-applicationsets.sh (which rewrites
-# element revisions), or merge to main.
+# `databases` is not a setting. It is what only this cluster knows of its
+# databases (scripts/bootstrap/cnpg-backups.sh), so an upgrade keeps what is there.
 # ---------------------------------------------------------------------------
+{{- $name := printf "%s-applicationsets" .Values.global.environment }}
+{{- $live := lookup "argoproj.io/v1alpha1" "Application" "argocd" $name | default dict }}
+{{- $databases := dig "spec" "source" "helm" "valuesObject" "databases" dict $live }}
+{{- $settings := .Values.global.settings }}
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: {{ printf "%s-applicationsets" .Values.global.environment }}
+  name: {{ $name }}
   namespace: argocd
   labels:
     {{- include "bootstrap.labels" . | nindent 4 }}
@@ -27,20 +27,26 @@ metadata:
 spec:
   project: {{ .Values.global.project | quote }}
   source:
-    repoURL: {{ .Values.global.repoURL | quote }}
-    targetRevision: {{ .Values.global.targetRevision | default "main" | quote }}
-    path: {{ printf "infrastructure/environments/%s/applicationsets" .Values.global.environment | quote }}
-    directory:
-      recurse: false
-      {{- with .Values.applicationSets.include }}
-      # Bootstrap only a SUBSET of the product ApplicationSets (glob or brace
-      # list, e.g. "{kind-shared-infra.yaml,kind-postgres.yaml,kind-kagent.yaml}").
-      # Empty = every file in the applicationsets/ dir is reconciled.
-      include: {{ . | quote }}
-      {{- end }}
-      {{- with .Values.applicationSets.exclude }}
-      exclude: {{ . | quote }}
-      {{- end }}
+    repoURL: {{ $settings.repoURL | quote }}
+    targetRevision: {{ $settings.revision | quote }}
+    path: infrastructure/environments
+    helm:
+      releaseName: applicationsets
+      valuesObject:
+        environment: {{ .Values.global.environment | quote }}
+        settings:
+          {{- toYaml $settings | nindent 10 }}
+        {{- with .Values.applicationSets.products }}
+        products:
+          {{- toYaml . | nindent 10 }}
+        {{- else }}
+        include: {{ .Values.applicationSets.include | quote }}
+        exclude: {{ .Values.applicationSets.exclude | quote }}
+        {{- end }}
+        {{- with mergeOverwrite (deepCopy .Values.applicationSets.databases) $databases }}
+        databases:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
   destination:
     server: {{ .Values.global.destinationServer | quote }}
     namespace: argocd

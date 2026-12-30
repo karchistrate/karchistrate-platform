@@ -1,43 +1,39 @@
 # ---------------------------------------------------------------------------
-# ApplicationSet — monitoring tier (kind). EXPLICIT / static.
+# ApplicationSet — polaris tier (kind). EXPLICIT / static.
 #
-# kube-prometheus-stack delivered by GitOps (replaces the imperative
-# kind/scripts/deploy-prometheus.sh): Prometheus Operator, Prometheus,
-# Alertmanager, Grafana (Keycloak OIDC SSO, app-owned CNPG database),
-# kube-state-metrics and node-exporter. The SAME chart is rendered twice so the
-# operator and the workloads live in separate namespaces.
+# Apache Polaris = the platform Iceberg REST catalog (`lakehouse`), used by
+# Spark for Iceberg tables and Delta "generic tables". No operator: one
+# stateless server + an APP-OWNED CloudNativePG database in `polaris` (the
+# postgres "shared operator, app-owned instances" model). Catalog content
+# (principals, roles, grants) is managed CENTRALLY here, like Kafka
+# topics/users in the kafka tier.
 #
-#   wave -2  prereq                 namespaces monitoring-system + monitoring,
-#                                   Argo CD RBAC, grafana-db local PV +
-#                                   StorageClass (kind only)
-#   wave  0  prometheus-operator    operator + monitoring.coreos.com CRDs +
-#                                   admission webhook (cert-manager cert),
-#                                   monitoring-system
-#   wave  0  secrets                ExternalSecrets: Grafana OIDC client
-#                                   secret, break-glass admin
-#   wave  0  keycloak-client        KeycloakOIDCClient `grafana` (+ its secret)
-#                                   in `keycloak`
-#   wave  0  grafana-db             cloudnative-pg-cluster chart -> Cluster grafana-db
-#   wave  1  kube-prometheus-stack  Prometheus, Alertmanager, Grafana,
-#                                   exporters, rules, default dashboards
-#   wave  2  servicemonitors        cert-manager ServiceMonitor
-#   wave  2  networking             https://grafana.kind.karchistrate.dev route + NetworkPolicies
-#
-# Other tiers' monitoring elements (spark, polaris: PodMonitors, ServiceMonitors,
-# dashboard ConfigMaps) need the CRDs from this tier and carry
-# `release: kube-prometheus-stack`.
+#   wave -2  prereq       namespace, Argo CD RBAC, polaris-db local PV +
+#                         StorageClass
+#   wave  0  secrets      ExternalSecrets: root principal, token-broker keys
+#   wave  0  db           cloudnative-pg-cluster chart -> Cluster polaris-db
+#                         (+ polaris_schema via post-init SQL)
+#   wave  1  bootstrap    polaris-admin-tool `bootstrap` Job (tracked: its
+#                         result is the app health; realm POLARIS + root
+#                         principal; idempotent)
+#   wave  2  server       polaris chart (mixed auth: root + Keycloak OIDC)
+#   wave  3  config       polaris-config Job (tracked, health = result; catalog lakehouse,
+#                         principal/catalog roles, grants, principals)
+#   wave  4  networking   https://polaris.kind.karchistrate.dev route + NetworkPolicies
+#   wave  4  monitoring   Grafana dashboard (metrics: chart ServiceMonitor)
 #
 # CROSS-TIER PREREQUISITES (keep these files in applicationSets.include):
-#   - kind-postgres.yaml       CloudNativePG operator (grafana-db)
+#   - kind-rustfs.yaml         lakehouse bucket + STS (vended credentials)
+#   - kind-postgres.yaml       CloudNativePG operator (polaris-db)
 #   - kind-shared-infra.yaml   External Secrets Operator
-#   - kind-cert-manager.yaml   ClusterIssuer platform-internal-ca (webhook cert)
-#   - kind-keycloak.yaml       realm `platform` (grafana-* roles + groups)
-# Host prerequisite: /opt/grafana-db-data/instance-1 on worker
-# (kind/kind-config.yaml, filled by kind/scripts/deploy-kind-argocd.sh —
-# requires a kind (re)create).
-# Local secrets: scripts/bootstrap/deploy-monitoring.sh (auto-run by
-# scripts/argocd/deploy-applicationsets.sh). Realm roles/groups reach an
-# EXISTING realm via scripts/bootstrap/sync-keycloak-realm.sh kind.
+#   - kind-keycloak.yaml       realm `platform` (JWT validation; polaris-* roles)
+# Consumers: kind-spark.yaml (principal service-account-spark).
+# Lakehouse: bucket `lakehouse` in kind-rustfs.yaml (Polaris = static IAM user
+# `polaris`, vends table-scoped STS credentials).
+# Host prerequisite: /opt/polaris-db-data/instance-1 (kind/kind-config.yaml, filled by
+# kind/scripts/deploy-kind-argocd.sh — requires a kind (re)create).
+# Local secrets: scripts/bootstrap/deploy-polaris.sh (auto-run by
+# scripts/argocd/deploy-applicationsets.sh).
 #
 # Branch: each element's `targetRevision` is `main`. To track a pushed branch,
 # either edit them or let scripts/argocd/deploy-applicationsets.sh rewrite them
@@ -46,17 +42,17 @@
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: kind-monitoring
+  name: kind-polaris
   namespace: argocd
   annotations:
     # Tier order (ADDING-A-PRODUCT.md "ApplicationSet waves"): the
     # <env>-applicationsets app creates this ApplicationSet only after every
-    # lower wave's rollout finished. Wave 2: Prometheus CRDs before any tier that ships monitors; needs keycloak.
-    argocd.argoproj.io/sync-wave: "2"
+    # lower wave's rollout finished. Wave 3: needs keycloak, rustfs, monitoring.
+    argocd.argoproj.io/sync-wave: "3"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: kind
-    argocd.argoproj.io/tier: monitoring
+    argocd.argoproj.io/tier: polaris
 spec:
   goTemplate: true
   goTemplateOptions: ["missingkey=default"]
@@ -68,18 +64,13 @@ spec:
         - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w0"] }]
         - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w1"] }]
         - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w2"] }]
-  # scripts/bootstrap/cnpg-backups.sh sets per-cluster-LIFETIME helm values
-  # on the database Application (Barman archive serverName; `mode: recovery`
-  # when restoring). Keep them when the ApplicationSet regenerates it.
-  ignoreApplicationDifferences:
-    - name: kind-monitoring-grafana-db
-      jsonPointers:
-        - /spec/sources/0/helm/valuesObject
+        - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w3"] }]
+        - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w4"] }]
   generators:
     - list:
         elements:
-          - name: kind-monitoring-prereq
-            namespace: monitoring
+          - name: kind-polaris-prereq
+            namespace: polaris
             wave: "-2"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
@@ -87,21 +78,9 @@ spec:
             server: https://kubernetes.default.svc
             valuesRef: values
             type: path
-            path: infrastructure/environments/kind/monitoring/manifests/prereq
-          - name: kind-monitoring-prometheus-operator
-            namespace: monitoring-system
-            wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
-            type: helm
-            chart: infrastructure/charts/kube-prometheus-stack
-            releaseName: prometheus-operator
-            valuesFile: infrastructure/environments/kind/monitoring/operator-values.yaml
-          - name: kind-monitoring-secrets
-            namespace: monitoring
+            path: infrastructure/environments/kind/polaris/manifests/prereq
+          - name: kind-polaris-secrets
+            namespace: polaris
             wave: "0"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
@@ -109,10 +88,12 @@ spec:
             server: https://kubernetes.default.svc
             valuesRef: values
             type: path
-            path: infrastructure/environments/kind/monitoring/manifests
+            path: infrastructure/environments/kind/polaris/manifests
             directoryInclude: external-secrets.yaml
-          - name: kind-monitoring-keycloak-client
-            namespace: keycloak
+          # RustFS (kind S3) IAM user `polaris` keys via ESO — lakehouse + vending
+          # (manifests/rustfs-credentials.yaml; grant in kind-rustfs consumer-access).
+          - name: kind-polaris-rustfs-credentials
+            namespace: polaris
             wave: "0"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
@@ -120,10 +101,10 @@ spec:
             server: https://kubernetes.default.svc
             valuesRef: values
             type: path
-            path: infrastructure/environments/kind/monitoring/manifests
-            directoryInclude: keycloak-client.yaml
-          - name: kind-monitoring-grafana-db
-            namespace: monitoring
+            path: infrastructure/environments/kind/polaris/manifests
+            directoryInclude: rustfs-credentials.yaml
+          - name: kind-polaris-db
+            namespace: polaris
             wave: "0"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
@@ -132,50 +113,70 @@ spec:
             valuesRef: values
             type: helm
             chart: infrastructure/charts/cloudnative-pg-cluster
-            releaseName: grafana-db
-            valuesFile: infrastructure/environments/kind/monitoring/db-cluster-values.yaml
-          - name: kind-monitoring-kube-prometheus-stack
-            namespace: monitoring
+            releaseName: polaris-db
+            valuesFile: infrastructure/environments/kind/polaris/db-cluster-values.yaml
+          # Kustomize overlay over infrastructure/products/polaris/bootstrap-job.
+          - name: kind-polaris-bootstrap
+            namespace: polaris
             wave: "1"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
             valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/polaris/manifests/bootstrap
+          - name: kind-polaris-server
+            namespace: polaris
+            wave: "2"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
             type: helm
-            chart: infrastructure/charts/kube-prometheus-stack
-            releaseName: kube-prometheus-stack
-            valuesFile: infrastructure/environments/kind/monitoring/stack-values.yaml
-          # ServiceMonitors for tiers that sync before monitoring (cert-manager).
-          - name: kind-monitoring-servicemonitors
-            namespace: monitoring
-            wave: "2"
+            chart: infrastructure/charts/polaris
+            releaseName: polaris
+            valuesFile: infrastructure/environments/kind/polaris/polaris-values.yaml
+          # Kustomize overlay over infrastructure/products/polaris/config-job.
+          - name: kind-polaris-config
+            namespace: polaris
+            wave: "3"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
             valuesRef: values
             type: path
-            path: infrastructure/environments/kind/monitoring/manifests
-            directoryInclude: servicemonitors.yaml
-          # Routes last: every backend Service must exist for them to be Healthy.
-          - name: kind-monitoring-networking
-            namespace: monitoring
-            wave: "2"
+            path: infrastructure/environments/kind/polaris/manifests/config
+          - name: kind-polaris-networking
+            namespace: polaris
+            wave: "4"
             repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
             valuesRef: values
             type: path
-            path: infrastructure/environments/kind/monitoring/manifests
+            path: infrastructure/environments/kind/polaris/manifests
             directoryInclude: networking.yaml
+          # Grafana dashboard (metrics: the chart's ServiceMonitor).
+          - name: kind-polaris-monitoring
+            namespace: polaris
+            wave: "4"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/polaris/manifests/monitoring
   template:
     metadata:
-      name: kind-monitoring-placeholder
+      name: kind-polaris-placeholder
       labels:
         argocd.argoproj.io/environment: kind
-        argocd.argoproj.io/tier: monitoring
+        argocd.argoproj.io/tier: polaris
       finalizers:
         - resources-finalizer.argocd.argoproj.io/foreground
     spec:
@@ -187,8 +188,6 @@ spec:
         # enabled: true is explicit — Argo CD 3.x defaults automated.enabled to
         # false when omitted, which silently disables auto-sync/prune/self-heal.
         automated: { enabled: true, prune: true, selfHeal: true }
-        # ServerSideApply: the monitoring.coreos.com CRDs and the dashboard
-        # ConfigMaps exceed the client-side last-applied annotation limit.
         syncOptions: [CreateNamespace=true, ServerSideApply=true]
         retry: { limit: 100, backoff: { duration: 5s, factor: 2, maxDuration: 30s } }
   # Per-element fields (name, wave label, destination namespace, sources). The

@@ -1,0 +1,56 @@
+{{- /*
+The ApplicationSets <environment>/appsets/<environment>-<product>.yaml, for the root Application. Which ones:
+  products: [kagent]  these and everything that they need: the annotation
+                      platform.karchistrate.dev/requires: "<product>,<product>" of their ApplicationSets
+  include, exclude    without products: "{a.yaml,b.yaml}", file names. An empty include is all of them
+A file lists its Applications (list generator). What is the same for all of them is added here: their
+sources (_sources.tpl) and the templatePatch (application.yaml.gotmpl).
+databases.<release name>: Helm values of a database that only this cluster has (scripts/bootstrap/cnpg-backups.sh).
+*/ -}}
+{{- if .Values.environment }}
+{{- $environment := .Values.environment }}
+{{- $sets := dict }}
+{{- range $path, $_ := .Files.Glob (printf "%s/appsets/*.yaml" $environment) }}
+{{-   $set := include "fill" (dict "root" $ "path" $path) | fromYaml }}
+{{-   with $set.Error }}{{ fail (printf "%s: %s" $path .) }}{{ end }}
+{{-   $_ := set $sets (base $path | trimSuffix ".yaml" | trimPrefix (printf "%s-" $environment)) $set }}
+{{- end }}
+{{- if not $sets }}{{ fail (printf "%s has no ApplicationSets" $environment) }}{{ end }}
+
+{{- $active := dict }}
+{{- if .Values.products }}
+{{-   range .Values.products }}
+{{-     if not (hasKey $sets .) }}{{ fail (printf "there is no product %s, only %s" . (keys $sets | sortAlpha | join ", ")) }}{{ end }}
+{{-     $_ := set $active . true }}
+{{-   end }}
+{{- /* Each pass adds the needs of what is there. No chain is longer than the number of products. */}}
+{{-   range $sets }}
+{{-     range $name := keys $active | sortAlpha }}
+{{-       $annotations := (get $sets $name).metadata.annotations | default dict }}
+{{-       range get $annotations "platform.karchistrate.dev/requires" | nospace | splitList "," | compact }}
+{{-         if not (hasKey $sets .) }}{{ fail (printf "%s requires %s, which doesn't exist" $name .) }}{{ end }}
+{{-         $_ := set $active . true }}
+{{-       end }}
+{{-     end }}
+{{-   end }}
+{{- else }}
+{{-   $include := .Values.include | default "" | nospace | trimAll "{}" | splitList "," | compact }}
+{{-   $exclude := .Values.exclude | default "" | nospace | trimAll "{}" | splitList "," | compact }}
+{{-   range $name := keys $sets }}
+{{-     $file := printf "%s-%s.yaml" $environment $name }}
+{{-     if and (or (not $include) (has $file $include)) (not (has $file $exclude)) }}{{ $_ := set $active $name true }}{{ end }}
+{{-   end }}
+{{- end }}
+
+{{- range $name := keys $active | sortAlpha }}
+{{-   $set := get $sets $name }}
+{{-   $_ := set $set.spec "templatePatch" ($.Files.Get "application.yaml.gotmpl") }}
+{{-   range $set.spec.generators }}
+{{-     range $element := .list.elements }}
+{{-       $_ := set $element "sources" (include "sources" (dict "root" $ "element" $element) | fromJsonArray) }}
+{{-     end }}
+{{-   end }}
+---
+{{ toYaml $set }}
+{{- end }}
+{{- end }}

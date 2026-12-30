@@ -10,11 +10,12 @@
 
 global:
   # --- shared across ALL environments (generic defaults) ---
-  repoURL: "https://github.com/karchistrate/karchistrate-platform.git"
   destinationServer: "https://kubernetes.default.svc"
-  # Git revision the self-managed app-of-applicationsets tracks (below).
-  # deploy-argo-cd.sh overrides via --set global.targetRevision=<branch>.
-  targetRevision: "main"
+
+  # --- REQUIRED: the installation's settings (domain, registry, Git repo, ...) ---
+  # environments/<env>/settings.yaml, or a file outside of the repo. values.schema.json
+  # has every key and checks them.
+  # settings: {}
 
   # --- REQUIRED per-env overrides (set in environments/<env>/bootstrap/values.yaml) ---
   # environment/project : env name + AppProject name (kind/dev/prod).
@@ -68,11 +69,15 @@ httproute:
 # (scripts/argocd/deploy-applicationsets.sh).
 applicationSets:
   selfManaged: true
-  # Subset bootstrap: glob / brace-list of ApplicationSet files the
-  # app-of-applicationsets reconciles. Empty include = ALL. Set the real value
-  # in the per-env overlay (environments/<env>/bootstrap/values.yaml).
+  # Which products to deploy (infrastructure/environments/templates/applicationsets.yaml):
+  #   products          names, e.g. [kagent]: these and everything they need
+  #   include, exclude  without products: ApplicationSet files, "{a.yaml,b.yaml}".
+  #                     Empty include = all of them
+  products: []
   include: ""
   exclude: ""
+  # The first archive of each database (deploy-argo-cd.sh). What the cluster has wins.
+  databases: {}
 
 # ===========================================================================
 # Argo CD subchart (../charts/argo-cd). Only OVERRIDES; chart defaults ship

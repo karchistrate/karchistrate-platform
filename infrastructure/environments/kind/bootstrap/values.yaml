@@ -12,7 +12,6 @@
 # ===========================================================================
 
 global:
-  targetRevision: "main"
   environment: kind
   project: kind
   # Argo CD UI hostname (kgateway HTTPRoute + generated links).

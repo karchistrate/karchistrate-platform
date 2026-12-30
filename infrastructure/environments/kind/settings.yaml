@@ -1,0 +1,14 @@
+# The settings of this installation: the only file to edit to install the platform under another name.
+# It can also be outside of the repo: SETTINGS_FILE=<file> scripts/bootstrap/deploy-argo-cd.sh kind
+# Every key: infrastructure/bootstrap/values.schema.json. How they get into a product: docs/adr/0013.
+global:
+  settings:
+    # Every hostname is <product>.<domain>.
+    domain: kind.karchistrate.dev
+    # The kind cluster's name, and so the names of its nodes: <namePrefix>-worker, ...
+    namePrefix: karchistrate
+    # Where the platform's images are, without a slash at the end.
+    registry: ghcr.io/karchistrate/images
+    # What Argo CD deploys.
+    repoURL: https://github.com/karchistrate/karchistrate-platform.git
+    revision: main

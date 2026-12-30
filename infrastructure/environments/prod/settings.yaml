@@ -1,0 +1,18 @@
+# The settings of this installation: the only file to edit to install the platform under another name.
+# It can also be outside of the repo: SETTINGS_FILE=<file> scripts/bootstrap/deploy-argo-cd.sh prod
+# Every key: infrastructure/bootstrap/values.schema.json. How they get into a product: docs/adr/0013.
+# The domain and the account are placeholders until step 1.0d.
+global:
+  settings:
+    # Every hostname is <product>.<domain>.
+    domain: example.com
+    # What the names in AWS begin with: secrets, buckets, roles, repositories.
+    namePrefix: karchistrate-prod
+    # Where the platform's images are, without a slash at the end.
+    registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod
+    # What Argo CD deploys.
+    repoURL: https://github.com/karchistrate/karchistrate-platform.git
+    revision: main
+    aws:
+      accountId: "111122223333"
+      region: us-east-1

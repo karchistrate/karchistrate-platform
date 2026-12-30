@@ -22,7 +22,7 @@ metadata:
 spec:
   description: {{ printf "%s environment — ApplicationSet-driven products." .Values.global.environment | quote }}
   sourceRepos:
-    - {{ .Values.global.repoURL | quote }}
+    - {{ .Values.global.settings.repoURL | quote }}
   destinations:
     {{- range $ns := (keys $namespaces | sortAlpha) }}
     - server: {{ $.Values.global.destinationServer | quote }}
