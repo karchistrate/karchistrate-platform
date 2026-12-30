@@ -1,6 +1,6 @@
 # 0013. Installation settings and product dependencies
 
-* **Status:** Proposed
+* **Status:** Accepted (owner, 2026-12-30)
 * **Date:** 2026-12-30
 * **Roadmap step:** 1.0a (built in 1.0b and 1.0c)
 * **Amends:** [ADR 0002](0002-static-applicationsets.md): the ApplicationSets stay static files, but a chart fills them in
@@ -78,6 +78,9 @@ cycle: jaeger needs opensearch, which needs kagent.
 1. **One settings file per installation:** `environments/<env>/settings.yaml`, or a file outside of the repo with `SETTINGS_FILE=`. It has
    `domain`, `namePrefix`, `registry`, `repoURL`, `revision`, and for AWS `aws.accountId` and `aws.region`.
    `infrastructure/bootstrap/values.schema.json` checks it. Prefixes of labels and APIs, event types and paths in containers are not settings.
+   **dev and prod:** the settings and the selection are in a private configuration repo, because this one is public and the settings get the real AWS
+   account. The deploy script refuses a file that isn't committed, and records its repo and commit on the root Application (1.0c). So Git says what a
+   cluster runs, and who changed it. On kind any file will do. The file isn't encrypted: it has no secrets, and nobody could review the changes.
 2. **`${settings.domain}` in a file** is replaced with the setting. Everything else stays as it is: `{{ }}`, `${VARIABLE}`. An unknown or empty
    setting is an error.
 3. **An Application gets settings from the root Application only**, in one of three ways that its list element decides:
@@ -93,10 +96,12 @@ cycle: jaeger needs opensearch, which needs kagent.
 5. **A list element names what is particular to it.** The chart adds the Git URL, the revision, the sources and the `templatePatch`, which were
    copied into 50 files.
 6. **`platform.karchistrate.dev/requires: "agentgateway,keycloak"`** on an ApplicationSet names its direct, hard needs. `products: [kagent]` deploys
-   kagent and all that it needs, directly or not. An unknown name is an error. Waves keep the order.
+   kagent and all that it needs, directly or not. An unknown name is an error. Waves keep the order, so every need has to be in an earlier wave than
+   its product. The chart and CI check that (1.0b), and with it that there is no cycle. A limit on the depth would not: the longest chain has eight products today.
 7. **The same mechanism for kind, dev and prod.** They differ in their files, not in how they are delivered.
 8. **The selection is in the settings of the bootstrap release, not in this repo** (1.0c). It is a property of an installation, like its domain.
-   In this repo it would be the same for everybody. Profiles, which are named lists of products, are in this repo.
+   In this repo it would be the same for everybody. Profiles, which are named lists of products, are in this repo. For dev and prod it is in the private
+   configuration repo, next to the settings.
 9. **`kind-integrations` is dissolved** (1.0c). Each of its secrets serves one consumer: the OpenAI key goes to kagent, OpenSearch's client key
    to opensearch, and the Keycloak client of the RustFS console to keycloak, which always has RustFS below it.
 10. **What only one cluster knows of its databases** (the backup archive, a restore) is a value of the root Application, `databases.<name>`.
@@ -108,7 +113,8 @@ cycle: jaeger needs opensearch, which needs kagent.
 all Applications are identical before and after: 161 Applications with 1213 objects on kind, 146 with 959 in dev and in prod.
 With a made-up installation nothing of today's names is left in kagent, and with the names replaced back only a checksum differs.
 
-**kagent alone on a new kind cluster** (the workstation, 2026-12-30): `products: [kagent]` deployed exactly eight products (cert-manager, shared-infra,
+**kagent alone on a new kind cluster** (the workstation, 2026-12-30). For this the other products had their `requires` too, which come with 1.0b. Without
+them, `products: [kagent]` leaves out cert-manager, because kagent itself doesn't use it. With them, it deployed exactly eight products (cert-manager, shared-infra,
 postgres, rustfs, keycloak, agentgateway, substrate and kagent) with 64 Applications, all Synced and Healthy. Sign-in with Keycloak works on
 Argo CD and on kagent. On the same cluster:
 
@@ -124,6 +130,17 @@ Argo CD and on kagent. On the same cluster:
 object, and the database kept its archive. The way back works too: `deploy-argo-cd.sh` from `main`, **without** `ARGOCD_TARGET_REVISION`, and then
 `cnpg-backups.sh reapply` from `main`. Without `reapply`, the database's Application has lost its archive, and a sync would make it write to another one.
 
+**What could delete a product,** on such a cluster too (five products, 26 Applications):
+
+| Change | Result |
+|---|---|
+| the folder `applicationsets/` disappears from the commit that a root Application from `main` follows: a merge before the move | the root Application is `Unknown` and reports the missing folder. Also after a hard refresh and a manual sync with pruning, no ApplicationSet, Application or pod changed |
+| `deploy-argo-cd.sh` from this branch in that state | the cluster has moved after 89 seconds; no pod replaced |
+| a product leaves the selection | nothing is deleted; the script names the product and waits. A later commit waits too |
+| the sync is stopped and the product put back | everything as before |
+| the deletion is confirmed | the product is deleted, the later commit is deployed, and the script ends |
+| a misspelled product | an error; no Application changed |
+
 The 15 GiB workstation is just enough for kagent's selection, next to an editor. When tests ran on it at the same time, the cluster ran out of memory, and it
 recovered only with one Keycloak instance instead of two. So the rest of the prototype ran with one.
 
@@ -131,15 +148,20 @@ recovered only with one Keycloak instance instead of two. So the rest of the pro
 * A new installation edits one file, and nothing in this repo.
 * A merge is deployed in two steps: the root Application changes the ApplicationSets, which change the Applications. The Argo CD UI shows
   the filled values, and each Application shows the commit that it runs.
+* One chart renders most Applications (102 of 161 on kind are raw manifests), so a mistake in a template reaches all of them, and CI shows what a PR changes
+  (1.0b). A change that renders the same doesn't make them OutOfSync: Argo CD compares manifests, not files. So `ignoreDifferences` isn't needed, and
+  it would hide real changes.
 * Whatever edits a generated Application by hand is undone by the next merge. Kafka's Cruise Control switch does that today, so 1.0b makes it a value of
   the root Application.
 * A changed setting or selection needs `deploy-argo-cd.sh`, not only a merge. ADR 0002 accepted this for the list.
-* As before, a product that leaves the selection is deleted with its data.
+* **A product that leaves the selection is deleted with its data, but only after somebody has confirmed it:** the chart sets `Prune=confirm` on every
+  ApplicationSet. Until then the root Application deploys nothing else, not even later commits. `deploy-argo-cd.sh` says what it waits for, and how to
+  confirm or keep the product. A name in `products`, `include` or `exclude` that doesn't exist is an error, which the script reports before it changes anything.
 * The root Application has Helm's `resource-policy: keep`. Whoever deletes it deletes every product with its data. The bootstrap from before this
   ADR does so on a running cluster when `ARGOCD_TARGET_REVISION` is set: it turns the root Application off, and Helm deletes it. That happened on a
   throwaway cluster in this step. With `keep`, the same command deleted nothing.
 * The folders `applicationsets/` are now `appsets/`. A root Application from before this ADR would deploy the new files without their patch, and Argo CD
-  would delete the products' Applications. Now it finds no folder, reports an error and changes nothing.
+  would delete the products' Applications. Now it finds no folder, reports an error and changes nothing (see Trial).
 * `live-verify` in karchistrate-workloads renders the chart too, and compares images with the settings filled in. Otherwise it would refuse every
   conversion of a product with data as an upgrade.
 * **A cluster from before this ADR has to move before the first converted product is merged:** run `deploy-argo-cd.sh` from the branch, with
@@ -151,10 +173,9 @@ recovered only with one Keycloak instance instead of two. So the rest of the pro
   and compares `requires` with what the manifests use.
 
 ### Where to test another domain
-1.0b is done when all 18 products run under another domain and name prefix. They use about 23 GiB, and the workstation has 15 GiB. kagent with its
-seven dependencies fits there. OpenSearch and Kafka with theirs don't. The Mac mini (64 GiB) has the owner's cluster on the same ports, with about
-9 GiB free. **Proposed:** test kagent's selection on the workstation in 1.0b, let CI render all 18, and run the full set on the 128 GB MacBook
-when it is there.
+1.0b is done when all 18 products run under another domain and name prefix. They use about 26 GiB on the Mac mini, and the workstation has 15 GiB: it holds
+kagent and its seven dependencies, but not OpenSearch and Kafka with theirs. **Decided** (owner, 2026-12-30): all 18 on the Mac mini. Docker has 39 GiB there, which
+is not enough for two such clusters, and both need the same ports. **Proposed for that:** stop the owner's cluster for that time, without deleting it.
 
 ## References
 * `infrastructure/environments/Chart.yaml` and `templates/`: the chart. `scripts/staging/render-apps.sh` renders an environment as Argo CD does.
