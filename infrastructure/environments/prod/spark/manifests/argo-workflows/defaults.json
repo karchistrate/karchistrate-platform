@@ -24,7 +24,7 @@
       "ttlAfterStopMillis": 86400000
     },
     "sparkConf": {
-      "spark.kubernetes.container.image": "111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod/spark:4.0.4-1",
+      "spark.kubernetes.container.image": "${settings.registry}/spark:4.0.4-1",
       "spark.kubernetes.container.image.pullPolicy": "IfNotPresent",
       "spark.kubernetes.authenticate.driver.serviceAccountName": "spark",
       "spark.kubernetes.driver.podTemplateContainerName": "spark-kubernetes-driver",
@@ -49,7 +49,7 @@
       "spark.sql.catalog.lakehouse": "org.apache.polaris.spark.SparkCatalog",
       "spark.sql.catalog.lakehouse.uri": "http://polaris.polaris.svc.cluster.local:8181/api/catalog",
       "spark.sql.catalog.lakehouse.warehouse": "lakehouse",
-      "spark.sql.catalog.lakehouse.oauth2-server-uri": "https://iam.example.com/realms/platform/protocol/openid-connect/token",
+      "spark.sql.catalog.lakehouse.oauth2-server-uri": "https://iam.${settings.domain}/realms/platform/protocol/openid-connect/token",
       "spark.sql.catalog.lakehouse.scope": "microprofile-jwt",
       "spark.sql.catalog.lakehouse.token-refresh-enabled": "true",
       "spark.sql.catalog.lakehouse.token-exchange-enabled": "false",
@@ -57,7 +57,7 @@
       "spark.redaction.regex": "(?i)secret|password|token|access[.]?key|credential",
       "spark.sql.redaction.options.regex": "(?i)url|jaas|password|secret|token|credential",
       "spark.eventLog.enabled": "true",
-      "spark.eventLog.dir": "s3a://karchistrate-prod-spark-lakehouse/spark-events/",
+      "spark.eventLog.dir": "s3a://${settings.namePrefix}-spark-lakehouse/spark-events/",
       "spark.eventLog.rolling.enabled": "true",
       "spark.eventLog.rolling.maxFileSize": "16m",
       "spark.eventLog.compress": "true",
@@ -71,7 +71,7 @@
       "spark.sql.adaptive.enabled": "true",
       "spark.sql.catalog.lakehouse.header.X-Iceberg-Access-Delegation": "vended-credentials",
       "spark.hadoop.fs.s3a.aws.credentials.provider": "software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider",
-      "spark.hadoop.fs.s3a.endpoint.region": "us-east-1",
+      "spark.hadoop.fs.s3a.endpoint.region": "${settings.aws.region}",
       "spark.hadoop.fs.s3a.bucket.all.committer.magic.enabled": "true",
       "spark.sql.sources.commitProtocolClass": "org.apache.spark.internal.io.cloud.PathOutputCommitProtocol",
       "spark.sql.parquet.output.committer.class": "org.apache.spark.internal.io.cloud.BindingParquetOutputCommitter",
@@ -108,7 +108,7 @@
               "env": [
                 {
                   "name": "LAKEHOUSE_URI",
-                  "value": "s3a://karchistrate-prod-spark-lakehouse"
+                  "value": "s3a://${settings.namePrefix}-spark-lakehouse"
                 },
                 {
                   "name": "LAKEHOUSE_CATALOG",
@@ -210,7 +210,7 @@
               "env": [
                 {
                   "name": "LAKEHOUSE_URI",
-                  "value": "s3a://karchistrate-prod-spark-lakehouse"
+                  "value": "s3a://${settings.namePrefix}-spark-lakehouse"
                 }
               ],
               "securityContext": {

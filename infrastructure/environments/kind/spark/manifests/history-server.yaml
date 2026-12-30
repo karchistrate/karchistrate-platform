@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Spark History Server — https://spark.kind.karchistrate.dev (kind), behind Keycloak sign-in.
+# Spark History Server — https://spark.${settings.domain} (kind), behind Keycloak sign-in.
 #
 # The Spark UI of EVERY platform application (finished AND running: rolling
 # event logs are replayed incrementally) — the canonical Spark dashboard. Apps
@@ -60,7 +60,7 @@ spec:
       containers:
         - name: history-server
           # Platform Spark image (hadoop-aws/S3A baked in for the EKS overlays).
-          image: ghcr.io/karchistrate/images/spark:4.0.4-1
+          image: ${settings.registry}/spark:4.0.4-1
           imagePullPolicy: IfNotPresent
           command: ["/opt/entrypoint.sh", "/opt/spark/bin/spark-class", "org.apache.spark.deploy.history.HistoryServer"]
           env:
@@ -164,16 +164,16 @@ spec:
       containers:
         - name: oauth2-proxy
           # Mirrored oauth2-proxy (images/agentgateway/images.yaml).
-          image: ghcr.io/karchistrate/images/oauth2-proxy:v7.6.0
+          image: ${settings.registry}/oauth2-proxy:v7.6.0
           imagePullPolicy: IfNotPresent
           env:
             - name: OAUTH2_PROXY_PROVIDER
               value: oidc
-            # Resolved in-cluster via the CoreDNS iam.kind.karchistrate.dev rewrite (deploy-kgateway.sh).
+            # Resolved in-cluster via the CoreDNS iam.${settings.domain} rewrite (deploy-kgateway.sh).
             - name: OAUTH2_PROXY_OIDC_ISSUER_URL
-              value: https://iam.kind.karchistrate.dev/realms/platform
+              value: https://iam.${settings.domain}/realms/platform
             - name: OAUTH2_PROXY_REDIRECT_URL
-              value: https://spark.kind.karchistrate.dev/oauth2/callback
+              value: https://spark.${settings.domain}/oauth2/callback
             - name: OAUTH2_PROXY_UPSTREAMS
               value: http://spark-history-server:18080/
             - name: OAUTH2_PROXY_HTTP_ADDRESS

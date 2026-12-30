@@ -5,7 +5,7 @@
 # delivered by the spark ApplicationSet (dev-spark-keycloak-client) into the
 # `keycloak` namespace — the only place the Keycloak operator reconciles
 # clients (keycloakCRName + namespace-local auth.secretRef). Secrets come from
-# the SAME AWS Secrets Manager entry Spark reads (karchistrate-dev/spark) through the
+# the SAME AWS Secrets Manager entry Spark reads (${settings.namePrefix}/spark) through the
 # shared ClusterSecretStore — one source of truth per client.
 #
 #   spark          SERVICE_ACCOUNT — the identity of every platform Spark job
@@ -20,7 +20,7 @@
 #                  from the annotation below by
 #                  scripts/bootstrap/sync-keycloak-realm.sh <env>.
 #   spark-history  STANDARD — oauth2-proxy in front of the Spark History Server
-#                  (https://spark.dev.example.com); sign-in restricted to the
+#                  (https://spark.${settings.domain}); sign-in restricted to the
 #                  `spark-history-viewer` realm role (group spark-users).
 #   spark-connect  PUBLIC, DEVICE flow — CLI/notebook users obtain a Keycloak
 #                  access token (scope microprofile-jwt) to call Spark Connect
@@ -48,7 +48,7 @@ spec:
         conversionStrategy: Default
         decodingStrategy: None
         metadataPolicy: None
-        key: karchistrate-dev/spark
+        key: ${settings.namePrefix}/spark
         property: spark-oidc-client-secret
 ---
 apiVersion: k8s.keycloak.org/v2alpha1
@@ -94,7 +94,7 @@ spec:
         conversionStrategy: Default
         decodingStrategy: None
         metadataPolicy: None
-        key: karchistrate-dev/spark
+        key: ${settings.namePrefix}/spark
         property: spark-history-oidc-client-secret
 ---
 apiVersion: k8s.keycloak.org/v2alpha1
@@ -116,9 +116,9 @@ spec:
     loginFlows:
       - STANDARD
     redirectUris:
-      - "https://spark.dev.example.com/oauth2/callback"
+      - "https://spark.${settings.domain}/oauth2/callback"
     webOrigins:
-      - "https://spark.dev.example.com"
+      - "https://spark.${settings.domain}"
 ---
 apiVersion: k8s.keycloak.org/v2alpha1
 kind: KeycloakOIDCClient

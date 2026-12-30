@@ -62,6 +62,7 @@ metadata:
     # <env>-applicationsets app creates this ApplicationSet only after every
     # lower wave's rollout finished. Wave 4: needs kafka, polaris, argo-workflows, rustfs.
     argocd.argoproj.io/sync-wave: "4"
+    platform.karchistrate.dev/requires: "argo-workflows,kafka,keycloak,monitoring,polaris,shared-infra"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: prod
@@ -85,21 +86,11 @@ spec:
           - name: prod-spark-prereq
             namespace: spark
             wave: "-2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/spark/manifests/prereq
           - name: prod-spark-operator
             namespace: spark-system
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/spark-kubernetes-operator
             releaseName: spark-kubernetes-operator
@@ -109,44 +100,24 @@ spec:
           - name: prod-spark-keycloak-client
             namespace: keycloak
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/spark/manifests
             directoryInclude: keycloak-client.yaml
           - name: prod-spark-secrets
             namespace: spark
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/spark/manifests
             directoryInclude: external-secrets.yaml
           - name: prod-spark-argo-rbac
             namespace: spark
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/spark/manifests
             directoryInclude: argo-workflows-rbac.yaml
           - name: prod-spark-history-server
             namespace: spark
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/spark/manifests
             directoryInclude: history-server.yaml
@@ -154,21 +125,11 @@ spec:
           - name: prod-spark-connect
             namespace: spark
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/spark/manifests/spark-connect
           - name: prod-spark-networking
             namespace: spark
             wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/spark/manifests
             directoryInclude: networking.yaml
@@ -177,21 +138,11 @@ spec:
           - name: prod-spark-argo-workflows
             namespace: argo-workflows-system
             wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/spark/manifests/argo-workflows
           - name: prod-spark-monitoring
             namespace: spark
             wave: "4"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/spark/manifests/monitoring
           # PodMonitors: rendered only if the monitoring tier's CRDs exist
@@ -199,22 +150,12 @@ spec:
           - name: prod-spark-podmonitors
             namespace: spark
             wave: "4"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/products/spark/monitoring/podmonitors
             releaseName: spark-podmonitors
           - name: prod-spark-kafka
             namespace: spark
             wave: "4"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/spark/manifests
             directoryInclude: kafka-integration.yaml
@@ -249,39 +190,3 @@ spec:
   # Per-element fields (name, wave label, destination namespace, sources). The
   # sources block is conditional (helm multi-source vs path) — the only place
   # goTemplate control flow is legal, so it lives in this string patch.
-  templatePatch: |
-    metadata:
-      name: {{ .name }}
-      labels:
-        bootstrap.wave: "w{{ .wave }}"
-      annotations:
-        argocd.argoproj.io/sync-wave: "{{ .wave }}"
-    spec:
-      destination:
-        namespace: {{ .namespace }}
-      sources:
-        {{- if eq .type "helm" }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .chart }}
-          helm:
-            releaseName: {{ .releaseName }}
-            {{- if .valuesFile }}
-            valueFiles:
-              - $values/{{ .valuesFile }}
-            {{- end }}
-        {{- if .valuesFile }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          ref: {{ .valuesRef }}
-        {{- end }}
-        {{- else }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .path }}
-          {{- if .directoryInclude }}
-          directory:
-            recurse: false
-            include: {{ .directoryInclude }}
-          {{- end }}
-        {{- end }}
