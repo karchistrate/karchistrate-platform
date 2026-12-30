@@ -116,6 +116,13 @@ spec:
             type: path
             path: infrastructure/environments/dev/opensearch/manifests
             directoryInclude: external-secrets.yaml
+          # OpenSearch's key for agentgateway's LLM egress.
+          - name: dev-opensearch-llm-egress-secrets
+            namespace: agentgateway
+            wave: "0"
+            type: path
+            path: infrastructure/environments/dev/opensearch/manifests
+            directoryInclude: llm-egress-secrets.yaml
           - name: dev-opensearch-certificates
             namespace: opensearch
             wave: "0"

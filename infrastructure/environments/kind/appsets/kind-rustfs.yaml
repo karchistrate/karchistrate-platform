@@ -22,17 +22,15 @@
 #                             with the S3 consumer allow-list
 #   wave  2  iam              buckets / IAM policies / least-privilege users
 #                             (rustfs-iam PostSync Job, rc admin CLI)
-#   (console SSO client: kind-integrations.yaml, the last wave — Keycloak's
-#    database backs up to and restores from RustFS, so RustFS never waits on
-#    Keycloak)
+#   (console SSO client: kind-keycloak.yaml deploys it — Keycloak's database
+#    backs up to and restores from RustFS, so RustFS never waits on Keycloak)
 #
 # CROSS-TIER PREREQUISITES (keep these files in applicationSets.include):
 #   - kind-shared-infra.yaml   External Secrets Operator
 #   - kind-cert-manager.yaml   ClusterIssuer platform-internal-ca + the
 #                              platform-ca-bundle trust bundle
-#   - kind-keycloak.yaml +     realm `platform` (rustfs-admin / rustfs-viewer)
-#     kind-integrations.yaml   and the console SSO client; the S3 API never
-#                              needs them
+#   For the console's sign-in only, so not in `requires`: kind-keycloak.yaml,
+#   realm `platform` (rustfs-admin / rustfs-viewer) and the console SSO client.
 # kgateway is out-of-band (kind/scripts/deploy-kgateway.sh, rustfs.<domain> SAN).
 # Local secrets: scripts/bootstrap/deploy-rustfs.sh (auto-run by
 # scripts/bootstrap/seed-secrets.sh).

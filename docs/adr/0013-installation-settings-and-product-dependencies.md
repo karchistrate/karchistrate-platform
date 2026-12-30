@@ -44,7 +44,6 @@ flowchart BT
   opensearch --> kagent & kafka & agentgateway
   registry[agentregistry] --> kagent & monitoring
   jaeger --> opensearch & agentgateway & monitoring
-  integrations -.-> kagent & opensearch & rustfs
   kagent -. traces .-> jaeger
   substrate -. traces .-> jaeger
 ```
@@ -103,7 +102,7 @@ cycle: jaeger needs opensearch, which needs kagent.
    In this repo it would be the same for everybody. Profiles, which are named lists of products, are in this repo. For dev and prod it is in the private
    configuration repo, next to the settings.
 9. **`kind-integrations` is dissolved** (1.0c). Each of its secrets serves one consumer: the OpenAI key goes to kagent, OpenSearch's client key
-   to opensearch, and the Keycloak client of the RustFS console to keycloak, which always has RustFS below it.
+   to opensearch, and the Keycloak client of the RustFS console to keycloak, which always has RustFS below it on kind.
 10. **What only one cluster knows of its databases** (the backup archive, a restore) is a value of the root Application, `databases.<name>`.
     `cnpg-backups.sh` chooses it before Argo CD is installed. Before, it patched the live Applications in a race with Argo CD, and any changed
     source dropped it.

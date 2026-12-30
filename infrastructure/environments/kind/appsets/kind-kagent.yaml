@@ -80,6 +80,13 @@ spec:
             type: path
             path: infrastructure/environments/kind/kagent/manifests
             directoryInclude: external-secrets.yaml
+          # The OpenAI key for agentgateway's LLM egress.
+          - name: kind-kagent-llm-egress-secrets
+            namespace: agentgateway
+            wave: "0"
+            type: path
+            path: infrastructure/environments/kind/kagent/manifests
+            directoryInclude: llm-egress-secrets.yaml
           - name: kind-kagent-substrate-credential-provider
             namespace: kagent
             wave: "0"

@@ -187,12 +187,12 @@ alternative.
   | 4 | kagent, spark, clickhouse | kagent needs substrate; spark needs kafka, polaris, argo-workflows; clickhouse needs keycloak, monitoring, kafka and polaris |
   | 5 | opensearch | data-prepper needs kafka; RAG resources need kagent |
   | 6 | jaeger, agentregistry | jaeger stores in opensearch; agentregistry needs kagent |
-  | 7 | integrations (kind) | cross-tier links that point to a LATER tier than their owner |
 
   Put a new tier in the lowest wave above everything it needs. If one element
   needs a later tier than its own (RustFS's console client needs Keycloak, but
   Keycloak needs RustFS; agentgateway's LLM egress credentials read the kagent
-  and opensearch vaults), move that element to `<env>-integrations.yaml`
+  and opensearch vaults), move that element to the tier that it needs
+  (RustFS's client ships with Keycloak, the OpenAI key with kagent)
   instead of raising the whole tier; never let a tier depend on a later wave,
   or the gate deadlocks. This includes a `SecretStore` whose
   `remoteNamespace` (or source vault) belongs to a later tier, and any object
@@ -200,7 +200,7 @@ alternative.
   provider Role in `kagent`): render the chart with its values to check, and
   if the chart can't skip it, add a value with a chart patch and ship the
   object from the tier that owns that namespace (substrate's Role ships with
-  kagent, whose agents need it) or from `<env>-integrations.yaml`. If two tiers
+  kagent, whose agents need it). If two tiers
   render into one application namespace, the earlier one creates it (ADR 0010;
   moving it to another tier later can delete it). Keep every app
   free of permanent drift too: an app that stays OutOfSync or Progressing never
