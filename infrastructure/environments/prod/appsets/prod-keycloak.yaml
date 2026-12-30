@@ -26,6 +26,7 @@ metadata:
     # <env>-applicationsets app creates this ApplicationSet only after every
     # lower wave's rollout finished. Wave 1: identity — needs rustfs (keycloak-db backups/restore).
     argocd.argoproj.io/sync-wave: "1"
+    platform.karchistrate.dev/requires: "postgres,shared-infra"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: prod
@@ -47,32 +48,17 @@ spec:
           # ---- CONTROL PLANE (privileged `prod` project) ------------------
           - name: prod-keycloak-prereq
             namespace: keycloak-system
-            project: prod
             wave: "-2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/keycloak/manifests/prereq
           - name: prod-keycloak-operator
             namespace: keycloak-system
-            project: prod
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
-            path: infrastructure/products/keycloak/operator
+            path: infrastructure/environments/prod/keycloak/manifests/operator
           - name: prod-keycloak-db-storage
             namespace: keycloak
-            project: prod
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/keycloak/manifests
             directoryInclude: storage.yaml
@@ -81,10 +67,6 @@ spec:
             namespace: keycloak
             project: keycloak-tenant
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/keycloak/manifests
             directoryInclude: db-secrets.yaml
@@ -92,10 +74,6 @@ spec:
             namespace: keycloak
             project: keycloak-tenant
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/keycloak/manifests
             directoryInclude: db-network-policy.yaml
@@ -103,10 +81,6 @@ spec:
             namespace: keycloak
             project: keycloak-tenant
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/cloudnative-pg-cluster
             releaseName: keycloak-db
@@ -115,10 +89,6 @@ spec:
             namespace: keycloak
             project: keycloak-tenant
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/keycloak/manifests
             directoryInclude: keycloak-instance.yaml
@@ -126,10 +96,6 @@ spec:
             namespace: keycloak
             project: keycloak-tenant
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/keycloak/manifests
             directoryInclude: networking.yaml
@@ -137,10 +103,6 @@ spec:
             namespace: keycloak
             project: keycloak-tenant
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/keycloak/manifests
             directoryInclude: realm-import.yaml
@@ -161,40 +123,3 @@ spec:
         automated: { enabled: true, prune: true, selfHeal: true }
         syncOptions: [CreateNamespace=true, ServerSideApply=true]
         retry: { limit: 100, backoff: { duration: 5s, factor: 2, maxDuration: 30s } }
-  templatePatch: |
-    metadata:
-      name: {{ .name }}
-      labels:
-        bootstrap.wave: "w{{ .wave }}"
-      annotations:
-        argocd.argoproj.io/sync-wave: "{{ .wave }}"
-    spec:
-      project: {{ .project }}
-      destination:
-        namespace: {{ .namespace }}
-      sources:
-        {{- if eq .type "helm" }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .chart }}
-          helm:
-            releaseName: {{ .releaseName }}
-            {{- if .valuesFile }}
-            valueFiles:
-              - $values/{{ .valuesFile }}
-            {{- end }}
-        {{- if .valuesFile }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          ref: {{ .valuesRef }}
-        {{- end }}
-        {{- else }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .path }}
-          {{- if .directoryInclude }}
-          directory:
-            recurse: false
-            include: {{ .directoryInclude }}
-          {{- end }}
-        {{- end }}

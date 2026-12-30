@@ -37,7 +37,7 @@ spec:
             topologyKey: kubernetes.io/hostname
 
   # Mirrored Keycloak server image (images/keycloak/images.yaml).
-  image: ghcr.io/karchistrate/images/keycloak:26.7.3
+  image: ${settings.registry}/keycloak:26.7.3
 
   # PostgreSQL backing store — the dedicated CNPG primary (keycloak-db-rw).
   db:
@@ -85,7 +85,7 @@ spec:
     httpEnabled: true
 
   hostname:
-    hostname: iam.kind.karchistrate.dev
+    hostname: iam.${settings.domain}
     strict: false
     strictBackchannel: false
 
