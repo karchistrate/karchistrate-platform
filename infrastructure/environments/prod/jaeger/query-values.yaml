@@ -12,7 +12,7 @@
 #
 # The UI has NO authentication of its own. It is published only through
 # jaeger-oauth2-proxy (Keycloak, realm role `jaeger-viewer`) at
-# https://jaeger.example.com; NetworkPolicy admits :16686 from that proxy only.
+# https://jaeger.${settings.domain}; NetworkPolicy admits :16686 from that proxy only.
 # 2 replicas spread across zones and nodes, PDB maxUnavailable 1.
 # ---------------------------------------------------------------------------
 jaeger:
@@ -21,8 +21,8 @@ jaeger:
     type: RollingUpdate
     rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
   image:
-    registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com
-    repository: karchistrate-prod/jaeger
+    registry: ${settings.registry}
+    repository: jaeger
     tag: "2.23.0" # keep in sync with images/jaeger/images.yaml
   serviceAccount:
     automountServiceAccountToken: false

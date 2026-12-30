@@ -78,7 +78,7 @@ spec:
   client:
     displayName: Jaeger (distributed tracing)
     enabled: true
-    appUrl: "https://jaeger.kind.karchistrate.dev"
+    appUrl: "https://jaeger.${settings.domain}"
     auth:
       method: client-secret
       secretRef:
@@ -87,6 +87,6 @@ spec:
     loginFlows:
       - STANDARD
     redirectUris:
-      - "https://jaeger.kind.karchistrate.dev/oauth2/callback"
+      - "https://jaeger.${settings.domain}/oauth2/callback"
     webOrigins:
-      - "https://jaeger.kind.karchistrate.dev"
+      - "https://jaeger.${settings.domain}"
