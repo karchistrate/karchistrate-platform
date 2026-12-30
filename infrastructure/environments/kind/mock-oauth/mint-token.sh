@@ -24,7 +24,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KEY="$SCRIPT_DIR/signing.key"
 JWKS_MANIFEST="$SCRIPT_DIR/manifests/jwks.yaml"
 KID="mock-oauth-key"
-ISS="https://mock-oauth.kind.karchistrate.dev"
+# shellcheck source=SCRIPTDIR/../../../../scripts/lib/settings.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../../../../scripts/lib/settings.sh"
+ISS="https://mock-oauth.$(setting domain)"
 
 AUD="kafka-broker"
 SUB="mock-oauth-test"

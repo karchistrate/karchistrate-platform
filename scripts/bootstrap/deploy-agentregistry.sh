@@ -58,6 +58,9 @@ kubectl cluster-info >/dev/null 2>&1 || { echo "Error: cluster unreachable (KUBE
 # Wait for the namespace, then restore its saved local vaults (seed-namespace.sh).
 # shellcheck source=scripts/bootstrap/seed-namespace.sh
 source "$(dirname "${BASH_SOURCE[0]}")/seed-namespace.sh"
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/settings.sh"
+DOMAIN="$(SETTINGS_ENVIRONMENT="$ENVIRONMENT" setting domain)"
 wait_for_seed_namespace "$NAMESPACE" agentregistry "$ENVIRONMENT"
 
 kubectl -n "$NAMESPACE" get secret "$VAULT" >/dev/null 2>&1 \
@@ -78,7 +81,7 @@ seed_if_absent agentregistry-oidc-client-secret "$(openssl rand -hex 32)"
 seed_if_absent agentregistry-cookie-secret "$(openssl rand -hex 16)"
 
 echo "Done. Argo CD manages agentregistry; ExternalSecrets now materialise from $VAULT."
-echo "Agent Registry UI: https://agentregistry.kind.karchistrate.dev (Keycloak SSO; realm role agentregistry-user via"
+echo "Agent Registry UI: https://agentregistry.$DOMAIN (Keycloak SSO; realm role agentregistry-user via"
 echo "group agentregistry-users, publishing needs agentregistry-publisher via agentregistry-admins)."
 echo "arctl: export ARCTL_API_TOKEN=\$(scripts/agentregistry/agentregistry-token.sh)"
-echo "       arctl --registry-url https://agentregistry.kind.karchistrate.dev ..."
+echo "       arctl --registry-url https://agentregistry.$DOMAIN ..."

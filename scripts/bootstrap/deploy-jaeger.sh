@@ -54,6 +54,9 @@ kubectl cluster-info >/dev/null 2>&1 || { echo "Error: cluster unreachable (KUBE
 # Wait for the namespace, then restore its saved local vaults (seed-namespace.sh).
 # shellcheck source=scripts/bootstrap/seed-namespace.sh
 source "$(dirname "${BASH_SOURCE[0]}")/seed-namespace.sh"
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/settings.sh"
+DOMAIN="$(SETTINGS_ENVIRONMENT="$ENVIRONMENT" setting domain)"
 wait_for_seed_namespace "$NAMESPACE" jaeger "$ENVIRONMENT"
 
 kubectl -n "$NAMESPACE" get secret "$VAULT" >/dev/null 2>&1 \
@@ -74,5 +77,5 @@ seed_if_absent jaeger-oidc-client-secret "$(openssl rand -hex 32)"
 seed_if_absent jaeger-cookie-secret "$(openssl rand -hex 16)"
 
 echo "Done. Argo CD manages jaeger; ExternalSecrets now materialise from $VAULT."
-echo "Jaeger UI: https://jaeger.kind.karchistrate.dev (Keycloak SSO; realm role jaeger-viewer via group jaeger-users)."
+echo "Jaeger UI: https://jaeger.$DOMAIN (Keycloak SSO; realm role jaeger-viewer via group jaeger-users)."
 echo "OTLP ingest (in-cluster only): jaeger-collector.jaeger.svc.cluster.local:4317 (gRPC) / :4318 (HTTP)."

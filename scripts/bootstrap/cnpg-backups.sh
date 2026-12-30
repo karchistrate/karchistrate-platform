@@ -41,7 +41,9 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 RUSTFS_DATA="${RUSTFS_DATA:-${LOCAL_MOUNT:-$REPO_ROOT/local_mount}/rustfs-data}"
 ROOT_APP=kind-applicationsets
 PLUGIN="barman-cloud.cloudnative-pg.io"
-WIPE_IMAGE="${WIPE_IMAGE:-ghcr.io/karchistrate/images/busybox:1.37.0}"
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+. "$REPO_ROOT/scripts/lib/settings.sh"
+WIPE_IMAGE="${WIPE_IMAGE:-$(setting registry)/busybox:1.37.0}"
 
 # app | namespace | cluster   (bucket = cnpg-<cluster>, Helm release = <cluster>)
 DATABASES="

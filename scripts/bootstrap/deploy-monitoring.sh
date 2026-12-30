@@ -53,6 +53,9 @@ kubectl cluster-info >/dev/null 2>&1 || { echo "Error: cluster unreachable (KUBE
 # Wait for the namespace, then restore its saved local vaults (seed-namespace.sh).
 # shellcheck source=scripts/bootstrap/seed-namespace.sh
 source "$(dirname "${BASH_SOURCE[0]}")/seed-namespace.sh"
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/settings.sh"
+DOMAIN="$(SETTINGS_ENVIRONMENT="$ENVIRONMENT" setting domain)"
 wait_for_seed_namespace "$NAMESPACE" monitoring "$ENVIRONMENT"
 
 kubectl -n "$NAMESPACE" get secret "$VAULT" >/dev/null 2>&1 \
@@ -72,6 +75,6 @@ seed_if_absent grafana-oidc-client-secret "$(openssl rand -hex 32)"
 seed_if_absent grafana-admin-password "$(openssl rand -base64 24 | tr -d '\n')"
 
 echo "Done. Argo CD manages monitoring; ExternalSecrets now materialise from $VAULT."
-echo "Grafana: https://grafana.kind.karchistrate.dev (Keycloak SSO; realm roles grafana-admin/-editor/-viewer)."
-echo "Break-glass local admin (https://grafana.kind.karchistrate.dev/login?disableAutoLogin=true, user 'admin'):"
+echo "Grafana: https://grafana.$DOMAIN (Keycloak SSO; realm roles grafana-admin/-editor/-viewer)."
+echo "Break-glass local admin (https://grafana.$DOMAIN/login?disableAutoLogin=true, user 'admin'):"
 echo "  kubectl -n $NAMESPACE get secret $VAULT -o jsonpath='{.data.grafana-admin-password}' | base64 -d; echo"

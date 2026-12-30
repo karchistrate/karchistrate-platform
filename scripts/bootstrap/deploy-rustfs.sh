@@ -73,6 +73,9 @@ kubectl cluster-info >/dev/null 2>&1 || { echo "Error: cluster unreachable (KUBE
 # Wait for the namespace, then restore its saved local vaults (seed-namespace.sh).
 # shellcheck source=scripts/bootstrap/seed-namespace.sh
 source "$(dirname "${BASH_SOURCE[0]}")/seed-namespace.sh"
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/settings.sh"
+DOMAIN="$(SETTINGS_ENVIRONMENT="$ENVIRONMENT" setting domain)"
 wait_for_seed_namespace "$NAMESPACE" rustfs "$ENVIRONMENT"
 
 has_key() {  # <vault> <key>
@@ -102,7 +105,7 @@ TRUST="$(grep -v '^#' "$PUBLIC_ROOTS")"$'\n'"$(kubectl -n "$NAMESPACE" get confi
 if [[ -s "$GATEWAY_CA" ]]; then
   TRUST="$(cat "$GATEWAY_CA")"$'\n'"$TRUST"
 else
-  echo "    $GATEWAY_CA not found (run kind/scripts/deploy-kgateway.sh): console SSO cannot reach https://iam.kind.karchistrate.dev until re-seeded."
+  echo "    $GATEWAY_CA not found (run kind/scripts/deploy-kgateway.sh): console SSO cannot reach https://iam.$DOMAIN until re-seeded."
 fi
 OLD_TRUST="$(kubectl -n "$NAMESPACE" get secret rustfs-oidc-ca -o jsonpath='{.data.ca\.crt}' 2>/dev/null | base64 -d 2>/dev/null || true)"
 if [[ "$OLD_TRUST" != "$TRUST" ]]; then
@@ -141,4 +144,4 @@ fi
 echo "Done. Argo CD manages rustfs; ExternalSecrets now materialise from the rustfs vault Secrets."
 echo "Workload STS: projected ServiceAccount token (audience rustfs-sts) -> AssumeRoleWithWebIdentity on the S3 endpoint."
 echo "S3 endpoint (in-cluster only): https://rustfs-svc.rustfs.svc.cluster.local:9000 (path-style, us-east-1, platform CA)."
-echo "Console: https://rustfs.kind.karchistrate.dev (Keycloak SSO; realm role rustfs-admin via group rustfs-admins)."
+echo "Console: https://rustfs.$DOMAIN (Keycloak SSO; realm role rustfs-admin via group rustfs-admins)."

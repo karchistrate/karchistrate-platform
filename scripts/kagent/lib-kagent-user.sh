@@ -20,9 +20,12 @@
 #      REDIRECT_URI (default https://kagent.kind.karchistrate.dev/oauth2/callback)
 # ---------------------------------------------------------------------------
 
-ISSUER="${ISSUER:-https://iam.kind.karchistrate.dev/realms/platform}"
-REDIRECT_URI="${REDIRECT_URI:-https://kagent.kind.karchistrate.dev/oauth2/callback}"
-KAGENT_CURL=(curl -sS); [[ "$ISSUER" == https://*.kind.karchistrate.dev/* ]] && KAGENT_CURL+=(-k)
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/settings.sh"
+DOMAIN="$(setting domain)"
+ISSUER="${ISSUER:-https://iam.$DOMAIN/realms/platform}"
+REDIRECT_URI="${REDIRECT_URI:-https://kagent.$DOMAIN/oauth2/callback}"
+KAGENT_CURL=(curl -sS); [[ "$ISSUER" == https://*."$DOMAIN"/* ]] && KAGENT_CURL+=(-k)
 KAGENT_TOKEN=""; KAGENT_URL=""; KAGENT_PF_PID=""
 
 kagent_user_preflight() {

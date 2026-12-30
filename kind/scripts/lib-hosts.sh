@@ -22,7 +22,9 @@
 # is then written without sudo).
 # ---------------------------------------------------------------------------
 
-KIND_DOMAIN="kind.karchistrate.dev"
+# shellcheck source=SCRIPTDIR/../../scripts/lib/settings.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/settings.sh"
+KIND_DOMAIN="$(setting domain)" || exit 1
 HOSTS_FILE="${HOSTS_FILE:-/etc/hosts}"
 HOSTS_BEGIN_MARK="# BEGIN karchistrate (managed by kind/scripts)"
 HOSTS_END_MARK="# END karchistrate"

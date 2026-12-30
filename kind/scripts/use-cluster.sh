@@ -256,10 +256,10 @@ status() {
     local active="(not a symlink)" hosts_ip
     [[ -L "$DEFAULT_KUBECONFIG" ]] && active="$(readlink "$DEFAULT_KUBECONFIG")"
     echo "kubeconfig : $DEFAULT_KUBECONFIG -> $active (KUBECONFIG in this shell: ${KUBECONFIG:-<unset>})"
-    hosts_ip="$(awk -v b="$HOSTS_BEGIN_MARK" '$0 == b {f = 1} f && $2 == "iam.kind.karchistrate.dev" {print $1; exit}' /etc/hosts)"
+    hosts_ip="$(awk -v iam="iam.$KIND_DOMAIN" -v b="$HOSTS_BEGIN_MARK" '$0 == b {f = 1} f && $2 == iam {print $1; exit}' /etc/hosts)"
     echo "/etc/hosts : ${hosts_ip:-no managed block}"
     if is_wsl; then
-        hosts_ip="$(tr -d '\r' < "$WIN_HOSTS" | awk -v b="$HOSTS_BEGIN_MARK" '$0 == b {f = 1} f && $2 == "iam.kind.karchistrate.dev" {print $1; exit}')"
+        hosts_ip="$(tr -d '\r' < "$WIN_HOSTS" | awk -v iam="iam.$KIND_DOMAIN" -v b="$HOSTS_BEGIN_MARK" '$0 == b {f = 1} f && $2 == iam {print $1; exit}')"
         echo "Windows    : ${hosts_ip:-no managed block}"
     fi
     [[ -L "$DEFAULT_KUBECONFIG" ]] && check_api "$DEFAULT_KUBECONFIG"

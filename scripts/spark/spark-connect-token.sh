@@ -18,10 +18,13 @@
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
-ISSUER="${1:-https://iam.kind.karchistrate.dev/realms/platform}"
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/settings.sh"
+DOMAIN="$(setting domain)"
+ISSUER="${1:-https://iam.$DOMAIN/realms/platform}"
 CLIENT_ID="${SPARK_CONNECT_CLIENT_ID:-spark-connect}"
 CURL=(curl -fsS)
-[[ "$ISSUER" == https://*.kind.karchistrate.dev/* ]] && CURL+=(-k)
+[[ "$ISSUER" == https://*."$DOMAIN"/* ]] && CURL+=(-k)
 command -v jq >/dev/null 2>&1 || { echo "Error: jq is required." >&2; exit 1; }
 
 device="$("${CURL[@]}" -d "client_id=$CLIENT_ID" -d "scope=openid microprofile-jwt" \
