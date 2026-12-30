@@ -198,8 +198,10 @@ spec:
           - "jvm_.*"
           - "process_.*"
   entityOperator:
-    topicOperator: {}
-    userOperator: {}
+    topicOperator:
+      jvmOptions: {"-Xms": 64m, "-Xmx": 128m}
+    userOperator:
+      jvmOptions: {"-Xms": 64m, "-Xmx": 128m}
   # Consumer-group lag and per-partition offsets as metrics (platform P8): the
   # history behind the lab console's lag view and the operations experiments.
   # Every topic except the internal ones, every group. Its image comes from the
