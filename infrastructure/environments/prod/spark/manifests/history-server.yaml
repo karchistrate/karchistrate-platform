@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Spark History Server — https://spark.example.com (prod / EKS), behind Keycloak sign-in.
+# Spark History Server — https://spark.${settings.domain} (prod / EKS), behind Keycloak sign-in.
 #
 # The Spark UI of EVERY platform application (finished AND running: rolling
 # event logs are replayed incrementally) — the canonical Spark dashboard. Apps
@@ -17,8 +17,8 @@
 # :18080 only from oauth2-proxy and :4180 only from kgateway.
 #
 # Stateless (the event logs are the state): 3 replicas across AZs + PDB.
-# Event logs: s3a://karchistrate-prod-spark-lakehouse/spark-events/ (Pod Identity role
-# karchistrate-prod-spark-history: read + cleaner delete on that prefix only).
+# Event logs: s3a://${settings.namePrefix}-spark-lakehouse/spark-events/ (Pod Identity role
+# ${settings.namePrefix}-spark-history: read + cleaner delete on that prefix only).
 # ---------------------------------------------------------------------------
 apiVersion: v1
 kind: ServiceAccount
@@ -65,7 +65,7 @@ spec:
       containers:
         - name: history-server
           # Platform Spark image (hadoop-aws/S3A baked in for the EKS overlays).
-          image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod/spark:4.0.4-1
+          image: ${settings.registry}/spark:4.0.4-1
           imagePullPolicy: IfNotPresent
           command: ["/opt/entrypoint.sh", "/opt/spark/bin/spark-class", "org.apache.spark.deploy.history.HistoryServer"]
           env:
@@ -75,9 +75,9 @@ spec:
               value: 1g
             - name: SPARK_HISTORY_OPTS
               value: >-
-                -Dspark.history.fs.logDirectory=s3a://karchistrate-prod-spark-lakehouse/spark-events/
+                -Dspark.history.fs.logDirectory=s3a://${settings.namePrefix}-spark-lakehouse/spark-events/
                 -Dspark.hadoop.fs.s3a.aws.credentials.provider=software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider
-                -Dspark.hadoop.fs.s3a.endpoint.region=us-east-1
+                -Dspark.hadoop.fs.s3a.endpoint.region=${settings.aws.region}
                 -Dspark.history.ui.port=18080
                 -Dspark.history.fs.update.interval=10s
                 -Dspark.history.fs.cleaner.enabled=true
@@ -159,15 +159,15 @@ spec:
       containers:
         - name: oauth2-proxy
           # Mirrored oauth2-proxy (images/agentgateway/images.yaml).
-          image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod/oauth2-proxy:v7.6.0
+          image: ${settings.registry}/oauth2-proxy:v7.6.0
           imagePullPolicy: IfNotPresent
           env:
             - name: OAUTH2_PROXY_PROVIDER
               value: oidc
             - name: OAUTH2_PROXY_OIDC_ISSUER_URL
-              value: https://iam.example.com/realms/platform
+              value: https://iam.${settings.domain}/realms/platform
             - name: OAUTH2_PROXY_REDIRECT_URL
-              value: https://spark.example.com/oauth2/callback
+              value: https://spark.${settings.domain}/oauth2/callback
             - name: OAUTH2_PROXY_UPSTREAMS
               value: http://spark-history-server:18080/
             - name: OAUTH2_PROXY_HTTP_ADDRESS

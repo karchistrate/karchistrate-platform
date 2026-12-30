@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------
 # Spark networking (dev / EKS) — History Server route + NetworkPolicies.
 #
-# EXPOSURE: https://spark.dev.example.com (shared kgateway, TLS terminated at the
+# EXPOSURE: https://spark.${settings.domain} (shared kgateway, TLS terminated at the
 # gateway; add the hostname to the gateway's CA-signed certificate + Route53) -> oauth2-proxy (Keycloak SSO)
 # -> Spark History Server. Spark Connect has its own gRPC route
 # (spark-connect/). Nothing else in `spark` is published.
@@ -30,7 +30,7 @@ spec:
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - spark.dev.example.com
+    - spark.${settings.domain}
   rules:
     - matches:
         - path:
@@ -56,7 +56,7 @@ spec:
       namespace: kgateway-system
       sectionName: http
   hostnames:
-    - spark.dev.example.com
+    - spark.${settings.domain}
   rules:
     - matches:
         - path:

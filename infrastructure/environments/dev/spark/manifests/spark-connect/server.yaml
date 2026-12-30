@@ -7,14 +7,14 @@
 # the Spot `spark` node group; decommissioning moves blocks on reclaim.
 #
 # Identity & access (edge, kgateway — gateway.yaml):
-#   client -> https://spark-connect.dev.example.com:443 (gRPC over TLS, kgateway)
+#   client -> https://spark-connect.${settings.domain}:443 (gRPC over TLS, kgateway)
 #          -> JWT validated against Keycloak realm `platform` (JWKS from the
 #             in-cluster Service), and RBAC requires realm role
 #             `spark-connect-user` in the token's `groups` claim
 #             (microprofile-jwt) -> spark-connect:15002
 #   Users get a token with the public `spark-connect` Keycloak client (device
 #   flow): scripts/spark/spark-connect-token.sh, then
-#     sc://spark-connect.dev.example.com:443/;use_ssl=true;token=<access token>
+#     sc://spark-connect.${settings.domain}:443/;use_ssl=true;token=<access token>
 # The SERVER's own identity towards Polaris/Kafka is the `spark` service
 # account (same credentials as batch jobs) — Spark Connect does not propagate
 # end-user identity to the catalog (see platforms/spark/README.md).
@@ -53,7 +53,7 @@ spec:
       maxExecutors: 10
   sparkConf:
     spark.app.name: spark-connect
-    spark.kubernetes.container.image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-dev/spark:4.0.4-1
+    spark.kubernetes.container.image: ${settings.registry}/spark:4.0.4-1
     spark.kubernetes.container.image.pullPolicy: IfNotPresent
     spark.kubernetes.authenticate.driver.serviceAccountName: spark
     spark.kubernetes.driver.podTemplateContainerName: spark-kubernetes-driver
@@ -83,7 +83,7 @@ spec:
     spark.sql.catalog.lakehouse: org.apache.polaris.spark.SparkCatalog
     spark.sql.catalog.lakehouse.uri: http://polaris.polaris.svc.cluster.local:8181/api/catalog
     spark.sql.catalog.lakehouse.warehouse: lakehouse
-    spark.sql.catalog.lakehouse.oauth2-server-uri: https://iam.dev.example.com/realms/platform/protocol/openid-connect/token
+    spark.sql.catalog.lakehouse.oauth2-server-uri: https://iam.${settings.domain}/realms/platform/protocol/openid-connect/token
     spark.sql.catalog.lakehouse.scope: microprofile-jwt
     # Renew the 5-minute Keycloak token with the client credentials. Iceberg's default,
     # a token exchange, is refused for this client: commits then fail once the first
@@ -96,7 +96,7 @@ spec:
     spark.sql.redaction.options.regex: (?i)url|jaas|password|secret|token|credential
 
     spark.eventLog.enabled: "true"
-    spark.eventLog.dir: s3a://karchistrate-dev-spark-lakehouse/spark-events/
+    spark.eventLog.dir: s3a://${settings.namePrefix}-spark-lakehouse/spark-events/
     spark.eventLog.rolling.enabled: "true"
     spark.eventLog.rolling.maxFileSize: 16m
     spark.eventLog.compress: "true"
@@ -111,7 +111,7 @@ spec:
     spark.kubernetes.authenticate.executor.serviceAccountName: spark
     spark.kubernetes.executor.node.selector.workload: spark
     spark.hadoop.fs.s3a.aws.credentials.provider: software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider
-    spark.hadoop.fs.s3a.endpoint.region: us-east-1
+    spark.hadoop.fs.s3a.endpoint.region: ${settings.aws.region}
     spark.decommission.enabled: "true"
     spark.storage.decommission.enabled: "true"
     spark.storage.decommission.shuffleBlocks.enabled: "true"
@@ -137,7 +137,7 @@ spec:
           # driver; declaring it here too is rejected (duplicate port name).
           - name: spark-kubernetes-driver
             env:
-              - { name: LAKEHOUSE_URI, value: "s3a://karchistrate-dev-spark-lakehouse" }
+              - { name: LAKEHOUSE_URI, value: "s3a://${settings.namePrefix}-spark-lakehouse" }
               - { name: LAKEHOUSE_CATALOG, value: lakehouse }
               - name: POLARIS_CREDENTIAL
                 valueFrom: { secretKeyRef: { name: spark-platform-credentials, key: polaris-credential } }
@@ -174,7 +174,7 @@ spec:
         containers:
           - name: spark-kubernetes-executor
             env:
-              - { name: LAKEHOUSE_URI, value: "s3a://karchistrate-dev-spark-lakehouse" }
+              - { name: LAKEHOUSE_URI, value: "s3a://${settings.namePrefix}-spark-lakehouse" }
             securityContext:
               allowPrivilegeEscalation: false
               capabilities: { drop: ["ALL"] }
