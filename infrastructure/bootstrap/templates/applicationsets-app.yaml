@@ -21,6 +21,11 @@ metadata:
   namespace: argocd
   labels:
     {{- include "bootstrap.labels" . | nindent 4 }}
+  annotations:
+    # Whoever deletes this Application deletes every product with its data (the finalizer).
+    # So Helm never does: not on an uninstall, and not when an older version of this chart
+    # is installed that has no root Application (ARGOCD_TARGET_REVISION did that before ADR 0013).
+    helm.sh/resource-policy: keep
   finalizers:
     - resources-finalizer.argocd.argoproj.io/foreground
 spec:
