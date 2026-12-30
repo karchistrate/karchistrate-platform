@@ -54,6 +54,13 @@ TLS_SAN="${TLS_SAN%,}"
 # machine (kind/scripts/use-cluster.sh trust-ca). The name constraint limits the
 # CA to *.kind.karchistrate.dev. The bootstrap replaces it with the Let's Encrypt
 # certificate (scripts/bootstrap/deploy-cert-manager.sh), or restores a saved one below.
+# A CA made for another domain (before the rename to Karchistrate) may not sign
+# for this one. Its certificate is kept, so that it can be removed from trust stores.
+if [[ -f "$CA_CERT" ]] && ! openssl x509 -noout -text -in "$CA_CERT" | grep -qF "DNS:$KIND_DOMAIN"; then
+    echo "The local kind CA isn't constrained to .$KIND_DOMAIN: replacing it (old certificate: $TLS_DIR/ca-previous.crt)..."
+    mv "$CA_CERT" "$TLS_DIR/ca-previous.crt"
+    rm -f "$CA_KEY"
+fi
 if [[ ! -f "$CA_KEY" || ! -f "$CA_CERT" ]]; then
     echo "Creating the local kind CA (3650 days, constrained to .$KIND_DOMAIN)..."
     rm -f "$TLS_KEY" "$TLS_CERT"
@@ -173,16 +180,19 @@ kubectl apply --server-side --force-conflicts -f "$SCRIPT_DIR/gatewayclass-kgate
 PUBLIC_SNAPSHOT="$TLS_DIR/public-tls-secret.json"
 public_snapshot_is_current() {
     [[ -s "$PUBLIC_SNAPSHOT" ]] || return 1
-    jq -r '.data["tls.crt"]' "$PUBLIC_SNAPSHOT" | base64 -d 2>/dev/null \
-        | openssl x509 -noout -checkend $((7 * 86400)) >/dev/null 2>&1
+    local cert
+    cert="$(jq -r '.data["tls.crt"]' "$PUBLIC_SNAPSHOT" | base64 -d 2>/dev/null)"
+    # A certificate for another domain (before the rename to Karchistrate) is useless here.
+    openssl x509 -noout -text <<<"$cert" 2>/dev/null | grep -qF "DNS:*.$KIND_DOMAIN" || return 1
+    openssl x509 -noout -checkend $((7 * 86400)) <<<"$cert" >/dev/null 2>&1
 }
 if [[ "$(kubectl get secret platform-tls -n "$KGATEWAY_NAMESPACE" \
     -o jsonpath='{.metadata.annotations.cert-manager\.io/certificate-name}' 2>/dev/null)" == "platform-tls" ]]; then
     echo "Preserving cert-manager TLS secret in $KGATEWAY_NAMESPACE..."
 elif command -v jq >/dev/null 2>&1 && public_snapshot_is_current; then
     echo "Restoring the saved Let's Encrypt certificate ($PUBLIC_SNAPSHOT)..."
-    # Name and certificate-name are forced so a snapshot saved before the 0.8b2
-    # rename (Secret distributed-tls) is still adopted by Certificate platform-tls.
+    # Name and certificate-name are forced, so Certificate platform-tls adopts the
+    # snapshot whatever the Secret was called when it was saved.
     jq '.metadata.namespace = "'"$KGATEWAY_NAMESPACE"'" | .metadata.name = "platform-tls"
         | .metadata.annotations["cert-manager.io/certificate-name"] = "platform-tls"' "$PUBLIC_SNAPSHOT" \
         | kubectl apply --server-side --force-conflicts -f -

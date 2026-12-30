@@ -12,8 +12,8 @@
 #
 # Uncommented entries for the managed names outside the block (e.g. the
 # 127.0.0.1 lines older seeders appended) are removed, so the block is the
-# single source of truth. Older markers (karchistrate-kind, devenv-kind) and
-# pre-0.6b `*.local` aliases are replaced too.
+# single source of truth. Older markers (archistrate, archistrate-kind,
+# devenv-kind) and pre-0.6b `*.local` aliases are replaced too.
 #
 # Public DNS also maps *.kind.karchistrate.dev to the karchistrate.dev owner's
 # kind host on their LAN; everyone else needs this block.
@@ -27,7 +27,9 @@ HOSTS_FILE="${HOSTS_FILE:-/etc/hosts}"
 HOSTS_BEGIN_MARK="# BEGIN karchistrate (managed by kind/scripts)"
 HOSTS_END_MARK="# END karchistrate"
 # Earlier markers, replaced on the next write.
-HOSTS_LEGACY_MARKS="# BEGIN karchistrate-kind (managed by kind/scripts/use-cluster.sh)|# END karchistrate-kind|# BEGIN devenv-kind (managed by kind/scripts/use-cluster.sh)|# END devenv-kind"
+HOSTS_LEGACY_MARKS="# BEGIN archistrate (managed by kind/scripts)|# END archistrate"
+HOSTS_LEGACY_MARKS+="|# BEGIN archistrate-kind (managed by kind/scripts/use-cluster.sh)|# END archistrate-kind"
+HOSTS_LEGACY_MARKS+="|# BEGIN devenv-kind (managed by kind/scripts/use-cluster.sh)|# END devenv-kind"
 
 # Every hostname the kind gateway serves, known before the cluster exists. New
 # gateway hostnames go here; kind_gateway_hostnames adds the live routes' names.
