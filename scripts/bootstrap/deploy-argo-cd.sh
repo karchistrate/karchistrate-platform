@@ -3,37 +3,30 @@
 # Bootstrap Argo CD via the `infrastructure/bootstrap` Helm chart, then hand the
 # environment over to GitOps ApplicationSets.
 #
-# This is the ONE manual step. Instead of the old imperative helm+kubectl flow,
-# a single umbrella chart:
+# This is the ONE manual step. A single umbrella chart:
 #   * installs Argo CD itself (vendored argo-cd subchart),
 #   * renders the AppProject + controller cluster RBAC + kgateway HTTPRoute
-#     (the handover objects Argo CD can't create for itself);
-# then this script applies the explicit, static ApplicationSets from:
-#         infrastructure/environments/<env>/applicationsets/
-#   (one file per tier; toggle a product by adding/removing its file or
-#    commenting elements, branch-pin via each element's targetRevision).
+#     (the handover objects Argo CD can't create for itself),
+#   * and the root Application <env>-applicationsets, which gets the settings of
+#     this installation and deploys all the rest from Git (docs/adr/0013).
+# Then scripts/bootstrap/seed-secrets.sh fills in the secrets that Git doesn't have.
 #
-# From that point Argo CD reconciles everything (namespaces + per-namespace RBAC
-# are now GitOps sync-wave "-2" prerequisites, NOT script steps).
-#
-#   chart  : infrastructure/bootstrap
-#   values : infrastructure/environments/<env>/bootstrap/values.yaml, then the
-#            files in BOOTSTRAP_VALUES_EXTRA (colon-separated, last wins), e.g.
-#            kind/scripts/quickstart.sh's tier opt-outs or an owner overlay.
-#            Re-run with the same BOOTSTRAP_VALUES_EXTRA: this is an imperative
-#            Helm release, so an upgrade without it drops the overlay.
+#   chart    : infrastructure/bootstrap
+#   settings : infrastructure/environments/<env>/settings.yaml, or SETTINGS_FILE:
+#              domain, name prefix, registry, Git repo and revision.
+#   values   : infrastructure/environments/<env>/bootstrap/values.yaml, then the
+#              settings, then the files in BOOTSTRAP_VALUES_EXTRA (colon-separated,
+#              last wins), e.g. kind/scripts/quickstart.sh's tier opt-outs or an
+#              owner overlay.
+#   Run it again after a change of the settings or the values, with the same
+#   SETTINGS_FILE and BOOTSTRAP_VALUES_EXTRA: this is an imperative Helm release,
+#   so an upgrade without them drops them.
 #
 # Usage:
 #   scripts/bootstrap/deploy-argo-cd.sh [environment]        # default: kind
 #   ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind
-#       -> point ALL generated Applications at a pushed branch (rewrites every
-#          static ApplicationSet element's targetRevision at apply, no edit).
-#          Forces applicationSets.selfManaged=false: a self-managed generator app
-#          would reconcile the elements back to their git value (main). After
-#          the merge, return to self-managed GitOps with this script's helm
-#          step (no override), then run `scripts/bootstrap/cnpg-backups.sh
-#          reapply`: the revision change drops each database's backup
-#          generation (Argo CD replaces the whole sources list).
+#       -> deploy everything from a pushed branch (or tag, or commit) instead of the
+#          settings' revision. To go back, run it without.
 #
 # Kubeconfig: an exported KUBECONFIG wins (e.g. ~/.kube/config-remote); else
 # ~/.kube/config_kind (kind) or ~/.kube/config.
@@ -51,22 +44,23 @@ ENVIRONMENT="${1:-kind}"
 CHART="$REPO_ROOT/infrastructure/bootstrap"
 VALUES_FILE="$REPO_ROOT/infrastructure/environments/$ENVIRONMENT/bootstrap/values.yaml"
 REGISTRY_FILE="$REPO_ROOT/infrastructure/registry.yaml"
+export SETTINGS_FILE="${SETTINGS_FILE:-$REPO_ROOT/infrastructure/environments/$ENVIRONMENT/settings.yaml}"
 
-for f in "$CHART/Chart.yaml" "$VALUES_FILE" "$REGISTRY_FILE"; do
+for f in "$CHART/Chart.yaml" "$VALUES_FILE" "$SETTINGS_FILE" "$REGISTRY_FILE"; do
   [[ -f "$f" ]] || { echo "Error: required file missing: $f"; exit 1; }
 done
 command -v helm >/dev/null 2>&1 || { echo "Error: helm is required."; exit 1; }
 command -v kubectl >/dev/null 2>&1 || { echo "Error: kubectl is required."; exit 1; }
 command -v yq >/dev/null 2>&1 || { echo "Error: yq is required."; exit 1; }
 
-VALUES_FILES=("$VALUES_FILE")
+VALUES_FILES=("$VALUES_FILE" "$SETTINGS_FILE")
 IFS=: read -r -a _extra <<<"${BOOTSTRAP_VALUES_EXTRA:-}"
 for f in ${_extra[@]+"${_extra[@]}"}; do
   [[ -z "$f" ]] && continue
   [[ -f "$f" ]] || { echo "Error: BOOTSTRAP_VALUES_EXTRA file not found: $f"; exit 1; }
   VALUES_FILES+=("$f")
 done
-# A key of the merged bootstrap values (values.yaml + BOOTSTRAP_VALUES_EXTRA).
+# A key of the merged values.
 merged_value() { yq ea -r ". as \$i ireduce ({}; . * \$i) | $1" "${VALUES_FILES[@]}"; }
 
 # --- kubeconfig selection ---------------------------------------------------
@@ -120,16 +114,15 @@ fi
 # it syncs as soon as its controller is up. Created after `helm --wait` (which
 # waits for the serial redis-ha StatefulSet), every repo read failed for ~4 min
 # and the first sync waited for the next retry — ~6 min with nothing deploying.
-REPO_URL="${ARGOCD_REPO_URL:-$(merged_value '.global.repoURL // ""' 2>/dev/null)}"
-[[ -z "$REPO_URL" || "$REPO_URL" == "null" ]] && REPO_URL="$(yq -r '.global.repoURL // ""' "$CHART/values.yaml" 2>/dev/null)"
+REPO_URL="$(merged_value '.global.settings.repoURL // ""')"
 REPO_USER="${ARGOCD_REPO_USER:-git}"
 REPO_TOKEN="${ARGOCD_REPO_TOKEN:-}"
 # No GHCR/GITHUB token fallback: the karchistrate org rejects classic PATs that
 # live over 366 days, so a reused GHCR PAT fails Git reads only after Argo CD is up.
 if [[ "${ARGOCD_REPO_PUBLIC:-0}" == "1" ]]; then
   echo "==> ARGOCD_REPO_PUBLIC=1: no Argo CD repo credential created (public GitOps repo)."
-elif [[ -z "$REPO_URL" || "$REPO_URL" == "null" ]]; then
-  echo "Error: could not resolve global.repoURL from $VALUES_FILE or $CHART/values.yaml." >&2
+elif [[ -z "$REPO_URL" ]]; then
+  echo "Error: no global.settings.repoURL in $SETTINGS_FILE." >&2
   exit 1
 elif [[ -z "$REPO_TOKEN" ]]; then
   echo "Error: ARGOCD_REPO_TOKEN is not set." >&2
@@ -149,20 +142,14 @@ else
     | kubectl apply -f -
 fi
 
-# --- kind: CNPG archive generations / restore, BEFORE Argo CD can sync -------
-# Each kind database's archive generation (and restore-from-backup choice) is
-# set on its Argo CD Application, and must be set before Argo CD creates the
-# Cluster: a Cluster created first starts EMPTY instead of restored. Argo CD
-# syncs within a minute of starting, while `helm --wait` below takes minutes,
-# so start the step now, in the background; it waits for each database
-# Application to appear and patches it within seconds. Timeout 60 min: with
-# the ApplicationSet waves, the last databases (wave 6) appear ~25+ min in.
-CNPG_PID=""
+# --- kind: where the databases archive, and what they restore ----------------
+# Chosen before Argo CD runs: a database created without it starts EMPTY instead
+# of restored.
 if [[ "$ENVIRONMENT" == "kind" ]]; then
-  echo "==> Starting the CNPG generation/restore step in the background..."
-  ( CNPG_BOOTSTRAP_TIMEOUT="${CNPG_BOOTSTRAP_TIMEOUT:-3600}" CNPG_ONLY=1 \
-      "$REPO_ROOT/scripts/argocd/deploy-applicationsets.sh" "$ENVIRONMENT" 2>&1 | sed 's/^/    [cnpg] /' ) &
-  CNPG_PID=$!
+  echo "==> Choosing the databases' archive generations (restore: ${CNPG_RESTORE:-1})..."
+  DATABASES_FILE="$(mktemp)"; trap 'rm -f "$DATABASES_FILE"' EXIT
+  "$SCRIPT_DIR/cnpg-backups.sh" plan >"$DATABASES_FILE"
+  VALUES_FILES+=("$DATABASES_FILE")
 fi
 
 # --- Vendor the argo-cd subchart into the bootstrap chart --------------------
@@ -170,14 +157,14 @@ echo "==> helm dependency build (vendor argo-cd subchart)..."
 helm dependency build "$CHART" >/dev/null
 
 # --- Install the bootstrap chart (Argo CD + AppProject + RBAC + HTTPRoute +
-#     ApplicationSets). Helm installs the argo-cd CRDs before the AppProject/
-#     ApplicationSet custom resources in the same release. --------------------
+#     root Application). Helm installs the argo-cd CRDs before the custom
+#     resources in the same release. ------------------------------------------
 HELM_ARGS=(upgrade --install argocd "$CHART"
   --namespace argocd --create-namespace
   --wait --timeout 10m)
 for f in "${VALUES_FILES[@]}"; do HELM_ARGS+=(-f "$f"); done
 if [[ -n "$TARGET_REVISION" ]]; then
-  HELM_ARGS+=(--set "global.targetRevision=$TARGET_REVISION" --set applicationSets.selfManaged=false)
+  HELM_ARGS+=(--set-string "global.settings.revision=$TARGET_REVISION")
 fi
 echo "==> helm ${HELM_ARGS[*]}"
 helm "${HELM_ARGS[@]}"
@@ -185,41 +172,17 @@ helm "${HELM_ARGS[@]}"
 echo "==> Waiting for argocd-server..."
 kubectl -n argocd rollout status deploy/argocd-server --timeout=300s
 
-# --- Hand over to GitOps: ApplicationSets -----------------------------------
-# The ApplicationSet generators are either self-managed by an Argo CD
-# app-of-applicationsets (bootstrap values applicationSets.selfManaged=true, the
-# default — Argo reconciles them from git) or applied imperatively. Either way,
-# the dedicated script also seeds the per-product LOCAL secrets that Argo cannot
-# (e.g. the kagent vault). ARGOCD_TARGET_REVISION / OPENAI_API_KEY are
-# inherited via the env. When self-managed, run it seed-only so kubectl does not
-# fight Argo for ownership of the generator resources. The seeders run in
-# parallel, each waiting for its tier's namespace, so this step lasts until the
-# last ApplicationSet wave has started (~30 min on a fresh kind build).
-SELF_MANAGED="$(merged_value '.applicationSets.selfManaged // true' 2>/dev/null)"
-[[ -n "$TARGET_REVISION" ]] && SELF_MANAGED=false
-SKIP_CNPG_STEP=""; [[ -n "$CNPG_PID" ]] && SKIP_CNPG_STEP=1
-if [[ "$SELF_MANAGED" == "true" ]]; then
-  echo "==> ApplicationSets self-managed by Argo CD; seeding local secrets only..."
-  SKIP_CNPG="$SKIP_CNPG_STEP" SEED_ONLY=1 "$REPO_ROOT/scripts/argocd/deploy-applicationsets.sh" "$ENVIRONMENT"
-else
-  echo "==> Applying ApplicationSets imperatively (scripts/argocd/deploy-applicationsets.sh)..."
-  SKIP_CNPG="$SKIP_CNPG_STEP" "$REPO_ROOT/scripts/argocd/deploy-applicationsets.sh" "$ENVIRONMENT"
-fi
-if [[ -n "$CNPG_PID" ]]; then
-  echo "==> Waiting for the background CNPG generation/restore step..."
-  wait "$CNPG_PID" || echo "==> WARNING: CNPG generation step failed; re-run scripts/bootstrap/cnpg-backups.sh bootstrap."
-fi
+# --- Secrets that Git doesn't have ------------------------------------------
+# The seeders run in parallel, each waiting for its product's namespace, so this
+# step lasts until the last ApplicationSet wave has started (~30 min on a fresh
+# kind build).
+"$SCRIPT_DIR/seed-secrets.sh" "$ENVIRONMENT"
 
-echo "Done. Argo CD is installed and now manages the environment via ApplicationSets."
-if [[ "$SELF_MANAGED" == "true" ]]; then
-  echo "ApplicationSets are self-managed: edit a generator + git push, then sync"
-  echo "  the '${ENVIRONMENT}-applicationsets' Application (or wait for auto-sync)."
-else
-  echo "Re-apply/toggle ApplicationSets without re-bootstrapping:"
-  echo "  scripts/argocd/deploy-applicationsets.sh $ENVIRONMENT"
-fi
+echo "Done. Argo CD manages the environment from Git, through the root Application ${ENVIRONMENT}-applicationsets:"
+echo "  merge a change and it is deployed. Run this script again only for a changed setting or selection."
 echo "Admin password:"
 echo "  kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo"
-echo "UI: https://cd.argo.kind.karchistrate.dev (resolves via public DNS to the owner's LAN; elsewhere"
+DOMAIN="$(merged_value .global.settings.domain)"
+echo "UI: https://cd.argo.$DOMAIN (resolves via public DNS to the owner's LAN; elsewhere"
 echo "    add the managed /etc/hosts block: kind/scripts/quickstart.sh hosts)"
-echo "CLI: argocd login --insecure --grpc-web cd.argo.kind.karchistrate.dev --username admin"
+echo "CLI: argocd login --insecure --grpc-web cd.argo.$DOMAIN --username admin"

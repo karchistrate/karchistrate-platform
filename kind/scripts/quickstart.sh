@@ -45,7 +45,7 @@ die() { echo "Error: $*" >&2; exit 1; }
 usage() { sed -n '3,25p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 # --- Tiers -------------------------------------------------------------------
-# One ApplicationSet each (infrastructure/environments/kind/applicationsets/).
+# One ApplicationSet each (infrastructure/environments/kind/appsets/).
 # Memory: observed working set on the owner's cluster, MiB. Needs: removing a
 # tier also removes every tier that needs it (soft needs too: a degraded
 # element stalls the later ApplicationSet waves).
@@ -185,7 +185,7 @@ check_resources() {
 check_tokens() {
     if [[ -z "${ARGOCD_REPO_TOKEN:-}" && "${ARGOCD_REPO_PUBLIC:-0}" != "1" ]]; then
         local url
-        url="$(yq -r '.global.repoURL' "$REPO_ROOT/infrastructure/bootstrap/values.yaml")"
+        url="$(yq -r '.global.settings.repoURL' "${SETTINGS_FILE:-$REPO_ROOT/infrastructure/environments/kind/settings.yaml}")"
         if GIT_TERMINAL_PROMPT=0 git ls-remote "$url" HEAD >/dev/null 2>&1 </dev/null; then
             export ARGOCD_REPO_PUBLIC=1
             echo "GitOps repo is public: Argo CD reads it without a token."

@@ -25,7 +25,7 @@ fi
 # For a lean, Operator-less, Grafana-less install use deploy-prometheus-community.sh.
 #
 # FALLBACK WITHOUT ARGO CD. The GitOps path is the monitoring tier
-# (infrastructure/environments/kind/applicationsets/kind-monitoring.yaml): same
+# (infrastructure/environments/kind/appsets/kind-monitoring.yaml): same
 # chart, pinned + mirrored, Grafana behind Keycloak SSO at https://grafana.kind.karchistrate.dev
 # with a CloudNativePG database. This script installs upstream defaults (local
 # admin login, port-forward only); do not run both on one cluster — they use the

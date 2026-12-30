@@ -3,7 +3,7 @@
 #
 # The bootstrap chart installs Argo CD + AppProject + cluster RBAC + HTTPRoute.
 # It does NOT define products — those are explicit static ApplicationSets under
-# environments/prod/applicationsets/ (applied by deploy-argo-cd.sh).
+# environments/prod/appsets/ (deployed by the root Application).
 #
 # prod differs from kind: real public hostnames (*.example.com), the Argo CD
 # image comes from the ECR mirror, Keycloak OIDC uses a CA-signed cert (no
@@ -21,7 +21,7 @@ global:
     tag: "v3.5.2"
 
 # Deploy the full product set on prod. Empty include = ALL files under
-# applicationsets/; listed explicitly here for reviewability. Remove an entry to
+# appsets/; listed explicitly here for reviewability. Remove an entry to
 # hold a product back without deleting its file.
 applicationSets:
   include: "{prod-shared-infra.yaml,prod-cert-manager.yaml,prod-postgres.yaml,prod-keycloak.yaml,prod-kafka.yaml,prod-substrate.yaml,prod-kagent.yaml,prod-agentgateway.yaml,prod-argo-workflows.yaml,prod-opensearch.yaml,prod-polaris.yaml,prod-spark.yaml,prod-clickhouse.yaml,prod-monitoring.yaml,prod-jaeger.yaml,prod-agentregistry.yaml}"

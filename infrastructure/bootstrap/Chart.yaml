@@ -7,8 +7,8 @@
 #      (AppProject, controller cluster RBAC, kgateway HTTPRoute).
 #
 # The product ApplicationSets are explicit, static YAML under
-# environments/<env>/applicationsets/, applied by deploy-argo-cd.sh (NOT rendered
-# by this chart).
+# environments/<env>/appsets/, deployed by the root Application that this chart
+# creates (docs/adr/0013).
 #
 # Replaces the imperative scripts/bootstrap/deploy-argo-cd.sh helm+kubectl flow.
 # Install with scripts/bootstrap/deploy-argo-cd.sh (which runs `helm dependency

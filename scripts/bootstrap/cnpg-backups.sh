@@ -9,32 +9,23 @@
 # another cluster's WALs, so every cluster lifetime gets its own archive folder
 # (plugin parameter serverName) "<cluster>-<UTC timestamp>" in its bucket
 # cnpg-<cluster>. A restored cluster reads the previous generation and writes a
-# new one. The choice is set as helm `valuesObject` on the database's Argo CD
-# Application (its ApplicationSet ignores that field), BEFORE Argo CD creates
-# the Cluster.
+# new one. The choice is a Helm value of the database that only this cluster has.
+# It is kept in the root Application (kind-applicationsets, Helm value
+# databases.<cluster>), which puts it into the database's Application.
 #
 # Commands:
-#   bootstrap [app ...]   For each database Application (default: all), as
-#                         soon as it exists: if the RustFS data on this host
-#                         (local_mount/rustfs-data) holds a COMPLETED base
-#                         backup, set `mode: recovery` from the newest
-#                         generation; always set a fresh generation. Skips
-#                         clusters that already exist. Run by
-#                         scripts/argocd/deploy-applicationsets.sh.
-#                         CNPG_RESTORE=0 -> fresh databases (new generation only).
+#   plan                  Print the Helm values for the bootstrap release: a
+#                         generation for every database. What is running keeps its
+#                         own. For a new one, if the RustFS data on this host
+#                         (local_mount/rustfs-data) holds a COMPLETED base backup,
+#                         `mode: recovery` from the newest generation. Run by
+#                         scripts/bootstrap/deploy-argo-cd.sh before it installs
+#                         Argo CD. CNPG_RESTORE=0 -> fresh databases.
 #   restore <cluster|all> [--from <serverName>] [--target-time <RFC3339>] [--yes]
 #                         Replace a running cluster with one recovered from
 #                         its own archive (or --from another generation), up to
 #                         the latest WAL or --target-time (PITR). DESTRUCTIVE:
 #                         deletes the Cluster, its PVCs and wipes its local PVs.
-#   reapply [app ...]     Put back the generation `valuesObject` of running
-#                         clusters (from the Application's sync history) when
-#                         it is missing, then sync. Needed after any change to
-#                         a database Application's sources (e.g. switching
-#                         ARGOCD_TARGET_REVISION back to main): Argo CD replaces
-#                         the whole sources list, ignoreApplicationDifferences
-#                         cannot keep a field inside it, and the cluster would
-#                         fall back to archiving under the default serverName.
 #   backup <cluster|all>  Take an on-demand base backup now and wait until it
 #                         and its end WAL are archived (safe to delete after).
 #   status                Generation, mode, archiving and last backup per cluster.
@@ -48,11 +39,11 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 RUSTFS_DATA="${RUSTFS_DATA:-${LOCAL_MOUNT:-$REPO_ROOT/local_mount}/rustfs-data}"
-BOOTSTRAP_TIMEOUT="${CNPG_BOOTSTRAP_TIMEOUT:-600}"
+ROOT_APP=kind-applicationsets
 PLUGIN="barman-cloud.cloudnative-pg.io"
 WIPE_IMAGE="${WIPE_IMAGE:-ghcr.io/karchistrate/images/busybox:1.37.0}"
 
-# app | namespace | cluster   (bucket = cnpg-<cluster>)
+# app | namespace | cluster   (bucket = cnpg-<cluster>, Helm release = <cluster>)
 DATABASES="
 kind-keycloak-db|keycloak|keycloak-db
 kind-kagent-db|kagent-system|kagent-db
@@ -90,9 +81,19 @@ latest_generation() {
   echo "$best"
 }
 
-app_values() {  # <app> -> current valuesObject (yaml) or empty
-  kubectl -n argocd get application "$1" -o json 2>/dev/null \
-    | yq -p json -o yaml '.spec.sources[0].helm.valuesObject // ""' | grep -v '^""$' || true
+get_json() {  # <namespace> <kind.group> <name> -> JSON, or nothing if it doesn't exist. No answer is an error:
+  # "not there" would mean a new database.
+  local crd
+  crd="$(kubectl get crd "$2" --ignore-not-found -o name)" || die "the cluster doesn't answer."
+  [[ -n "$crd" ]] || return 0
+  kubectl -n "$1" get "$2" "$3" --ignore-not-found -o json || die "the cluster doesn't answer."
+}
+
+databases() {  # what the root Application has: {<cluster>: <values>}
+  local root
+  root="$(get_json argocd applications.argoproj.io "$ROOT_APP")" || exit 1
+  [[ -n "$root" ]] || root='{}'
+  jq -c '.spec.source.helm.valuesObject.databases // {}' <<<"$root"
 }
 
 current_generation() {  # <app> <ns> <cluster>
@@ -104,22 +105,30 @@ current_generation() {  # <app> <ns> <cluster>
   echo "$gen"
 }
 
-set_values() {  # <app> <new generation> [recover-from] [target-time]
-  local app="$1" gen="$2" src="${3:-}" when="${4:-}" vo
-  vo="$(GEN="$gen" PLUGIN="$PLUGIN" yq -n -o json '.cluster.plugins = [{"name": strenv(PLUGIN), "parameters": {"serverName": strenv(GEN)}}]')"
-  if [[ -n "$src" ]]; then
-    vo="$(SRC="$src" yq -p json -o json '.mode = "recovery" | .recovery.clusterName = strenv(SRC)' <<<"$vo")"
-    [[ -n "$when" ]] && vo="$(WHEN="$when" yq -p json -o json '.recovery.pitrTarget.time = strenv(WHEN)' <<<"$vo")"
-  fi
-  kubectl -n argocd patch application "$app" --type json \
-    -p "[{\"op\":\"add\",\"path\":\"/spec/sources/0/helm/valuesObject\",\"value\":$(yq -p json -o json -I0 '.' <<<"$vo")}]" >/dev/null
+generation_values() {  # <new generation> [recover-from] [target-time] -> JSON
+  jq -cn --arg plugin "$PLUGIN" --arg gen "$1" --arg src "${2:-}" --arg when "${3:-}" '
+    {cluster: {plugins: [{name: $plugin, parameters: {serverName: $gen}}]}}
+    + if $src == "" then {} else {mode: "recovery", recovery: ({clusterName: $src} + if $when == "" then {} else {pitrTarget: {time: $when}} end)} end'
 }
 
-sync_app() {  # <app> : apply a changed valuesObject now. RollingSync never re-syncs
+set_values() {  # <app> <cluster> <values> : into the root Application, and wait until the database's Application has them
+  local app="$1" cluster="$2" values="$3" now _
+  now="$(databases)" || exit 1
+  kubectl -n argocd patch application "$ROOT_APP" --type json -p "$(jq -c --arg cluster "$cluster" --argjson values "$values" \
+    '[{op: "add", path: "/spec/source/helm/valuesObject/databases", value: (. + {($cluster): $values})}]' <<<"$now")" >/dev/null
+  for _ in $(seq 1 60); do
+    kubectl -n argocd get application "$app" -o json | jq -e --argjson values "$values" \
+      '.spec.sources[0].helm.valuesObject as $now | ($now * $values) == $now' >/dev/null && return 0
+    sleep 5
+  done
+  die "$app doesn't get its new generation after 300 s. Is $ROOT_APP paused or failing? Nothing was deleted."
+}
+
+sync_app() {  # <app> : apply changed values now. RollingSync never re-syncs
   # an app that goes OutOfSync after its step (argoproj/argo-cd#30556), so the
   # rollout would stall on it. Waits for a running operation to finish first.
-  local app="$1" i phase
-  for i in $(seq 1 60); do
+  local app="$1" phase _
+  for _ in $(seq 1 60); do
     phase="$(kubectl -n argocd get application "$app" -o jsonpath='{.status.operationState.phase}' 2>/dev/null)"
     [[ "$phase" == Running ]] || break
     sleep 2
@@ -128,42 +137,33 @@ sync_app() {  # <app> : apply a changed valuesObject now. RollingSync never re-s
     '{"operation":{"initiatedBy":{"username":"cnpg-backups.sh"},"sync":{"prune":true,"syncOptions":["CreateNamespace=true","ServerSideApply=true"]}}}' >/dev/null
 }
 
-cmd_bootstrap() {
-  local apps=("$@") app ns cluster src gen deadline=$((SECONDS + BOOTSTRAP_TIMEOUT))
-  ((${#apps[@]})) || while read -r c; do apps+=("$(db_field cluster "$c" 1)"); done < <(all_clusters)
-  local pending=("${apps[@]}")
-  log "CNPG backups: choosing archive generations (restore: ${CNPG_RESTORE:-1}) for ${apps[*]}"
-  while ((${#pending[@]})); do
-    local next=()
-    for app in "${pending[@]}"; do
-      ns="$(db_field app "$app" 2)"; cluster="$(db_field app "$app" 3)"
-      [[ -n "$cluster" ]] || { echo "    $app: not a known database Application — skipped"; continue; }
-      if ! kubectl -n argocd get application "$app" >/dev/null 2>&1; then next+=("$app"); continue; fi
-      if [[ -n "$(app_values "$app")" ]]; then
-        echo "    $app: generation already set ($(current_generation "$app" "$ns" "$cluster")) — kept"; continue
-      fi
-      gen="$(new_generation "$cluster")"
-      if kubectl -n "$ns" get cluster "$cluster" >/dev/null 2>&1; then
-        # Already created (lost the race, or a pre-existing cluster): only move
-        # its archive to a fresh, empty generation — never re-bootstrap it.
-        set_values "$app" "$gen"
-        sync_app "$app"
-        echo "    WARNING: $app: cluster already exists (created before its generation was set) — archiving to new generation $gen, NOT restored; use '$0 restore $cluster' if it should have been."
-        continue
-      fi
-      src=""; [[ "${CNPG_RESTORE:-1}" == 0 ]] || src="$(latest_generation "$cluster")"
-      set_values "$app" "$gen" "$src"
-      if [[ -n "$src" ]]; then echo "    $app: RESTORE from $src -> archive $gen"
-      else echo "    $app: fresh database -> archive $gen"; fi
-    done
-    pending=(${next[@]+"${next[@]}"})
-    ((${#pending[@]})) || break
-    if (( SECONDS >= deadline )); then
-      echo "    WARN: Applications never appeared: ${pending[*]} (product not active?) — skipped."
-      break
+cmd_plan() {  # stdout: values, stderr: what was chosen
+  local app ns cluster values src plan live running
+  plan="$(databases)" || exit 1
+  while read -r cluster; do
+    app="$(db_field cluster "$cluster" 1)"; ns="$(db_field cluster "$cluster" 2)"
+    if jq -e --arg cluster "$cluster" 'has($cluster)' <<<"$plan" >/dev/null; then
+      echo "    $cluster: keeps its generation" >&2; continue
     fi
-    sleep 3
-  done
+    # A platform from before docs/adr/0013 has them only in the database's Application.
+    live="$(get_json argocd applications.argoproj.io "$app")" || exit 1
+    running="$(get_json "$ns" clusters.postgresql.cnpg.io "$cluster")" || exit 1
+    [[ -n "$live" ]] || live='{}'
+    values="$(jq -c '.spec.sources[0].helm.valuesObject // empty | {cluster: {plugins: .cluster.plugins}, mode, recovery} | with_entries(select(.value))' <<<"$live")"
+    if [[ -n "$values" ]]; then
+      echo "    $cluster: keeps the generation of its Application" >&2
+    elif [[ -n "$running" ]]; then
+      # Never re-bootstrap a running cluster: only move its archive to a new, empty generation.
+      values="$(generation_values "$(new_generation "$cluster")")"
+      echo "    WARNING: $cluster runs without a generation: it gets a new one and is NOT restored. If it should have been: $0 restore $cluster" >&2
+    else
+      src=""; [[ "${CNPG_RESTORE:-1}" == 0 ]] || src="$(latest_generation "$cluster")"
+      values="$(generation_values "$(new_generation "$cluster")" "$src")"
+      if [[ -n "$src" ]]; then echo "    $cluster: RESTORE from $src" >&2; else echo "    $cluster: fresh database" >&2; fi
+    fi
+    plan="$(jq -c --arg cluster "$cluster" --argjson values "$values" '. + {($cluster): $values}' <<<"$plan")"
+  done < <(all_clusters)
+  jq '{applicationSets: {databases: .}}' <<<"$plan"
 }
 
 wipe_pv() {  # <pv> : empty a static local PV's host dir and make it Available
@@ -225,7 +225,7 @@ cmd_restore() {
       read -r -p "  Type the cluster name to continue: " answer
       [[ "$answer" == "$cluster" ]] || { echo "  aborted"; continue; }
     fi
-    set_values "$app" "$gen" "$src" "$when"
+    set_values "$app" "$cluster" "$(generation_values "$gen" "$src" "$when")"
     local pvs existed=""
     kubectl -n "$ns" get cluster "$cluster" >/dev/null 2>&1 && existed=1
     pvs="$(kubectl -n "$ns" get pvc -l "cnpg.io/cluster=$cluster" -o jsonpath='{range .items[*]}{.spec.volumeName}{"\n"}{end}' 2>/dev/null || true)"
@@ -305,24 +305,6 @@ EOF
   return "$failed"
 }
 
-cmd_reapply() {
-  local apps=("$@") app ns cluster vo n=0
-  ((${#apps[@]})) || while read -r c; do apps+=("$(db_field cluster "$c" 1)"); done < <(all_clusters)
-  for app in "${apps[@]}"; do
-    ns="$(db_field app "$app" 2)"; cluster="$(db_field app "$app" 3)"
-    kubectl -n "$ns" get cluster "$cluster" >/dev/null 2>&1 || { echo "  $app: no running cluster, skipped"; continue; }
-    [[ -n "$(app_values "$app")" ]] && { echo "  $app: generation set"; continue; }
-    vo="$(kubectl -n argocd get application "$app" -o json \
-      | yq -p json -o json -I0 '.status.history[] | .sources[0].helm.valuesObject | select(. != null)' | tail -1)"
-    [[ -n "$vo" ]] || { echo "  $app: WARNING: no generation in its sync history; set it by hand"; continue; }
-    kubectl -n argocd patch application "$app" --type json \
-      -p "[{\"op\":\"add\",\"path\":\"/spec/sources/0/helm/valuesObject\",\"value\":$vo}]" >/dev/null
-    sync_app "$app"
-    echo "  $app: restored $(yq -p json '.cluster.plugins[0].parameters.serverName' <<<"$vo")"; n=$((n + 1))
-  done
-  echo "Reapplied $n generation(s)."
-}
-
 cmd_status() {
   local cluster app ns
   printf '%-14s %-34s %-10s %-22s %-8s %s\n' CLUSTER GENERATION MODE PHASE ARCHIVE LAST-BACKUP
@@ -344,13 +326,13 @@ cmd_status() {
 
 command -v kubectl >/dev/null 2>&1 || die "kubectl is required"
 command -v yq >/dev/null 2>&1 || die "yq is required"
+command -v jq >/dev/null 2>&1 || die "jq is required"
 CMD="${1:-}"; shift || true
 case "$CMD" in
-  bootstrap) cmd_bootstrap "$@" ;;
+  plan) cmd_plan ;;
   restore) cmd_restore "$@" ;;
-  reapply) cmd_reapply "$@" ;;
   backup) cmd_backup "$@" ;;
   status) cmd_status ;;
   latest) [[ -n "${1:-}" ]] || die "usage: $0 latest <cluster>"; latest_generation "$1" ;;
-  *) sed -n '2,44p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

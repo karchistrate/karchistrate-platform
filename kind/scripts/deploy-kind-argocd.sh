@@ -175,7 +175,7 @@ kind delete cluster --name "$CLUSTER"
 #     agentregistry): a fresh
 #     Cluster cannot reuse another cluster's PGDATA. Their DATA is not lost:
 #     every cluster continuously archives to RustFS (Barman Cloud plugin), and
-#     scripts/argocd/deploy-applicationsets.sh restores each one from its newest
+#     scripts/bootstrap/deploy-argo-cd.sh restores each one from its newest
 #     completed backup (scripts/bootstrap/cnpg-backups.sh; CNPG_RESTORE=0 for
 #     empty databases). Credentials stay valid because the local vaults are
 #     persisted too (scripts/bootstrap/local-vaults.sh). Grafana: keep
@@ -263,7 +263,7 @@ reset_mounts
 # --- Cluster metrics + monitoring ---
 "$SCRIPT_DIR/deploy-metrics-server.sh"
 # Prometheus/Alertmanager/Grafana now come from GitOps: the monitoring tier
-# (infrastructure/environments/kind/applicationsets/kind-monitoring.yaml) —
+# (infrastructure/environments/kind/appsets/kind-monitoring.yaml) —
 # kube-prometheus-stack with Grafana behind Keycloak SSO at https://grafana.kind.karchistrate.dev.
 # It is optional: drop kind-monitoring.yaml from applicationSets.include in
 # infrastructure/environments/kind/bootstrap/values.yaml to run without it.
@@ -281,7 +281,7 @@ reset_mounts
 # there are NO per-namespace pull secrets to seed here. The remaining
 # out-of-band items are TRUE secrets / host config, and deploy-argo-cd.sh
 # auto-seeds them from your LOCAL env for whichever products have an
-# ApplicationSet in environments/kind/applicationsets/ (no manual step):
+# ApplicationSet in environments/kind/appsets/ (no manual step):
 #   * OPENAI_API_KEY vault (kagent)  -> from $OPENAI_API_KEY
 # The gateway hostnames' /etc/hosts block is separate: kind/scripts/quickstart.sh
 # hosts (or use-cluster.sh local); the owner's LAN resolves them via public DNS.

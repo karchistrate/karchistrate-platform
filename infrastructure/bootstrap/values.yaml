@@ -1,11 +1,10 @@
 # ===========================================================================
 # Bootstrap chart values — installs Argo CD + the GitOps handover objects
-# (AppProject, controller cluster RBAC, kgateway HTTPRoute).
+# (AppProject, controller cluster RBAC, kgateway HTTPRoute, root Application).
 #
-# It NO LONGER generates ApplicationSets — those are EXPLICIT static files under
-# infrastructure/environments/<env>/applicationsets/, applied by
-# scripts/bootstrap/deploy-argo-cd.sh. This keeps product definitions as plain,
-# reviewable Kubernetes YAML (GitOps transparency) rather than Helm-templated.
+# The products are not here: they are plain, reviewable files under
+# infrastructure/environments/<env>/appsets/. The root Application deploys them from
+# Git with the settings below filled in (docs/adr/0013).
 # ===========================================================================
 
 global:
@@ -60,15 +59,10 @@ httproute:
     namespace: kgateway-system
     sectionName: https
 
-# --- Self-managed ApplicationSets (templates/applicationsets-app.yaml) --------
-# When enabled, an Argo CD Application reconciles the static ApplicationSet
-# generators under environments/<env>/applicationsets/ straight from git, so
-# editing a generator (add/remove/toggle an element) flows via git + sync with
-# NO imperative re-apply. Those generators in turn render the component
-# Applications. Disable to drive the generators imperatively instead
-# (scripts/argocd/deploy-applicationsets.sh).
+# --- The root Application (templates/applicationsets-app.yaml) ----------------
+# It deploys the ApplicationSets under environments/<env>/appsets/ from Git, and
+# they generate the products' Applications. A merged change needs nothing else.
 applicationSets:
-  selfManaged: true
   # Which products to deploy (infrastructure/environments/templates/applicationsets.yaml):
   #   products          names, e.g. [kagent]: these and everything they need
   #   include, exclude  without products: ApplicationSet files, "{a.yaml,b.yaml}".
