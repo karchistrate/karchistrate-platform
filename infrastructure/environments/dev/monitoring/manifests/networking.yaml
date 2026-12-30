@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------
 # monitoring networking (dev / EKS) — Grafana route + NetworkPolicies.
 #
-# EXPOSURE: https://grafana.dev.example.com (shared kgateway, TLS terminated at
+# EXPOSURE: https://grafana.${settings.domain} (shared kgateway, TLS terminated at
 # the gateway; add the hostname to the gateway's CA-signed certificate +
 # Route53, e.g. ExternalDNS)
 # -> Service kube-prometheus-stack-grafana:80 (container :3000). Grafana itself
@@ -34,7 +34,7 @@ spec:
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - grafana.dev.example.com
+    - grafana.${settings.domain}
   rules:
     - matches:
         - path:
@@ -60,7 +60,7 @@ spec:
       namespace: kgateway-system
       sectionName: http
   hostnames:
-    - grafana.dev.example.com
+    - grafana.${settings.domain}
   rules:
     # Explicit default match — the CRD defaults it when omitted, causing a permanent Argo CD diff.
     - matches:

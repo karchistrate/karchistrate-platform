@@ -35,13 +35,13 @@ prometheusOperator:
   fullnameOverride: prometheus-operator
 
   image:
-    registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com
-    repository: karchistrate-prod/prometheus-operator
+    registry: ${settings.registry}
+    repository: prometheus-operator
     tag: "v0.95.2"
   prometheusConfigReloader:
     image:
-      registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com
-      repository: karchistrate-prod/prometheus-config-reloader
+      registry: ${settings.registry}
+      repository: prometheus-config-reloader
       tag: "v0.95.2"
 
   admissionWebhooks:

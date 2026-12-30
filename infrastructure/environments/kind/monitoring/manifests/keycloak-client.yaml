@@ -19,7 +19,7 @@
 # (stack-values.yaml); no role -> login denied.
 #
 # LOGOUT: the CRD has no post-logout-redirect field, so the landing page
-# (https://grafana.kind.karchistrate.dev/login) is listed in redirectUris (Keycloak's default
+# (https://grafana.${settings.domain}/login) is listed in redirectUris (Keycloak's default
 # post-logout rule `+` reuses them), like opensearch-dashboards.
 # ---------------------------------------------------------------------------
 ---
@@ -83,7 +83,7 @@ spec:
   client:
     displayName: Grafana
     enabled: true
-    appUrl: "https://grafana.kind.karchistrate.dev"
+    appUrl: "https://grafana.${settings.domain}"
     auth:
       method: client-secret
       secretRef:
@@ -93,7 +93,7 @@ spec:
       - STANDARD
     redirectUris:
       # Grafana generic_oauth callback (+ post-logout landing page).
-      - "https://grafana.kind.karchistrate.dev/login/generic_oauth"
-      - "https://grafana.kind.karchistrate.dev/login"
+      - "https://grafana.${settings.domain}/login/generic_oauth"
+      - "https://grafana.${settings.domain}/login"
     webOrigins:
-      - "https://grafana.kind.karchistrate.dev"
+      - "https://grafana.${settings.domain}"

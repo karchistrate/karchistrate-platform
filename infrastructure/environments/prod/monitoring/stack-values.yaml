@@ -20,12 +20,12 @@
 # -editor / -viewer via microprofile-jwt), state in the app-owned CNPG cluster
 # grafana-db (TLS verify-full). ONE replica; state is in PostgreSQL and unified
 # alerting is HA-ready, so scaling out is a values change. Break-glass local
-# admin at https://grafana.example.com/login?disableAutoLogin=true.
+# admin at https://grafana.${settings.domain}/login?disableAutoLogin=true.
 #
-# Alertmanager -> SNS topic karchistrate-prod-alerts (Terraform module observability,
+# Alertmanager -> SNS topic ${settings.namePrefix}-alerts (Terraform module observability,
 # KMS-encrypted) with SigV4 credentials from EKS Pod Identity: ServiceAccount
 # monitoring/kube-prometheus-stack-alertmanager -> IAM role
-# karchistrate-prod-alertmanager (sns:Publish + kms on that topic only). Same routing
+# ${settings.namePrefix}-alertmanager (sns:Publish + kms on that topic only). Same routing
 # as the former AMP Alertmanager (terraform/modules/observability/templates).
 #
 # EKS: the managed control plane (etcd, kube-controller-manager,
@@ -80,15 +80,15 @@ defaultRules:
 prometheus:
   prometheusSpec:
     image:
-      registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com
-      repository: karchistrate-prod/prometheus
+      registry: ${settings.registry}
+      repository: prometheus
       tag: "v3.16.0-distroless"
     # HA pair: two identical replicas scrape the same targets.
     replicas: 2
     retention: 30d
     retentionSize: 90GB
     externalLabels:
-      cluster: karchistrate-prod
+      cluster: ${settings.namePrefix}
     serviceMonitorSelector:
       matchExpressions:
         - key: release
@@ -116,8 +116,8 @@ alertmanager:
     name: kube-prometheus-stack-alertmanager
   alertmanagerSpec:
     image:
-      registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com
-      repository: karchistrate-prod/alertmanager
+      registry: ${settings.registry}
+      repository: alertmanager
       tag: "v0.35.0"
     replicas: 3
     podAntiAffinity: hard
@@ -149,35 +149,35 @@ alertmanager:
       - name: "null"
       - name: sns
         sns_configs:
-          - topic_arn: arn:aws:sns:us-east-1:111122223333:karchistrate-prod-alerts
+          - topic_arn: arn:aws:sns:${settings.aws.region}:${settings.aws.accountId}:${settings.namePrefix}-alerts
             sigv4:
-              region: us-east-1
+              region: ${settings.aws.region}
             send_resolved: true
             attributes:
               severity: '{{ .CommonLabels.severity }}'
 
 kube-state-metrics:
   image:
-    registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com
-    repository: karchistrate-prod/kube-state-metrics
+    registry: ${settings.registry}
+    repository: kube-state-metrics
     tag: "v2.20.0"
 
 prometheus-node-exporter:
   image:
-    registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com
-    repository: karchistrate-prod/node-exporter
+    registry: ${settings.registry}
+    repository: node-exporter
     # The subchart appends "-distroless" (mirrored tag: v1.12.1-distroless).
     tag: "v1.12.1"
 
 grafana:
   image:
-    registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com
-    repository: karchistrate-prod/grafana
+    registry: ${settings.registry}
+    repository: grafana
     tag: "13.3.1-distroless"
   sidecar:
     image:
-      registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com
-      repository: karchistrate-prod/k8s-sidecar
+      registry: ${settings.registry}
+      repository: k8s-sidecar
       tag: "2.14.3"
   testFramework:
     enabled: false
@@ -218,7 +218,7 @@ grafana:
   # downloaded at run time; images/clickhouse/grafana-datasource).
   extraInitContainers:
     - name: clickhouse-plugin
-      image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod/grafana-clickhouse-datasource:4.26.0
+      image: ${settings.registry}/grafana-clickhouse-datasource:4.26.0
       command: ["sh", "-c", "mkdir -p /var/lib/grafana/plugins && cp -r /plugin/. /var/lib/grafana/plugins/"]
       volumeMounts:
         - name: storage
@@ -249,8 +249,8 @@ grafana:
 
   grafana.ini:
     server:
-      domain: grafana.example.com
-      root_url: https://grafana.example.com
+      domain: grafana.${settings.domain}
+      root_url: https://grafana.${settings.domain}
     analytics:
       check_for_updates: false
       reporting_enabled: false
@@ -276,10 +276,10 @@ grafana:
       icon: signin
       client_id: grafana
       scopes: openid profile email microprofile-jwt
-      auth_url: https://iam.example.com/realms/platform/protocol/openid-connect/auth
-      token_url: https://iam.example.com/realms/platform/protocol/openid-connect/token
-      api_url: https://iam.example.com/realms/platform/protocol/openid-connect/userinfo
-      signout_redirect_url: https://iam.example.com/realms/platform/protocol/openid-connect/logout?client_id=grafana&post_logout_redirect_uri=https%3A%2F%2Fgrafana.example.com%2Flogin
+      auth_url: https://iam.${settings.domain}/realms/platform/protocol/openid-connect/auth
+      token_url: https://iam.${settings.domain}/realms/platform/protocol/openid-connect/token
+      api_url: https://iam.${settings.domain}/realms/platform/protocol/openid-connect/userinfo
+      signout_redirect_url: https://iam.${settings.domain}/realms/platform/protocol/openid-connect/logout?client_id=grafana&post_logout_redirect_uri=https%3A%2F%2Fgrafana.${settings.domain}%2Flogin
       login_attribute_path: preferred_username
       name_attribute_path: name
       email_attribute_path: email
