@@ -45,10 +45,6 @@
 #   - dev-keycloak.yaml: realm roles clickhouse-* (Grafana SSO), wave 5
 #   - dev-kafka.yaml: the wave-5 element kafka only
 #   - dev-polaris.yaml: the wave-5 element lake only
-#
-# Branch: each element's `targetRevision` is `main`. To track a pushed branch,
-# either edit them or let scripts/bootstrap/seed-secrets.sh rewrite them
-# via ARGOCD_TARGET_REVISION=<branch>.
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet

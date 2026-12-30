@@ -18,10 +18,6 @@
 # -> argo-workflows). Argo Workflows' archive backend is PostgreSQL, so its Cluster
 # is placed at wave 0 and RollingSync gates argo-workflows (wave 1) until the
 # database is Healthy. Argo Events has no DB dependency, so it sits at wave 0.
-#
-# Branch: each element's `targetRevision` is `main`. To track a pushed branch,
-# either edit them or let scripts/bootstrap/deploy-argo-cd.sh rewrite them via
-# ARGOCD_TARGET_REVISION=<branch>.
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet

@@ -36,10 +36,6 @@
 # kgateway is out-of-band (kind/scripts/deploy-kgateway.sh, rustfs.<domain> SAN).
 # Local secrets: scripts/bootstrap/deploy-rustfs.sh (auto-run by
 # scripts/bootstrap/seed-secrets.sh).
-#
-# Branch: each element's `targetRevision` is `main`. To track a pushed branch,
-# either edit them or let scripts/bootstrap/seed-secrets.sh rewrite them
-# via ARGOCD_TARGET_REVISION=<branch>.
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet

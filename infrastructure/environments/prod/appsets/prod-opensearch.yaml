@@ -58,10 +58,6 @@
 # opensearch/opensearch, and the ECR repos. Secrets: AWS SM entry
 # karchistrate-prod/opensearch (keys in manifests/external-secrets.yaml) — there is NO
 # local seeder on EKS.
-#
-# Branch: each element's `targetRevision` is `main`. To track a pushed branch,
-# either edit them or let scripts/bootstrap/seed-secrets.sh rewrite them
-# via ARGOCD_TARGET_REVISION=<branch>.
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet

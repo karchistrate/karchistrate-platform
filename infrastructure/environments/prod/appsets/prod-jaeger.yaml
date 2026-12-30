@@ -46,10 +46,6 @@
 # cookie-secret) via the shared ClusterSecretStore. Realm role/group reach an
 # EXISTING realm via scripts/bootstrap/sync-keycloak-realm.sh prod.
 # Sampling: 10% of traces started at kgateway / agentgateway / substrate.
-#
-# Branch: each element's `targetRevision` is `main`. To track a pushed branch,
-# either edit them or let scripts/bootstrap/seed-secrets.sh rewrite them
-# via ARGOCD_TARGET_REVISION=<branch>.
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
