@@ -35,13 +35,13 @@ prometheusOperator:
   fullnameOverride: prometheus-operator
 
   image:
-    registry: ghcr.io
-    repository: karchistrate/images/prometheus-operator
+    registry: ${settings.registry}
+    repository: prometheus-operator
     tag: "v0.95.2"
   prometheusConfigReloader:
     image:
-      registry: ghcr.io
-      repository: karchistrate/images/prometheus-config-reloader
+      registry: ${settings.registry}
+      repository: prometheus-config-reloader
       tag: "v0.95.2"
 
   admissionWebhooks:
