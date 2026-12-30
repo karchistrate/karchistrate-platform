@@ -52,7 +52,7 @@ Two facts shape the choice more than the table does:
   included in closed or differently licensed products, no CLA is needed while this repository stays Apache-2.0. A
   CLA becomes necessary only for a repository under a copyleft or source-available license that the owner wants to
   dual-license.
-* **Trademark policy** (withdrawn 2026-12-24, see "Amendment"): `TRADEMARKS.md` reserves "Karchistrate" and the logo. Forks and redistributions keep the
+* **Trademark policy** (withdrawn 2026-12-24, see "Amendment"): `TRADEMARKS.md` reserves "Archistrate" and the logo. Forks and redistributions keep the
   license but must not use the name for their own products or imply endorsement.
 * **Third-party notices:** a top-level `NOTICE` and `THIRD_PARTY_NOTICES.md` list everything this repository
   redistributes (vendored charts, chart patches, vendored manifests, mirrored and platform-built images) and its
