@@ -38,7 +38,7 @@ An **application namespace** is a namespace the platform creates for one applica
 data tier it uses. On kind, until Phase 1 generates them from tenant claims:
 
 1. **The platform owns the namespace.** It is created by the **first** tier (lowest ApplicationSet wave) whose chart
-   renders objects into it, so sync order holds. For `ex-11-kafka-markets` that is the Kafka tier (wave 2,
+   renders objects into it, so sync order holds. For `ex-11-kafka-markets` that is the Kafka tier (wave 3,
    `kafka/manifests/prereq/namespaces.yaml`): Strimzi's chart renders RoleBindings there, and Spark's (wave 4) the
    `spark` ServiceAccount. Until K.7b only Spark did, and owned it. The Namespace carries `Prune=false`: a change in Git
    must never delete an application. It is labelled `platform.karchistrate.dev/app-namespace=true`, and

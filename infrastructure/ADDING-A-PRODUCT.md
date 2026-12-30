@@ -174,8 +174,8 @@ alternative.
   | -1 | shared-infra (ESO), postgres (CNPG) | secrets + database operators |
   | 0 | rustfs (kind) | storage; every CNPG database backs up to / restores from it |
   | 1 | keycloak | identity for every product |
-  | 2 | monitoring, kafka, agentgateway | Prometheus CRDs before any tier that ships monitors (Argo CD renders them only if the CRDs exist and never re-renders); agentgateway CRDs for later tiers |
-  | 3 | argo-workflows, substrate, polaris | |
+  | 2 | monitoring, agentgateway | Prometheus CRDs before any tier that ships monitors (Argo CD renders them only if the CRDs exist and never re-renders); agentgateway CRDs for later tiers |
+  | 3 | kafka, argo-workflows, substrate, polaris | kafka ships PodMonitors |
   | 4 | kagent, spark, clickhouse | kagent needs substrate; spark needs kafka, polaris, argo-workflows; clickhouse needs keycloak, monitoring, kafka and polaris |
   | 5 | opensearch | data-prepper needs kafka; RAG resources need kagent |
   | 6 | jaeger, agentregistry | jaeger stores in opensearch; agentregistry needs kagent |
