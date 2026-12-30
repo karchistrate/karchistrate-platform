@@ -30,6 +30,9 @@ ENV_DIR="$REPO_ROOT/infrastructure/environments/$ENVIRONMENT/external-secrets"
 VALUES_FILE="$ENV_DIR/operator-values.yaml"
 REGISTRY_FILE="$REPO_ROOT/infrastructure/registry.yaml"
 
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/settings.sh"
+export SETTINGS_ENVIRONMENT="$ENVIRONMENT"
 for f in "$CHART/Chart.yaml" "$VALUES_FILE" "$REGISTRY_FILE"; do
   [[ -f "$f" ]] || { echo "Error: required file missing: $f"; exit 1; }
 done
@@ -70,7 +73,7 @@ kubectl create namespace external-secrets --dry-run=client -o yaml | kubectl app
 # Grant Argo CD's controller RBAC in this namespace (for GitOps management).
 if [[ -f "$ENV_DIR/manifests/prereq/argocd-rbac.yaml" ]]; then
   echo "==> Applying Argo CD controller RBAC in external-secrets..."
-  kubectl apply -f "$ENV_DIR/manifests/prereq/argocd-rbac.yaml"
+  fill "$ENV_DIR/manifests/prereq/argocd-rbac.yaml" | kubectl apply -f -
 fi
 
 if [[ -n "$LOGIN_TOKEN" && -n "$LOGIN_USER" ]] && ! kubectl -n external-secrets get secret "$PULL_SECRET_NAME" >/dev/null 2>&1; then
@@ -87,7 +90,7 @@ fi
 echo "==> Installing External Secrets Operator (chart)..."
 helm upgrade --install external-secrets "$CHART" \
   --namespace external-secrets --create-namespace \
-  -f "$VALUES_FILE" --wait
+  -f <(fill "$VALUES_FILE") --wait
 
 echo "==> Waiting for the ESO webhook to become ready..."
 kubectl -n external-secrets wait --for=condition=available --timeout=300s \

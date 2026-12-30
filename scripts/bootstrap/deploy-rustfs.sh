@@ -17,7 +17,7 @@
 #   rustfs-iam-<user>-local-vault  secret-key of each least-privilege IAM user
 #                                  in manifests/iam.yaml grants.txt (one Secret
 #                                  per user so consumers get only their own)
-# plus Secret rustfs-oidc-ca, RustFS's outbound trust for https://iam.kind.karchistrate.dev:
+# plus Secret rustfs-oidc-ca, RustFS's outbound trust for https://iam.<domain>:
 # the local kind CA that signs the fallback kgateway cert (ca.crt) + the Let's Encrypt
 # roots (Step 0.7's public gateway cert) + this cluster's CA (the Kubernetes
 # API server = the ServiceAccount issuer for workload STS). Re-run after a

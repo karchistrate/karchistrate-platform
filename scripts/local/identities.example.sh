@@ -58,7 +58,7 @@
 #   REALM               default platform
 #   READY_TIMEOUT       seconds to wait for Keycloak + realm (default 300)
 #   RESET_PASSWORDS=1   also reset the password of users that already exist
-#   POLARIS_URL         default https://polaris.kind.karchistrate.dev (kind)
+#   POLARIS_URL         default https://polaris.<domain> (kind)
 #   POLARIS_NAMESPACE   default polaris (Secret polaris-root-credentials)
 #   POLARIS_ROOT_CLIENT_ID/POLARIS_ROOT_CLIENT_SECRET  root credentials
 #                       (default: read from that Secret)
@@ -322,7 +322,7 @@ kafka_user() {
 # Agent Substrate (kubectl ate) for yourself: owner or viewer, global.
 # substrate_grant jdoe owner
 
-# Kafka ACLs for an m2m client (external listener kafka-oauth.kind.karchistrate.dev:443).
+# Kafka ACLs for an m2m client (external listener kafka-oauth.<domain>:443).
 # kafka_user rag-ingest topic:rag-documents:Write,Describe group:rag-ingest*:Read,Describe
 
 echo "==> Done. New group/role memberships apply at the user's next login."

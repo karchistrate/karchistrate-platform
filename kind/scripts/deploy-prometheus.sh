@@ -26,7 +26,7 @@ fi
 #
 # FALLBACK WITHOUT ARGO CD. The GitOps path is the monitoring tier
 # (infrastructure/environments/kind/appsets/kind-monitoring.yaml): same
-# chart, pinned + mirrored, Grafana behind Keycloak SSO at https://grafana.kind.karchistrate.dev
+# chart, pinned + mirrored, Grafana behind Keycloak SSO at https://grafana.<domain>
 # with a CloudNativePG database. This script installs upstream defaults (local
 # admin login, port-forward only); do not run both on one cluster — they use the
 # same release name and `monitoring` namespace.

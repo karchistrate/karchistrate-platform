@@ -54,7 +54,7 @@ TLS_SAN="${TLS_SAN%,}"
 # .dev is HSTS-preloaded, so browsers refuse to click through an untrusted cert.
 # A local CA, kept across rebuilds, signs the fallback gateway cert; trust ca.crt once per
 # machine (kind/scripts/use-cluster.sh trust-ca). The name constraint limits the
-# CA to *.kind.karchistrate.dev. The bootstrap replaces it with the Let's Encrypt
+# CA to *.<domain>. The bootstrap replaces it with the Let's Encrypt
 # certificate (scripts/bootstrap/deploy-cert-manager.sh), or restores a saved one below.
 # A CA made for another domain (before the rename to Karchistrate) may not sign
 # for this one. Its certificate is kept, so that it can be removed from trust stores.

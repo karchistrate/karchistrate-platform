@@ -97,6 +97,13 @@ KC_CONFIG="/tmp/kcadm-realm-sync.config"
 
 command -v yq >/dev/null 2>&1 || { echo "Error: yq is required."; exit 1; }
 [[ -f "$REALM_FILE" ]] || { echo "Error: $REALM_FILE not found."; exit 1; }
+# With the settings filled in, as Argo CD deploys it.
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+source "$SCRIPT_DIR/../lib/settings.sh"
+FILLED="$(mktemp)"; trap 'rm -f "$FILLED"' EXIT
+SETTINGS_ENVIRONMENT="$ENVIRONMENT" fill "$REALM_FILE" >"$FILLED"
+echo "==> Realm file: ${REALM_FILE#"$REPO_ROOT"/}"
+REALM_FILE="$FILLED"
 
 REALM="$(yq -r '.spec.realm.realm' "$REALM_FILE")"
 [[ -n "$REALM" && "$REALM" != "null" ]] || { echo "Error: no spec.realm.realm in $REALM_FILE"; exit 1; }
@@ -155,7 +162,6 @@ mut() {
 }
 
 echo "==> Keycloak realm sync: env=$ENVIRONMENT realm=$REALM via $TARGET$([[ $DRY_RUN == 1 ]] && echo ' (DRY RUN)')"
-echo "    source: ${REALM_FILE#$REPO_ROOT/}"
 
 kc config credentials --server http://localhost:8080 --realm master \
   --user "$KC_ADMIN_USER" --password "$KC_ADMIN_PASSWORD" >/dev/null \
@@ -355,7 +361,7 @@ while IFS= read -r file; do
     fi
     for role in "${roles[@]}"; do
       if [[ -z "$(R="$role" yq -p json -r '.[] | select(.name == strenv(R)) | .name' <<<"$live_roles")" && "$DRY_RUN" != "1" ]]; then
-        echo "      ! $client -> $role: realm role does not exist (add it to $(basename "$REALM_FILE")) — skipped"; continue
+        echo "      ! $client -> $role: realm role does not exist (add it to realm-import.yaml) — skipped"; continue
       fi
       if [[ -n "$(R="$role" yq -p json -r '.[] | select(.name == strenv(R)) | .name' <<<"$live_sa_roles")" ]]; then
         echo "      = service-account-$client -> $role"

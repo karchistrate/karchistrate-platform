@@ -14,7 +14,7 @@
 #                                          #   rewrite manifests/jwks.yaml
 #
 # The token's claims must match what the consumer validates:
-#   iss = https://mock-oauth.kind.karchistrate.dev   (Strimzi validIssuerUri)
+#   iss = https://mock-oauth.<domain>   (Strimzi validIssuerUri)
 #   aud = <clientId>                 (Strimzi clientId, when checkAudience=true)
 #   preferred_username = <user>      (Strimzi userNameClaim)
 # ---------------------------------------------------------------------------

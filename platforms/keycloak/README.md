@@ -246,7 +246,7 @@ being locked out:
    cluster back to Git **with no human login**.
 3. **Git is the source of truth.** Even if both Keycloak and Argo CD are down,
    you can force-sync the data plane directly:
-   `kubectl apply -f infrastructure/environments/kind/keycloak/manifests/…`.
+   `scripts/lib/settings.sh fill infrastructure/environments/kind/keycloak/manifests/<file> | kubectl apply -f -`.
    Once the DB and Keycloak pods are restored, the OIDC handshake recovers and
    the Argo CD UI re-authenticates automatically.
 
