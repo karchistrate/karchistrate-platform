@@ -25,6 +25,7 @@ metadata:
     # <env>-applicationsets app creates this ApplicationSet only after every
     # lower wave's rollout finished. Wave 2: needs keycloak.
     argocd.argoproj.io/sync-wave: "2"
+    platform.karchistrate.dev/requires: "keycloak,monitoring,shared-infra"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: kind
@@ -56,21 +57,11 @@ spec:
           - name: kind-kafka-prereq
             namespace: kafka
             wave: "-2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/kafka/manifests/prereq
           - name: kind-kafka-operator
             namespace: strimzi-system
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/strimzi-kafka-operator
             releaseName: strimzi-kafka-operator
@@ -80,42 +71,22 @@ spec:
           - name: kind-kafka-keycloak-client
             namespace: keycloak
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/kafka/manifests
             directoryInclude: keycloak-client.yaml
           - name: kind-kafka-cluster
             namespace: kafka
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/kafka/manifests/cluster
           - name: kind-kafka-monitoring
             namespace: kafka
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/kafka/manifests/monitoring
           - name: kind-kafka-podmonitors
             namespace: kafka
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/products/kafka/monitoring/podmonitors
             releaseName: kafka-podmonitors
@@ -141,39 +112,3 @@ spec:
   # Per-element fields (name, wave label, destination namespace, sources). The
   # sources block is conditional (helm multi-source vs path) — the only place
   # goTemplate control flow is legal, so it lives in this string patch.
-  templatePatch: |
-    metadata:
-      name: {{ .name }}
-      labels:
-        bootstrap.wave: "w{{ .wave }}"
-      annotations:
-        argocd.argoproj.io/sync-wave: "{{ .wave }}"
-    spec:
-      destination:
-        namespace: {{ .namespace }}
-      sources:
-        {{- if eq .type "helm" }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .chart }}
-          helm:
-            releaseName: {{ .releaseName }}
-            {{- if .valuesFile }}
-            valueFiles:
-              - $values/{{ .valuesFile }}
-            {{- end }}
-        {{- if .valuesFile }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          ref: {{ .valuesRef }}
-        {{- end }}
-        {{- else }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .path }}
-          {{- if .directoryInclude }}
-          directory:
-            recurse: false
-            include: {{ .directoryInclude }}
-          {{- end }}
-        {{- end }}

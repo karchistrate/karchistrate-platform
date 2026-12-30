@@ -5,7 +5,7 @@
 # by SNI hostname. Each bootstrap/broker SNI has its OWN gateway TLS listener on
 # the SAME port (9095), and each TLSRoute binds to its listener via `sectionName`.
 # The dev kgateway bootstrap provisions those SNI listeners; real DNS records
-# (Route53) for *.dev.example.com point at the gateway's load balancer.
+# (Route53) for *.${settings.domain} point at the gateway's load balancer.
 #
 # Backing ClusterIP Services (Strimzi naming; cluster + node pool both "kafka"):
 #   oauth:  kafka-kafka-oauth-bootstrap / kafka-kafka-oauth-{0,1,2}
@@ -26,7 +26,7 @@ spec:
       namespace: kgateway-system
       sectionName: kafka-oauth-bootstrap
   hostnames:
-    - kafka-oauth.dev.example.com
+    - kafka-oauth.${settings.domain}
   rules:
     - backendRefs:
         - group: ""
@@ -49,7 +49,7 @@ spec:
       namespace: kgateway-system
       sectionName: kafka-oauth-broker-0
   hostnames:
-    - kafka-oauth-broker-0.dev.example.com
+    - kafka-oauth-broker-0.${settings.domain}
   rules:
     - backendRefs:
         - group: ""
@@ -72,7 +72,7 @@ spec:
       namespace: kgateway-system
       sectionName: kafka-oauth-broker-1
   hostnames:
-    - kafka-oauth-broker-1.dev.example.com
+    - kafka-oauth-broker-1.${settings.domain}
   rules:
     - backendRefs:
         - group: ""
@@ -95,7 +95,7 @@ spec:
       namespace: kgateway-system
       sectionName: kafka-oauth-broker-2
   hostnames:
-    - kafka-oauth-broker-2.dev.example.com
+    - kafka-oauth-broker-2.${settings.domain}
   rules:
     - backendRefs:
         - group: ""

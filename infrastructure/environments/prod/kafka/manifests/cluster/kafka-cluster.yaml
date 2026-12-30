@@ -1,6 +1,6 @@
 # KRaft Kafka cluster (prod / EKS). The KafkaNodePool supplies broker/controller
 # nodes. External OAuth access is fronted by kgateway (TLS passthrough + SNI),
-# same as kind but on real *.example.com hostnames. In-cluster consumers
+# same as kind but on real *.${settings.domain} hostnames. In-cluster consumers
 # (OpenSearch Data Prepper) use the `internal` listener (:9096).
 apiVersion: kafka.strimzi.io/v1
 kind: Kafka
@@ -41,10 +41,10 @@ spec:
             # claim = the Keycloak client_id. jwks.endpoint.uri uses the
             # in-cluster Keycloak Service (HTTP, no TLS trust needed);
             # valid.issuer.uri matches the `iss` string Keycloak mints via the
-            # public iam.example.com gateway.
+            # public iam.${settings.domain} gateway.
             oauthbearer.sasl.jaas.config: >-
               org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required
-              oauth.valid.issuer.uri="https://iam.example.com/realms/platform"
+              oauth.valid.issuer.uri="https://iam.${settings.domain}/realms/platform"
               oauth.jwks.endpoint.uri="http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs"
               oauth.username.claim="azp"
               oauth.check.audience="false"
@@ -52,16 +52,16 @@ spec:
         configuration:
           bootstrap:
             alternativeNames:
-              - kafka-oauth.example.com
+              - kafka-oauth.${settings.domain}
           brokers:
             - broker: 0
-              advertisedHost: kafka-oauth-broker-0.example.com
+              advertisedHost: kafka-oauth-broker-0.${settings.domain}
               advertisedPort: 9095
             - broker: 1
-              advertisedHost: kafka-oauth-broker-1.example.com
+              advertisedHost: kafka-oauth-broker-1.${settings.domain}
               advertisedPort: 9095
             - broker: 2
-              advertisedHost: kafka-oauth-broker-2.example.com
+              advertisedHost: kafka-oauth-broker-2.${settings.domain}
               advertisedPort: 9095
       # In-cluster OAuth listener for platform consumers (first: OpenSearch Data
       # Prepper, Kafka rag-documents -> OpenSearch rag-*). The `oauth` listener
@@ -80,7 +80,7 @@ spec:
       # Either way the principal is the token's `azp` (= Keycloak clientId) and
       # authorization is the KafkaUser ACLs (kafka-user.yaml). The broker fetches
       # those tokens from the in-cluster Keycloak Service, where Keycloak derives
-      # the issuer from the request (not the public iam.example.com), so the PLAIN
+      # the issuer from the request (not the public iam.${settings.domain}), so the PLAIN
       # mechanism skips the issuer check — the signature (JWKS) and expiry are
       # still verified, and the token endpoint is the broker's own trusted config.
       - name: internal
@@ -119,7 +119,7 @@ spec:
             # unsecuredLoginStringClaim_sub: see the `oauth` listener above.
             oauthbearer.sasl.jaas.config: >-
               org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required
-              oauth.valid.issuer.uri="https://iam.example.com/realms/platform"
+              oauth.valid.issuer.uri="https://iam.${settings.domain}/realms/platform"
               oauth.jwks.endpoint.uri="http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs"
               oauth.username.claim="azp"
               oauth.check.audience="false"
