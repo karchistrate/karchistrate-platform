@@ -219,14 +219,15 @@ trust_ca() {
         sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$ca"
     elif [[ -d /usr/local/share/ca-certificates ]] && command -v update-ca-certificates > /dev/null; then
         echo "  Adding to the system CA bundle (sudo)..."
-        sudo cp "$ca" "/usr/local/share/ca-certificates/$name.crt"
+        # Everybody has to read it, and fetch-remote saves its copy as 0600.
+        sudo install -m 0644 "$ca" "/usr/local/share/ca-certificates/$name.crt"
         sudo update-ca-certificates > /dev/null
     elif command -v update-ca-trust > /dev/null && [[ -d /etc/pki/ca-trust/source/anchors || -d /etc/ca-certificates/trust-source/anchors ]]; then
         # Fedora/RHEL, Arch.
         local anchor=/etc/pki/ca-trust/source/anchors
         [[ -d "$anchor" ]] || anchor=/etc/ca-certificates/trust-source/anchors
         echo "  Adding to the system trust anchors (sudo)..."
-        sudo cp "$ca" "$anchor/$name.crt"
+        sudo install -m 0644 "$ca" "$anchor/$name.crt"
         sudo update-ca-trust
     else
         echo "  WARNING: unknown trust store on this OS; import $ca by hand."
