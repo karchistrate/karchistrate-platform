@@ -7,11 +7,11 @@
 #
 # ISSUER vs JWKS (split-horizon aware):
 #   * issuer — MUST match the token `iss`. Keycloak stamps its FRONTEND URL
-#     (iam.dev.example.com), so tokens carry iss = https://iam.dev.example.com/realms/platform.
+#     (iam.${settings.domain}), so tokens carry iss = https://iam.${settings.domain}/realms/platform.
 #   * jwks.remote.url — where agentgateway FETCHES signing keys. Point it at the
 #     IN-CLUSTER Keycloak Service over plain HTTP to avoid TLS trust and DNS
 #     split-horizon concerns. (You may switch to the public CA-signed JWKS URL
-#     https://iam.dev.example.com/realms/platform/protocol/openid-connect/certs
+#     https://iam.${settings.domain}/realms/platform/protocol/openid-connect/certs
 #     once the gateway trusts the dev CA.)
 #
 # mode: Strict — reject any request without a valid token.
@@ -34,7 +34,7 @@ spec:
       mcp:
         provider: Keycloak
       providers:
-        - issuer: https://iam.dev.example.com/realms/platform
+        - issuer: https://iam.${settings.domain}/realms/platform
           # audiences: pin the expected audience(s) in dev/prod so a token minted
           # for another service is rejected here.
           jwks:

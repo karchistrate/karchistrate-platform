@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# agentgateway UI — published at https://agentgateway.kind.karchistrate.dev (kind), behind
+# agentgateway UI — published at https://agentgateway.${settings.domain} (kind), behind
 # Keycloak sign-in.
 #
 # The UI is served by the PROXY's admin server on :15000 (/ui), not by the
@@ -21,7 +21,7 @@
 # Only users with the `agentgateway-ui-viewer` realm role (group
 # `agentgateway-ui-users`, realm-import.yaml) may sign in.
 #
-# Host setup: `127.0.0.1  agentgateway.kind.karchistrate.dev` in /etc/hosts (deploy-argo-cd.sh
+# Host setup: `127.0.0.1  agentgateway.${settings.domain}` in /etc/hosts (deploy-argo-cd.sh
 # seeds it) and the name is in the kgateway cert SANs (deploy-kgateway.sh).
 # ---------------------------------------------------------------------------
 ---
@@ -103,16 +103,16 @@ spec:
       containers:
         - name: oauth2-proxy
           # Mirrored oauth2-proxy (images/agentgateway/images.yaml).
-          image: ghcr.io/karchistrate/images/oauth2-proxy:v7.6.0
+          image: ${settings.registry}/oauth2-proxy:v7.6.0
           imagePullPolicy: IfNotPresent
           env:
             - name: OAUTH2_PROXY_PROVIDER
               value: oidc
-            # Resolved in-cluster via the CoreDNS iam.kind.karchistrate.dev rewrite (deploy-kgateway.sh).
+            # Resolved in-cluster via the CoreDNS iam.${settings.domain} rewrite (deploy-kgateway.sh).
             - name: OAUTH2_PROXY_OIDC_ISSUER_URL
-              value: https://iam.kind.karchistrate.dev/realms/platform
+              value: https://iam.${settings.domain}/realms/platform
             - name: OAUTH2_PROXY_REDIRECT_URL
-              value: https://agentgateway.kind.karchistrate.dev/oauth2/callback
+              value: https://agentgateway.${settings.domain}/oauth2/callback
             - name: OAUTH2_PROXY_UPSTREAMS
               value: http://agentgateway-ui:15000/
             - name: OAUTH2_PROXY_HTTP_ADDRESS
@@ -220,7 +220,7 @@ spec:
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - agentgateway.kind.karchistrate.dev
+    - agentgateway.${settings.domain}
   rules:
     - matches:
         - path:
@@ -265,7 +265,7 @@ spec:
           port: 4180
           weight: 1
 ---
-# HTTP -> HTTPS redirect for agentgateway.kind.karchistrate.dev (gateway :80 http listener).
+# HTTP -> HTTPS redirect for agentgateway.${settings.domain} (gateway :80 http listener).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -279,7 +279,7 @@ spec:
       namespace: kgateway-system
       sectionName: http
   hostnames:
-    - agentgateway.kind.karchistrate.dev
+    - agentgateway.${settings.domain}
   rules:
     # Explicit default match — the CRD defaults it when omitted, causing a permanent Argo CD diff.
     - matches:

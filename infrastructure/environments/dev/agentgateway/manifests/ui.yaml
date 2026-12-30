@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# agentgateway UI — published at https://agentgateway.dev.example.com (dev / EKS), behind
+# agentgateway UI — published at https://agentgateway.${settings.domain} (dev / EKS), behind
 # Keycloak sign-in.
 #
 # The UI is served by the PROXY's admin server on :15000 (/ui), not by the
@@ -21,7 +21,7 @@
 # Only users with the `agentgateway-ui-viewer` realm role (group
 # `agentgateway-ui-users`, realm-import.yaml) may sign in.
 #
-# Host setup: covered by the existing *.dev.example.com Route53 record + CA-signed
+# Host setup: covered by the existing *.${settings.domain} Route53 record + CA-signed
 # edge certificate — no per-host DNS/TLS change.
 # ---------------------------------------------------------------------------
 ---
@@ -103,15 +103,15 @@ spec:
       containers:
         - name: oauth2-proxy
           # Mirrored oauth2-proxy (images/agentgateway/images.yaml).
-          image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-dev/oauth2-proxy:v7.6.0
+          image: ${settings.registry}/oauth2-proxy:v7.6.0
           imagePullPolicy: IfNotPresent
           env:
             - name: OAUTH2_PROXY_PROVIDER
               value: oidc
             - name: OAUTH2_PROXY_OIDC_ISSUER_URL
-              value: https://iam.dev.example.com/realms/platform
+              value: https://iam.${settings.domain}/realms/platform
             - name: OAUTH2_PROXY_REDIRECT_URL
-              value: https://agentgateway.dev.example.com/oauth2/callback
+              value: https://agentgateway.${settings.domain}/oauth2/callback
             - name: OAUTH2_PROXY_UPSTREAMS
               value: http://agentgateway-ui:15000/
             - name: OAUTH2_PROXY_HTTP_ADDRESS
@@ -207,7 +207,7 @@ spec:
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - agentgateway.dev.example.com
+    - agentgateway.${settings.domain}
   rules:
     - matches:
         - path:
@@ -252,7 +252,7 @@ spec:
           port: 4180
           weight: 1
 ---
-# HTTP -> HTTPS redirect for agentgateway.dev.example.com (gateway :80 http listener).
+# HTTP -> HTTPS redirect for agentgateway.${settings.domain} (gateway :80 http listener).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -266,7 +266,7 @@ spec:
       namespace: kgateway-system
       sectionName: http
   hostnames:
-    - agentgateway.dev.example.com
+    - agentgateway.${settings.domain}
   rules:
     # Explicit default match — the CRD defaults it when omitted, causing a permanent Argo CD diff.
     - matches:
