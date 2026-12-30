@@ -2,82 +2,68 @@
 sources: spec.sources of the Application of one list element, as JSON.
   include "sources" (dict "root" $ "element" <element>)
 
-  type: helm   chart, releaseName, [valuesFile]
-  type: path   path, [directoryInclude]: raw manifests, or a folder with a kustomization.yaml
+  type: helm   chart, releaseName, [valuesFile]. The file's content goes into the Application (helm.valuesObject)
+  type: path   path, [directoryInclude]: raw manifests. The Application renders them with templates/manifests.yaml
+               or a folder with a kustomization.yaml. The Application overrides the images of that file, and
+               the files of its ConfigMaps that have settings. It doesn't see those of a base that it includes
+               or a folder outside of infrastructure/environments. It can't have settings
 
-Without settings in its files, an Application reads them from Git itself. With settings:
-  values file     its content goes into the Application (helm.valuesObject)
-  raw manifests   the Application renders them with templates/manifests.yaml
-  kustomization   its images and the files of its ConfigMaps are overridden (kustomize.images, .patches).
-                  Only those of the folder itself: not those of a kustomization that it includes
+An Application gets its settings from here only. None reads a file with settings from Git as it is, so it can't
+deploy one before the root Application has filled it in.
 */ -}}
 {{- define "sources" -}}
 {{- $root := .root }}
 {{- $element := .element }}
 {{- $here := "infrastructure/environments/" }}
-{{- $git := dict "repoURL" $root.Values.settings.repoURL "targetRevision" $root.Values.settings.revision }}
-{{- $sources := list }}
+{{- $source := dict }}
 {{- if eq $element.type "helm" }}
-{{-   $helm := dict "releaseName" $element.releaseName }}
 {{-   $values := dict }}
-{{-   $database := get ($root.Values.databases | default dict) $element.releaseName }}
 {{-   with $element.valuesFile }}
-{{-     $file := dict "root" $root "path" (trimPrefix $here .) }}
-{{-     if or $database (include "has-settings" $file) }}
-{{-       $values = include "fill" $file | fromYaml }}
-{{-       with $values.Error }}{{ fail (printf "%s: %s" $element.valuesFile .) }}{{ end }}
-{{-       $_ := set $helm "valuesObject" (mergeOverwrite $values ($database | default dict)) }}
-{{-     else }}
-{{-       $_ := set $helm "valueFiles" (list (printf "$values/%s" .)) }}
-{{-     end }}
+{{-     $values = include "fill" (dict "root" $root "path" (trimPrefix $here .)) | fromYaml }}
+{{-     with $values.Error }}{{ fail (printf "%s: %s" $element.valuesFile .) }}{{ end }}
 {{-   end }}
-{{-   $sources = append $sources (merge (dict "path" $element.chart "helm" $helm) $git) }}
-{{-   if $helm.valueFiles }}{{ $sources = append $sources (merge (dict "ref" "values") $git) }}{{ end }}
+{{-   with get ($root.Values.databases | default dict) $element.releaseName }}{{ $values = mergeOverwrite $values . }}{{ end }}
+{{-   $source = dict "path" $element.chart "helm" (dict "releaseName" $element.releaseName) }}
+{{-   if $values }}{{ $_ := set $source.helm "valuesObject" $values }}{{ end }}
+{{- else if and (eq $element.type "path") (not (hasPrefix $here $element.path)) }}
+{{-   $source = dict "path" $element.path }}
+{{-   with $element.directoryInclude }}{{ $_ := set $source "directory" (dict "recurse" false "include" .) }}{{ end }}
 {{- else if eq $element.type "path" }}
-{{-   $source := dict "path" $element.path }}
 {{-   $folder := trimPrefix $here $element.path }}
 {{-   if $root.Files.Get (printf "%s/kustomization.yaml" $folder) }}
-{{-     $kustomize := include "kustomize" (dict "root" $root "folder" $folder) | fromJson }}
-{{-     if $kustomize }}{{ $_ := set $source "kustomize" $kustomize }}{{ end }}
+{{-     $source = dict "path" $element.path }}
+{{-     with include "kustomize" (dict "root" $root "folder" $folder) | fromJson }}{{ $_ := set $source "kustomize" . }}{{ end }}
 {{-   else }}
 {{-     $files := list }}
-{{-     $filled := false }}
 {{-     range $path, $_ := $root.Files.Glob (printf "%s/%s" $folder ($element.directoryInclude | default "*.yaml")) }}
 {{-       $files = append $files $path }}
-{{-       if include "has-settings" (dict "root" $root "path" $path) }}{{ $filled = true }}{{ end }}
 {{-     end }}
-{{-     if $filled }}
-{{-       $source = dict "path" (trimSuffix "/" $here) "helm" (dict "releaseName" $element.name
-            "valuesObject" (dict "files" $files "settings" $root.Values.settings)) }}
-{{-     else if $element.directoryInclude }}
-{{-       $_ := set $source "directory" (dict "recurse" false "include" $element.directoryInclude) }}
-{{-     end }}
+{{-     if not $files }}{{ fail (printf "%s: no files in %s" $element.name $element.path) }}{{ end }}
+{{-     $source = dict "path" (trimSuffix "/" $here) "helm" (dict "releaseName" $element.name
+          "valuesObject" (dict "files" $files "settings" $root.Values.settings)) }}
 {{-   end }}
-{{-   $sources = append $sources (merge $source $git) }}
 {{- else }}
 {{-   fail (printf "%s: type is helm or path, not %s" $element.name $element.type) }}
 {{- end }}
-{{- $sources | toJson }}
+{{- list (merge $source (dict "repoURL" $root.Values.settings.repoURL "targetRevision" $root.Values.settings.revision)) | toJson }}
 {{- end }}
 
 {{- /* kustomize: what to override in the kustomization of a folder, as JSON */ -}}
 {{- define "kustomize" -}}
 {{- $root := .root }}
 {{- $folder := .folder }}
-{{- $kustomization := printf "%s/kustomization.yaml" $folder }}
+{{- $kustomization := include "fill" (dict "root" $root "path" (printf "%s/kustomization.yaml" $folder)) | fromYaml }}
 {{- $images := list }}
-{{- if include "has-settings" (dict "root" $root "path" $kustomization) }}
-{{-   range (include "fill" (dict "root" $root "path" $kustomization) | fromYaml).images }}
-{{-     $images = append $images (printf "%s=%s%s" .name .newName (empty .digest | ternary (printf ":%s" .newTag) (printf "@%s" .digest))) }}
-{{-   end }}
+{{- range $kustomization.images }}
+{{-   $images = append $images (printf "%s=%s%s" .name .newName (empty .digest | ternary (printf ":%s" .newTag) (printf "@%s" .digest))) }}
 {{- end }}
 {{- $patches := list }}
-{{- range ($root.Files.Get $kustomization | fromYaml).configMapGenerator }}
+{{- range $kustomization.configMapGenerator }}
 {{-   $data := dict }}
 {{-   range .files }}
 {{-     $key := contains "=" . | ternary (splitList "=" . | first) (base .) }}
-{{-     $file := dict "root" $root "path" (printf "%s/%s" $folder (splitList "=" . | last)) }}
-{{-     if include "has-settings" $file }}{{ $_ := set $data $key (include "fill" $file) }}{{ end }}
+{{-     $path := printf "%s/%s" $folder (splitList "=" . | last) }}
+{{-     if contains "${settings." ($root.Files.Get $path) }}{{ $_ := set $data $key (include "fill" (dict "root" $root "path" $path)) }}{{ end }}
 {{-   end }}
 {{-   if $data }}
 {{-     $patches = append $patches (dict "target" (dict "kind" "ConfigMap" "name" .name)

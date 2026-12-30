@@ -19,8 +19,3 @@ A setting that doesn't exist or is empty is an error, and then Argo CD keeps wha
 {{- end }}
 {{- $text }}
 {{- end }}
-
-{{- /* has-settings: "true" if a file has something to fill in */ -}}
-{{- define "has-settings" -}}
-{{- if contains "${settings." (.root.Files.Get .path) }}true{{ end }}
-{{- end }}

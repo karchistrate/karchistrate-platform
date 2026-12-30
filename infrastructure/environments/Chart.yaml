@@ -1,6 +1,6 @@
 # Fills the installation's settings into the files of an environment (docs/adr/0013). Argo CD renders it twice:
 #   templates/applicationsets.yaml  the root Application <env>-applicationsets: <env>/appsets/*.yaml
-#   templates/manifests.yaml        an Application whose raw manifests contain settings: those files
+#   templates/manifests.yaml        an Application with raw manifests of an environment: those files
 # Look at the result without a cluster: scripts/staging/render-apps.sh <env> <out dir>
 apiVersion: v2
 name: environments
