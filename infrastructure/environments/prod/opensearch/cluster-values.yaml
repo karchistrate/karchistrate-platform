@@ -24,10 +24,10 @@
 #     its replica in different AZs.
 #   - Storage: dynamic gp3 (manifests/prereq/storage.yaml), Retain for data.
 #   - Snapshots: S3 repository `platform-s3` (Terraform bucket
-#     karchistrate-prod-opensearch-snapshots, EKS Pod Identity role for SA
+#     ${settings.namePrefix}-opensearch-snapshots, EKS Pod Identity role for SA
 #     opensearch/opensearch); the schedule is the snapshot-management policy
 #     in manifests/config/files/50-*.
-#   - Images: ECR mirror; real hostnames (*.example.com), no TLS skips.
+#   - Images: ECR mirror; real hostnames (*.${settings.domain}), no TLS skips.
 #
 # The chart's auxiliary-CRD lists (roles, users, usersRoleBinding, tenants,
 # actionGroups, indexTemplates, componentTemplates, ismPolicies) are left EMPTY
@@ -51,7 +51,7 @@ cluster:
     # Platform-built image (infrastructure/images/opensearch): upstream +
     # repository-s3 + prometheus-exporter. Rendered as <image>:<version>, so the
     # image tag IS the version.
-    image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod/opensearch
+    image: ${settings.registry}/opensearch
     version: "3.9.0"
     imagePullPolicy: IfNotPresent
     serviceName: opensearch
@@ -91,7 +91,7 @@ cluster:
       - name: platform-s3
         type: s3
         settings:
-          bucket: karchistrate-prod-opensearch-snapshots
+          bucket: ${settings.namePrefix}-opensearch-snapshots
           base_path: opensearch
     additionalConfig:
       # --- ML Commons / AI (remote models only; data nodes carry the ml role) --
@@ -106,7 +106,7 @@ cluster:
       # --- Multi-AZ: never place a primary and its replica in the same zone ---
       cluster.routing.allocation.awareness.attributes: "zone"
       # --- repository-s3 client (region of the snapshot bucket) --------------
-      s3.client.default.region: "us-east-1"
+      s3.client.default.region: "${settings.aws.region}"
       # (audit.type internal_opensearch, restapi roles, cert hot-reload and the
       # TLS file paths are set by the operator.)
 
@@ -127,7 +127,7 @@ cluster:
         effect: NoSchedule
 
   initHelper:
-    image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod/busybox
+    image: ${settings.registry}/busybox
     version: "1.37.0"
     resources:
       requests: { cpu: 10m, memory: 16Mi }
@@ -257,7 +257,7 @@ cluster:
 
   dashboards:
     enable: true
-    image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod/opensearch-dashboards
+    image: ${settings.registry}/opensearch-dashboards
     version: "3.9.0"
     imagePullPolicy: IfNotPresent
     replicas: 2
@@ -282,7 +282,7 @@ cluster:
         labelSelector:
           matchLabels:
             opensearch.cluster.dashboards: opensearch
-    # No NODE_TLS_REJECT_UNAUTHORIZED (kind-only): iam.example.com carries a
+    # No NODE_TLS_REJECT_UNAUTHORIZED (kind-only): iam.${settings.domain} carries a
     # CA-signed certificate, so server-side OIDC discovery verifies normally.
     env:
       - name: OPENID_CLIENT_SECRET
@@ -309,12 +309,12 @@ cluster:
       opensearch.requestHeadersAllowlist: '["securitytenant","Authorization"]'
       # Keycloak SSO (native OIDC; client opensearch-dashboards).
       opensearch_security.auth.type: "openid"
-      opensearch_security.openid.connect_url: "https://iam.example.com/realms/platform/.well-known/openid-configuration"
+      opensearch_security.openid.connect_url: "https://iam.${settings.domain}/realms/platform/.well-known/openid-configuration"
       opensearch_security.openid.client_id: "opensearch-dashboards"
       opensearch_security.openid.client_secret: "${OPENID_CLIENT_SECRET}"
       opensearch_security.openid.scope: "openid profile email microprofile-jwt"
-      opensearch_security.openid.base_redirect_url: "https://opensearch.example.com"
-      opensearch_security.openid.logout_url: "https://iam.example.com/realms/platform/protocol/openid-connect/logout"
+      opensearch_security.openid.base_redirect_url: "https://opensearch.${settings.domain}"
+      opensearch_security.openid.logout_url: "https://iam.${settings.domain}/realms/platform/protocol/openid-connect/logout"
       opensearch_security.cookie.secure: "true"
       opensearch_security.cookie.password: "${COOKIE_PASSWORD}"
       # Dashboards multi-tenancy is out of scope (deferred; see README).

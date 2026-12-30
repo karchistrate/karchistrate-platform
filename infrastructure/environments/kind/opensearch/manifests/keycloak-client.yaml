@@ -97,10 +97,10 @@ spec:
       - STANDARD
     redirectUris:
       # Dashboards security plugin OIDC callback (+ post-logout landing page).
-      - "https://opensearch.kind.karchistrate.dev/auth/openid/login"
-      - "https://opensearch.kind.karchistrate.dev/app/home"
+      - "https://opensearch.${settings.domain}/auth/openid/login"
+      - "https://opensearch.${settings.domain}/app/home"
     webOrigins:
-      - "https://opensearch.kind.karchistrate.dev"
+      - "https://opensearch.${settings.domain}"
 ---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret

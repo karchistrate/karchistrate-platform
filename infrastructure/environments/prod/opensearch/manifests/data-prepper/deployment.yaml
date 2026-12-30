@@ -41,7 +41,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: render-pipelines
-          image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod/busybox:1.37.0
+          image: ${settings.registry}/busybox:1.37.0
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -67,7 +67,7 @@ spec:
             - { name: kafka-ca, mountPath: /secrets/kafka-ca, readOnly: true }
       containers:
         - name: data-prepper
-          image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod/data-prepper:2.16.0
+          image: ${settings.registry}/data-prepper:2.16.0
           imagePullPolicy: IfNotPresent
           env:
             - name: JAVA_OPTS
