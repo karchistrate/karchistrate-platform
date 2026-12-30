@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------
 # Polaris networking (prod / EKS) — North/South catalog route + NetworkPolicies.
 #
-# EXPOSURE: https://polaris.example.com (shared kgateway, TLS terminated at the
+# EXPOSURE: https://polaris.${settings.domain} (shared kgateway, TLS terminated at the
 # gateway; add the hostname to the gateway's CA-signed certificate + Route53)
 # (add the hostname to the gateway's CA-signed certificate + Route53, e.g.
 # ExternalDNS) publishes ONLY the REST APIs (/api/catalog = Iceberg REST + Polaris generic
@@ -34,7 +34,7 @@ spec:
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - polaris.example.com
+    - polaris.${settings.domain}
   rules:
     - matches:
         - path:
@@ -63,7 +63,7 @@ spec:
       namespace: kgateway-system
       sectionName: http
   hostnames:
-    - polaris.example.com
+    - polaris.${settings.domain}
   rules:
     - matches:
         - path:
