@@ -20,13 +20,6 @@ global:
     repository: "${settings.registry}/argo-cd"
     tag: "v3.5.2"
 
-# Deploy the full product set on prod. Empty include = ALL files under
-# appsets/; listed explicitly here for reviewability. Remove an entry to
-# hold a product back without deleting its file.
-applicationSets:
-  include: "{prod-shared-infra.yaml,prod-cert-manager.yaml,prod-postgres.yaml,prod-keycloak.yaml,prod-kafka.yaml,prod-substrate.yaml,prod-kagent.yaml,prod-agentgateway.yaml,prod-argo-workflows.yaml,prod-opensearch.yaml,prod-polaris.yaml,prod-spark.yaml,prod-clickhouse.yaml,prod-monitoring.yaml,prod-jaeger.yaml,prod-agentregistry.yaml}"
-  exclude: ""
-
 # AppProject destination namespaces for prod (must include argocd).
 project:
   destinationNamespaces:

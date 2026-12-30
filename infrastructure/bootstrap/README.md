@@ -73,21 +73,19 @@ values file) or `path` (raw manifests or a Kustomize folder).
 
 - **Toggle a product:** add/remove/edit its file (or comment elements, like the
   postgres cluster stack). The diff shows the exact operational change.
-- **Bootstrap a subset (deploy only some products):** set
-  `applicationSets.include` (a brace-list of file names) in
-  `environments/<env>/bootstrap/values.yaml` — the
-  `<env>-applicationsets` root then reconciles only the matched files. Argo CD
-  itself always installs from this chart. Example (ESO + postgres + kagent,
-  nothing else):
+- **Deploy only some products:** name them, next to the settings (the same file, or one in
+  `BOOTSTRAP_VALUES_EXTRA`):
 
   ```yaml
   applicationSets:
-    include: "{kind-shared-infra.yaml,kind-postgres.yaml,kind-kagent.yaml}"
+    products: [kagent]
   ```
 
-  Empty/absent `include` = every file under `appsets/`. Use
-  `applicationSets.exclude` for the inverse. A name that doesn't exist is an error,
-  and Argo CD then keeps what is deployed.
+  They and all that they need are deployed, by the annotation `platform.karchistrate.dev/requires`
+  on each ApplicationSet. A name can also be a profile, a list of products in
+  [`environments/profiles.yaml`](../environments/profiles.yaml): `[light, kafka]`. Without names,
+  every product is deployed. A name that doesn't exist is an error, and Argo CD then keeps what
+  is deployed. To see the result first: `scripts/staging/render-apps.sh sets <env> <file>`.
 - **Remove a product:** leave it out of the selection, or delete its file. **That deletes
   its data too, so Argo CD waits until you confirm it** (`Prune=confirm` on every
   ApplicationSet): with *Confirm Pruning* on the root Application in the UI, or
@@ -103,13 +101,17 @@ values file) or `path` (raw manifests or a Kustomize folder).
 - **Per-machine layering:** `BOOTSTRAP_VALUES_EXTRA` (colon-separated values
   files, last wins) is layered on `values.yaml` by `deploy-argo-cd.sh` and
   `seed-secrets.sh` alike, so the seeders follow the same subset.
-  `kind/scripts/quickstart.sh up --without <tiers>` writes its opt-outs to
+  `kind/scripts/quickstart.sh up <products>` writes its selection to
   `~/.local/state/karchistrate/quickstart-values.yaml` this way
   ([QUICKSTART.md](../../QUICKSTART.md)). Re-run with the same variable: an
   upgrade without it drops the overlay.
-- **Name the products you want** (`applicationSets.products: [kagent]`, in a file for
-  `BOOTSTRAP_VALUES_EXTRA`): they and all that they need are deployed, by the annotation
-  `platform.karchistrate.dev/requires` on each ApplicationSet. `quickstart.sh` uses it from step 1.0c.
+- **dev and prod run what is in Git.** For them `deploy-argo-cd.sh` takes the settings, the
+  selection and `bootstrap/values.yaml` only as they are committed, in this repo or in a private one
+  (`SETTINGS_FILE=<its clone>/dev/settings.yaml`). It records their repo, commit and path on the root
+  Application, as `platform.karchistrate.dev/configuration`. A commit there deploys nothing by
+  itself: run the script. kind takes any file.
+- **Does the cluster still run what the files say?** `deploy-argo-cd.sh <env> --check` compares the
+  live root Application with them and changes nothing.
 - **Pick a branch:** `ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind`,
   or `revision` in the settings. The root Application follows it, and pins every Application
   to the commit that it finds there.

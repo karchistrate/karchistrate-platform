@@ -22,7 +22,7 @@
 #   wave  4  networking   https://polaris.<domain> route + NetworkPolicies
 #   wave  4  monitoring   Grafana dashboard (metrics: chart ServiceMonitor)
 #
-# CROSS-TIER PREREQUISITES (keep these files in applicationSets.include):
+# CROSS-TIER PREREQUISITES (`requires` below names the ones it can't do without):
 #   - kind-rustfs.yaml         lakehouse bucket + STS (vended credentials)
 #   - kind-postgres.yaml       CloudNativePG operator (polaris-db)
 #   - kind-shared-infra.yaml   External Secrets Operator

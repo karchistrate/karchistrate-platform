@@ -30,6 +30,10 @@ metadata:
     # So Helm never does: not on an uninstall, and not when an older version of this chart
     # is installed that has no root Application (ARGOCD_TARGET_REVISION did that before ADR 0013).
     helm.sh/resource-policy: keep
+    {{- with .Values.applicationSets.configuration }}
+    # The files with the settings and the selection: <repo>@<commit>:<path>. dev and prod (deploy-argo-cd.sh).
+    platform.karchistrate.dev/configuration: {{ join ", " . | quote }}
+    {{- end }}
   finalizers:
     - resources-finalizer.argocd.argoproj.io/foreground
 spec:
@@ -52,9 +56,6 @@ spec:
         {{- with .Values.applicationSets.products }}
         products:
           {{- toYaml . | nindent 10 }}
-        {{- else }}
-        include: {{ .Values.applicationSets.include | quote }}
-        exclude: {{ .Values.applicationSets.exclude | quote }}
         {{- end }}
         {{- with mergeOverwrite (deepCopy .Values.applicationSets.databases) ($values.databases | default dict) }}
         databases:

@@ -621,7 +621,7 @@ terraform output cluster_oidc_issuer_url
 #    llm-gateway-api-key, data-prepper-oidc-client-secret); karchistrate-<env>/kagent must
 #    hold OPENAI_API_KEY (agentgateway LLM egress).
 # 5. DNS/TLS: opensearch.<domain> on the kgateway listener certificate + Route53.
-# 6. Bootstrap (dev-cert-manager.yaml + dev-opensearch.yaml are in applicationSets.include):
+# 6. Bootstrap (every product, or applicationSets.products: [opensearch] for it and what it needs):
 scripts/bootstrap/deploy-argo-cd.sh dev
 # 7. Once the KeycloakOIDCClients (kagent, data-prepper, opensearch-dashboards) exist:
 scripts/bootstrap/sync-keycloak-realm.sh dev

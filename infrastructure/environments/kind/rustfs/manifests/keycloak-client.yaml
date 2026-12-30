@@ -2,8 +2,8 @@
 # Keycloak client `rustfs` (product-owned) — RustFS console SSO.
 #
 # Lands in the `keycloak` namespace (the operator only reconciles clients
-# against the Keycloak CR in its own namespace); shipped by the kind-rustfs
-# ApplicationSet, so the keycloak tier needs no edit. Authorization-code flow
+# against the Keycloak CR in its own namespace), and kind-keycloak.yaml deploys
+# it, because RustFS comes before Keycloak. Authorization-code flow
 # with PKCE S256; RustFS sends client_secret_post. The SAME vault entry
 # (rustfs-oidc-local-vault / oidc-client-secret) feeds this client and RustFS
 # (rustfs-oidc in `rustfs`), so both sides always match.

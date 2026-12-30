@@ -12,6 +12,8 @@
 #       BOOTSTRAP_VALUES_EXTRA of scripts/bootstrap/deploy-argo-cd.sh does.
 #   scripts/staging/render-apps.sh sets <env> [<values file>...]
 #       Print the ApplicationSets only.
+#   scripts/staging/render-apps.sh root <env> [<values file>...]
+#       Print the root Application only.
 #   scripts/staging/render-apps.sh diff <out dir> <out dir>
 #       Compare the manifests of two renders. Exit code 1 if they differ.
 #
@@ -44,10 +46,10 @@ if [[ "${1:-}" == diff ]]; then
   exit 1
 fi
 
-SETS_ONLY=""; [[ "${1:-}" != sets ]] || { SETS_ONLY=1; shift; }
+ONLY=""; case "${1:-}" in sets | root) ONLY="$1"; shift ;; esac
 [[ $# -ge 1 && -d "$ROOT/infrastructure/environments/$1" ]] || usage
 ENVIRONMENT="$1"; shift
-if [[ -z "$SETS_ONLY" ]]; then [[ $# -ge 1 ]] || usage; OUT="$1"; shift; fi
+if [[ -z "$ONLY" ]]; then [[ $# -ge 1 ]] || usage; OUT="$1"; shift; fi
 CHART="$ROOT/infrastructure/environments"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 FILES=("$@")
@@ -68,7 +70,9 @@ if [[ -f "$CHART/Chart.yaml" ]]; then
   rm -rf "$TMP/bootstrap/charts" "$TMP/bootstrap/Chart.lock"
   yq -i 'del(.dependencies)' "$TMP/bootstrap/Chart.yaml"
   helm template argocd "$TMP/bootstrap" -n argocd "${VALUES[@]}" \
-    -s templates/applicationsets-app.yaml | yq '.spec.source.helm.valuesObject' >"$TMP/root-values.yaml"
+    -s templates/applicationsets-app.yaml >"$TMP/root.yaml"
+  [[ "$ONLY" != root ]] || { cat "$TMP/root.yaml"; exit 0; }
+  yq '.spec.source.helm.valuesObject' "$TMP/root.yaml" >"$TMP/root-values.yaml"
   helm template applicationsets "$CHART" -n argocd -f "$TMP/root-values.yaml" >"$TMP/sets.yaml"
 else
   # Before step 1.0a: plain files, and a list of the ones to deploy.
@@ -78,7 +82,7 @@ else
     echo ---; cat "$file"
   done >"$TMP/sets.yaml"
 fi
-if [[ -n "$SETS_ONLY" ]]; then cat "$TMP/sets.yaml"; exit 0; fi
+if [[ -n "$ONLY" ]]; then cat "$TMP/sets.yaml"; exit 0; fi
 rm -rf "${OUT:?}/apps" "$OUT/manifests"
 mkdir -p "$OUT/apps" "$OUT/manifests"
 OUT="$(cd "$OUT" && pwd)"

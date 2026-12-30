@@ -122,11 +122,11 @@ ships its own). The SNS topic and its KMS key stay.
 
 ### Switching modes
 
-| Mode | GitOps (`environments/<env>/bootstrap/values.yaml`) | Terraform (dev/prod env root) |
+| Mode | GitOps (`applicationSets.products`, next to the settings) | Terraform (dev/prod env root) |
 | --- | --- | --- |
-| **In-cluster** (default) | `<env>-monitoring.yaml` in `applicationSets.include` | `enable_managed_prometheus = false`, `enable_managed_grafana = false` |
-| **No monitoring** | remove `<env>-monitoring.yaml` from `include` (or add it to `exclude`) | both `false` |
-| **AMP + AMG** (dev/prod, the previous setup) | remove `<env>-monitoring.yaml` from `include` | both `true` |
+| **In-cluster** (default) | empty, or `monitoring`, or a product that needs it | `enable_managed_prometheus = false`, `enable_managed_grafana = false` |
+| **No monitoring** | only products that don't need it | both `false` |
+| **AMP + AMG** (dev/prod, the previous setup) | only products that don't need it | both `true` |
 
 - **Turning the tier off** deletes its Applications, and Argo CD's cascading
   finalizer removes everything they own — Prometheus, Alertmanager, Grafana,

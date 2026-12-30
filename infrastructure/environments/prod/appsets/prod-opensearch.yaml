@@ -37,7 +37,7 @@
 # health) gate the cluster; the OpenSearchCluster Lua health check
 # (bootstrap/values.yaml) gates the config Job until the cluster is RUNNING.
 #
-# CROSS-TIER PREREQUISITES (keep these files in applicationSets.include):
+# CROSS-TIER PREREQUISITES (`requires` below names the ones it can't do without):
 #   - prod-cert-manager.yaml    ClusterIssuer platform-internal-ca, CA bundle,
 #                              cert-manager CRDs (operator webhook cert)
 #   - prod-keycloak.yaml        realm `platform` (Dashboards SSO, JWT authn)
@@ -116,6 +116,13 @@ spec:
             type: path
             path: infrastructure/environments/prod/opensearch/manifests
             directoryInclude: external-secrets.yaml
+          # OpenSearch's key for agentgateway's LLM egress.
+          - name: prod-opensearch-llm-egress-secrets
+            namespace: agentgateway
+            wave: "0"
+            type: path
+            path: infrastructure/environments/prod/opensearch/manifests
+            directoryInclude: llm-egress-secrets.yaml
           - name: prod-opensearch-certificates
             namespace: opensearch
             wave: "0"

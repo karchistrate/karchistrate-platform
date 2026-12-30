@@ -9,6 +9,23 @@
       "properties": {
         "settings": { "$ref": "#/definitions/settings" }
       }
+    },
+    "applicationSets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "products": {
+          "description": "The products or profiles to deploy, with everything they need. Empty: every product.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "configuration": {
+          "description": "Where the settings and the selection come from: <repo>@<commit>:<path>. Written by deploy-argo-cd.sh.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "databases": { "type": "object" }
+      }
     }
   },
   "definitions": {

@@ -20,7 +20,8 @@
 # (A Gateway policy could lock the field with strategy.inheritance: Override.)
 #
 # The OpenAI key never leaves agentgateway: clients hold only their own API key
-# (llm-egress-secrets.yaml); the OpenSearch side additionally restricts its
+# (opensearch/manifests/llm-egress-secrets.yaml, and kagent's file of the same name has the
+# OpenAI key); the OpenSearch side additionally restricts its
 # connectors to this URL (plugins.ml_commons.trusted_connector_endpoints_regex).
 # ---------------------------------------------------------------------------
 apiVersion: agentgateway.dev/v1alpha1

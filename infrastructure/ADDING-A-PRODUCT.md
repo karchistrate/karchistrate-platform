@@ -187,12 +187,12 @@ alternative.
   | 4 | kagent, spark, clickhouse | kagent needs substrate; spark needs kafka, polaris, argo-workflows; clickhouse needs keycloak, monitoring, kafka and polaris |
   | 5 | opensearch | data-prepper needs kafka; RAG resources need kagent |
   | 6 | jaeger, agentregistry | jaeger stores in opensearch; agentregistry needs kagent |
-  | 7 | integrations (kind) | cross-tier links that point to a LATER tier than their owner |
 
   Put a new tier in the lowest wave above everything it needs. If one element
   needs a later tier than its own (RustFS's console client needs Keycloak, but
   Keycloak needs RustFS; agentgateway's LLM egress credentials read the kagent
-  and opensearch vaults), move that element to `<env>-integrations.yaml`
+  and opensearch vaults), move that element to the tier that it needs
+  (RustFS's client ships with Keycloak, the OpenAI key with kagent)
   instead of raising the whole tier; never let a tier depend on a later wave,
   or the gate deadlocks. This includes a `SecretStore` whose
   `remoteNamespace` (or source vault) belongs to a later tier, and any object
@@ -200,7 +200,7 @@ alternative.
   provider Role in `kagent`): render the chart with its values to check, and
   if the chart can't skip it, add a value with a chart patch and ship the
   object from the tier that owns that namespace (substrate's Role ships with
-  kagent, whose agents need it) or from `<env>-integrations.yaml`. If two tiers
+  kagent, whose agents need it). If two tiers
   render into one application namespace, the earlier one creates it (ADR 0010;
   moving it to another tier later can delete it). Keep every app
   free of permanent drift too: an app that stays OutOfSync or Progressing never
@@ -230,19 +230,16 @@ alternative.
    `scripts/bootstrap/seed-secrets.sh <env>` afterwards. Toggle a product by
    adding/removing its file (or commenting elements).
 
-> **Subset bootstrap (deploy only some products).** You don't have to delete
-> files. The app-of-applicationsets root honours `applicationSets.include` /
-> `applicationSets.exclude` (glob or brace-list) from the bootstrap values —
-> only the matched ApplicationSet files are reconciled. Example (ESO + postgres
-> + kagent, nothing else) in `environments/<env>/bootstrap/values.yaml`:
+> **Deploy only some products.** You don't have to delete files. Name the products you want in
+> `applicationSets.products`, next to the settings of the installation. The root Application deploys
+> them and everything their ApplicationSets name in `platform.karchistrate.dev/requires`:
 >
 > ```yaml
 > applicationSets:
->   include: "{kind-shared-infra.yaml,kind-postgres.yaml,kind-kagent.yaml}"
+>   products: [kagent]      # or a profile of environments/profiles.yaml. Empty: every product
 > ```
 >
-> Argo CD itself always comes from the bootstrap chart; `include` only scopes the
-> product tiers. Empty/absent `include` = every file under `appsets/`.
+> Argo CD itself always comes from the bootstrap chart.
 
 ---
 
@@ -270,9 +267,8 @@ bootstrap/templates/applicationsets-app.yaml           (the root Application; re
   product/tier, with the installation's settings and each element's sources. The
   ApplicationSets then generate the component Applications.
 - **There is exactly one app-of-applicationsets per environment** (`kind-applicationsets`).
-  Its `include`/`exclude` (`applicationSets.include`/`exclude`, set in
-  the per-env overlay `environments/<env>/bootstrap/values.yaml`) selects WHICH
-  product files it reconciles — the subset switch.
+  `applicationSets.products` in the values of the bootstrap selects WHICH
+  products it deploys, with everything they require — the subset switch.
 
 > **Legacy app-of-apps pipeline** (preserved under `deprecated/infrastructure/releases/app_of_apps/`):
 > `releases/<env>-<product>-<component>.yaml` (component Application) →
@@ -484,8 +480,8 @@ of these hold: it owns cluster-scoped singletons (CRDs, a node DaemonSet, a
 cluster-wide signer), it has its own upgrade/skew policy, or other consumers
 could use it. Never install it twice. The consumer owns only its tenant
 objects (WorkerPools, Harness) in its own namespace, and both tiers' headers
-name each other as cross-tier prerequisites (`applicationSets.include` must
-keep both). Record the integration contract (endpoints, identities, gates,
+name each other as cross-tier prerequisites (the consumer also in its
+`requires`). Record the integration contract (endpoints, identities, gates,
 labels) as a two-column table in the provider's README.
 
 **Choosing among upstream distributions.** If upstream ships only an
@@ -656,7 +652,7 @@ policies need a `ReferenceGrant` in your namespace.
 
 **Storage reachable at startup.** Jaeger exits if its storage is unreachable
 when it starts (backend version detection), so a hard storage dependency is a
-cross-tier prerequisite (`applicationSets.include`), not an optional element;
+cross-tier prerequisite (`requires`), not an optional element;
 Argo CD's retry absorbs the ordering.
 
 ## Patterns from the Agent Registry onboarding
@@ -788,8 +784,8 @@ Products needing internal TLS **do not** generate their own CAs:
   `platform-ca-bundle` (key `ca.crt`).
 - Prefer cert-manager over an operator's own CA generation (one trust root,
   automatic rotation); for operator webhooks set the chart's cert-manager option.
-- Keep `<env>-cert-manager.yaml` in `applicationSets.include` (cross-tier
-  prerequisite) and say so in your ApplicationSet header.
+- Name `cert-manager` in your ApplicationSet's `requires` (cross-tier prerequisite)
+  and say why in its header.
 - Usage examples: [platforms/cert-manager/README.md](../platforms/cert-manager/README.md).
 
 ## REST-only configuration (idempotent config Job)
@@ -1459,7 +1455,7 @@ Script folders (by purpose):
 - **Deploy:** add the product in `environments/<env>/appsets/<env>-<product>.yaml` and
   merge. The root Application `<env>-applicationsets` syncs by itself, and Argo CD
   reconciles the new tier: prereq (wave `-2`) → operator (`0`) → workloads (`1`).
-  If the environment has a list of products (`applicationSets.include`), add the file there
+  If the environment has a list of products (`applicationSets.products`), add the product there
   and run `scripts/bootstrap/deploy-argo-cd.sh <env>` again.
 - **Branch test on kind:** push the branch, then
   `ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind`. The whole
@@ -1610,8 +1606,8 @@ ApplicationSet path (primary):
 - [ ] `yq`/`bash -n` + `validate-helm.sh` sanity checks pass
 - [ ] custom resources validated offline against the CRD schemas (unknown
       fields rejected), including CRs other tiers ship for this product
-- [ ] cross-tier prerequisites named in both ApplicationSet headers and kept in
-      `applicationSets.include`; Kubernetes floor checked (kind node image +
+- [ ] cross-tier prerequisites named in both ApplicationSet headers, and in
+      `platform.karchistrate.dev/requires`; Kubernetes floor checked (kind node image +
       Terraform `kubernetes_version`)
 - [ ] least privilege audited: chart ClusterRoles reviewed (over-broad ones
       fixed by a `chart-patches/` patch); platform NetworkPolicies select only
@@ -1631,7 +1627,7 @@ Legacy app-of-apps path (only if you use it):
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | ApplicationSet generates no Applications | templatePatch/generator error (e.g. a literal `{{`/`}}` in a comment) | `kubectl -n argocd describe applicationset <env>-<tier>` and read the goTemplate error |
-| Component not deployed | element missing/commented in the ApplicationSet file | Add/uncomment the element in `appsets/<env>-<product>.yaml`; merge, or run `deploy-argo-cd.sh` again for a changed `applicationSets.include` |
+| Component not deployed | element missing/commented in the ApplicationSet file | Add/uncomment the element in `appsets/<env>-<product>.yaml`; merge, or run `deploy-argo-cd.sh` again for a changed `applicationSets.products` |
 | `ComparisonError: app path does not exist` | Manifests not on the tracked branch | Push the branch, set `ARGOCD_TARGET_REVISION=<branch>` (or merge to `main`) |
 | `no matches for kind ApplicationSet/AppProject` on install | Argo CRDs not present before the CRs | Ensure CRDs ship in `bootstrap/crds/` (installed first); `argo-cd.crds.install: false` |
 | `helm template` fails for the product | Bad values overlay | Fix `<product>/<component>-values.yaml`; never edit the vendored chart |

@@ -268,8 +268,7 @@ reset_mounts
 # Prometheus/Alertmanager/Grafana now come from GitOps: the monitoring tier
 # (infrastructure/environments/kind/appsets/kind-monitoring.yaml) —
 # kube-prometheus-stack with Grafana behind Keycloak SSO at https://grafana.<domain>.
-# It is optional: drop kind-monitoring.yaml from applicationSets.include in
-# infrastructure/environments/kind/bootstrap/values.yaml to run without it.
+# To run without it: kind/scripts/quickstart.sh up --without monitoring.
 # Fallback WITHOUT Argo CD (imperative helm install, no SSO, port-forward only):
 # "$SCRIPT_DIR/deploy-prometheus.sh"
 # Lean, Operator-less alternative (no Grafana):

@@ -133,8 +133,10 @@ scripts/bootstrap/deploy-argo-cd.sh prod
 
 This installs Argo CD via the bootstrap chart (settings `environments/prod/settings.yaml`,
 overlay `environments/prod/bootstrap/values.yaml`). Its root Application deploys the static
-ApplicationSets. From there it is pure GitOps: merge, and it is deployed. Toggle a
-product with `applicationSets.include` in the bootstrap overlay; branch-test with
+ApplicationSets. From there it is pure GitOps: merge, and it is deployed. Every product by
+default; `applicationSets.products: [kagent]` next to the settings deploys only kagent and
+what it needs. The script takes only files that are committed, here or in a private repo
+(`SETTINGS_FILE=<file>`), and `--check` compares the cluster with them. Branch-test with
 `ARGOCD_TARGET_REVISION=<branch>` exactly as on kind (see
 [`UPGRADING.md`](../../UPGRADING.md)).
 
@@ -176,7 +178,7 @@ product with `applicationSets.include` in the bootstrap overlay; branch-test wit
 - **Jaeger** ([platforms/jaeger](../../../platforms/jaeger/README.md)): seed AWS
   SM `karchistrate-prod/jaeger`, route `jaeger.example.com` (listener certificate +
   Route53), mirror `jaeger:2.23.0` into ECR (Terraform creates the repo), and
-  keep `prod-opensearch.yaml` + `prod-cert-manager.yaml` in the include list (traces
+  deploy it with opensearch and cert-manager, which its `requires` names (traces
   are stored in the shared OpenSearch with mTLS identities; the collector exits
   if OpenSearch is unreachable). Run `scripts/bootstrap/sync-keycloak-realm.sh
   prod` on an existing realm (`jaeger-viewer` / `jaeger-users`). Sampling is 10%
@@ -186,8 +188,8 @@ product with `applicationSets.include` in the bootstrap overlay; branch-test wit
 - **Agent Registry** ([platforms/agentregistry](../../../platforms/agentregistry/README.md)):
   seed AWS SM `karchistrate-prod/agentregistry`, route `agentregistry.example.com`
   (listener certificate + Route53), mirror `agentregistry-server:v0.4.0` into
-  ECR (Terraform creates the repo), and keep `prod-agentgateway.yaml` in the
-  include list (the UI's `/v0` API calls are served through agentgateway). Run
+  ECR (Terraform creates the repo), and deploy it with agentgateway, which its
+  `requires` names (the UI's `/v0` API calls are served through agentgateway). Run
   `scripts/bootstrap/sync-keycloak-realm.sh prod` on an existing realm
   (`agentregistry-user`/`-publisher`, `agentregistry-users`/`-admins`, and the
   `agentregistry-cli` device grant). No backups are configured for

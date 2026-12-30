@@ -63,13 +63,11 @@ httproute:
 # It deploys the ApplicationSets under environments/<env>/appsets/ from Git, and
 # they generate the products' Applications. A merged change needs nothing else.
 applicationSets:
-  # Which products to deploy (infrastructure/environments/templates/applicationsets.yaml):
-  #   products          names, e.g. [kagent]: these and everything they need
-  #   include, exclude  without products: ApplicationSet files, "{a.yaml,b.yaml}".
-  #                     Empty include = all of them
+  # Which products to deploy, e.g. [kagent]: these and everything they need. A name can also
+  # be a profile (infrastructure/environments/profiles.yaml). Empty = every product.
   products: []
-  include: ""
-  exclude: ""
+  # Where these values come from (deploy-argo-cd.sh, dev and prod).
+  configuration: []
   # The first archive of each database (deploy-argo-cd.sh). What the cluster has wins.
   databases: {}
 

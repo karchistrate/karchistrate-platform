@@ -32,7 +32,7 @@
 # The wave-4 elements are optional integrations: their absence (no monitoring
 # tier / no kafka tier) degrades only them, never the rest of the tier.
 #
-# CROSS-TIER PREREQUISITES (keep these files in applicationSets.include):
+# CROSS-TIER PREREQUISITES (`requires` below names the ones it can't do without):
 #   - dev-polaris.yaml        Iceberg REST catalog `lakehouse` (principal
 #                              service-account-spark)
 #   - dev-keycloak.yaml       realm `platform` (clients, polaris-*/spark-* roles)

@@ -94,11 +94,11 @@ Where it's going (an event backbone, governance and human-in-the-loop, an agenti
 
 ## Quick start (kind)
 
-Run the whole platform on your own machine (Docker with 31–42 GiB for every tier, less with fewer):
+Run the whole platform on your own machine (Docker with 29–40 GiB for every tier, less with fewer):
 
 ```bash
-kind/scripts/quickstart.sh tiers                 # what each tier costs and needs
-kind/scripts/quickstart.sh up [--without <tiers>]  # create kind, bootstrap Argo CD, trust the local CA, print URLs
+kind/scripts/quickstart.sh products       # what each product costs and needs
+kind/scripts/quickstart.sh up [<product>...]  # create kind, bootstrap Argo CD, trust the local CA, print URLs
 ```
 
 No owner tokens are needed: the gateway uses a certificate from a CA generated on your machine, and databases start
@@ -130,8 +130,8 @@ rebuilds don't order a new one (Let's Encrypt allows 5 identical certificates a 
 gateway serves the local-CA certificate, which every SSO client also trusts. For inbound webhooks, also run
 `CLOUDFLARE_TUNNEL_TOKEN=<token> kind/scripts/deploy-cloudflare-tunnel.sh`.
 
-To deploy a subset of products, use `quickstart.sh up --without`, or layer a values file with
-`applicationSets.include`/`exclude` through `BOOTSTRAP_VALUES_EXTRA` (see
+To deploy only some products, with everything they need, use `quickstart.sh up kagent`, or layer a values
+file with `applicationSets.products: [kagent]` through `BOOTSTRAP_VALUES_EXTRA` (see
 [bootstrap/README.md](infrastructure/bootstrap/README.md)).
 
 ## Repository layout

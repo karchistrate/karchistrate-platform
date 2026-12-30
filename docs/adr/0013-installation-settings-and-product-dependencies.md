@@ -44,7 +44,6 @@ flowchart BT
   opensearch --> kagent & kafka & agentgateway
   registry[agentregistry] --> kagent & monitoring
   jaeger --> opensearch & agentgateway & monitoring
-  integrations -.-> kagent & opensearch & rustfs
   kagent -. traces .-> jaeger
   substrate -. traces .-> jaeger
 ```
@@ -100,10 +99,11 @@ cycle: jaeger needs opensearch, which needs kagent.
    its product. The chart and CI check that (1.0b), and with it that there is no cycle. A limit on the depth would not: the longest chain has eight products today.
 7. **The same mechanism for kind, dev and prod.** They differ in their files, not in how they are delivered.
 8. **The selection is in the settings of the bootstrap release, not in this repo** (1.0c). It is a property of an installation, like its domain.
-   In this repo it would be the same for everybody. Profiles, which are named lists of products, are in this repo. For dev and prod it is in the private
-   configuration repo, next to the settings.
+   In this repo it would be the same for everybody. Profiles, which are named lists of products, are in this repo (`environments/profiles.yaml`), and
+   `products` takes their names like a product's. For dev and prod the selection is in the private configuration repo, next to the settings.
+   Without names, every product is deployed. The list of file names (`include`, `exclude`) is gone, and a root Application that still has one is an error.
 9. **`kind-integrations` is dissolved** (1.0c). Each of its secrets serves one consumer: the OpenAI key goes to kagent, OpenSearch's client key
-   to opensearch, and the Keycloak client of the RustFS console to keycloak, which always has RustFS below it.
+   to opensearch, and the Keycloak client of the RustFS console to keycloak, which always has RustFS below it on kind.
 10. **What only one cluster knows of its databases** (the backup archive, a restore) is a value of the root Application, `databases.<name>`.
     `cnpg-backups.sh` chooses it before Argo CD is installed. Before, it patched the live Applications in a race with Argo CD, and any changed
     source dropped it.
@@ -156,7 +156,7 @@ recovered only with one Keycloak instance instead of two. So the rest of the pro
 * A changed setting or selection needs `deploy-argo-cd.sh`, not only a merge. ADR 0002 accepted this for the list.
 * **A product that leaves the selection is deleted with its data, but only after somebody has confirmed it:** the chart sets `Prune=confirm` on every
   ApplicationSet. Until then the root Application deploys nothing else, not even later commits. `deploy-argo-cd.sh` says what it waits for, and how to
-  confirm or keep the product. A name in `products`, `include` or `exclude` that doesn't exist is an error, which the script reports before it changes anything.
+  confirm or keep the product. A name in `products` that doesn't exist is an error, which the script reports before it changes anything.
 * The root Application has Helm's `resource-policy: keep`. Whoever deletes it deletes every product with its data. The bootstrap from before this
   ADR does so on a running cluster when `ARGOCD_TARGET_REVISION` is set: it turns the root Application off, and Helm deletes it. That happened on a
   throwaway cluster in this step. With `keep`, the same command deleted nothing.
@@ -174,8 +174,9 @@ recovered only with one Keycloak instance instead of two. So the rest of the pro
 
 ### Where to test another domain
 1.0b is done when all 18 products run under another domain and name prefix. They use about 26 GiB on the Mac mini, and the workstation has 15 GiB: it holds
-kagent and its seven dependencies, but not OpenSearch and Kafka with theirs. **Decided** (owner, 2026-12-30): all 18 on the Mac mini. Docker has 39 GiB there, which
-is not enough for two such clusters, and both need the same ports. **Proposed for that:** stop the owner's cluster for that time, without deleting it.
+kagent and its seven dependencies, but not OpenSearch and Kafka with theirs. **Decided** (owner, 2026-12-30): one deployment on the Mac mini for
+1.0a to 1.0c. It has the owner's domain, because the suites name it. So another domain is tested with kagent's selection on the workstation, and with the
+rendered manifests of every product (CI). **Open:** the other nine products on a cluster under another domain, sign-in above all.
 
 ## References
 * `infrastructure/environments/Chart.yaml` and `templates/`: the chart. `scripts/staging/render-apps.sh` renders an environment as Argo CD does.

@@ -898,8 +898,10 @@ The OpenAI key lives only in agentgateway (`AgentgatewayBackend openai`,
 `policies.auth.secretRef`); OpenSearch additionally pins its connectors to this
 URL (`trusted_connector_endpoints_regex` + `trusted_connector_private_endpoints_regex`).
 Files: [kind/agentgateway/manifests/llm-egress.yaml](environments/kind/agentgateway/manifests/llm-egress.yaml),
-[llm-egress-secrets.yaml](environments/kind/agentgateway/manifests/llm-egress-secrets.yaml)
-(dev/prod: the same files under `environments/{dev,prod}/agentgateway/manifests/`;
+and the credentials with the product that owns them: the OpenAI key in
+[kagent's llm-egress-secrets.yaml](environments/kind/kagent/manifests/llm-egress-secrets.yaml), OpenSearch's client key in
+[opensearch's](environments/kind/opensearch/manifests/llm-egress-secrets.yaml)
+(dev/prod: the same files under `environments/{dev,prod}/`;
 both keys come from AWS Secrets Manager — `karchistrate-<env>/kagent` `OPENAI_API_KEY`
 and `karchistrate-<env>/opensearch` `llm-gateway-api-key` — via the shared
 `aws-secrets-manager` ClusterSecretStore).

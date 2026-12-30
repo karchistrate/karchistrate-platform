@@ -1,8 +1,8 @@
 {{- /*
 The ApplicationSets <environment>/appsets/<environment>-<product>.yaml, for the root Application. Which ones:
-  products: [kagent]  these and everything that they need: the annotation
+  products: [kagent]  products, or profiles (profiles.yaml), and everything that they need: the annotation
                       platform.karchistrate.dev/requires: "<product>,<product>" of their ApplicationSets
-  include, exclude    without products: "{a.yaml,b.yaml}", file names. An empty include is all of them
+                      None: all of them
 A name that doesn't exist is an error: otherwise a typing mistake would delete a product with its data.
 A file lists its Applications (list generator). What is the same for all of them is added here: their
 sources (_sources.tpl), the templatePatch (application.yaml.gotmpl) and Prune=confirm: Argo CD deletes an
@@ -30,32 +30,30 @@ components.<Application>: kustomize components that are switched on at runtime (
 {{-   end }}
 {{- end }}
 
+{{- /* A root Application from before profiles. Without this, it would get every product. */}}
+{{- if or .Values.include .Values.exclude }}{{ fail "include and exclude are gone: run deploy-argo-cd.sh of this version, with applicationSets.products" }}{{ end }}
+{{- $profiles := .Files.Get "profiles.yaml" | fromYaml }}
+{{- range $profile, $products := $profiles }}
+{{-   if hasKey $sets $profile }}{{ fail (printf "profiles.yaml: %s is a product, so it can't be a profile" $profile) }}{{ end }}
+{{-   range $products }}
+{{-     if not (hasKey $sets .) }}{{ fail (printf "profiles.yaml: %s has %s, which is not a product" $profile .) }}{{ end }}
+{{-   end }}
+{{- end }}
+
 {{- $active := dict }}
-{{- if .Values.products }}
-{{-   range .Values.products }}
-{{-     if not (hasKey $sets .) }}{{ fail (printf "there is no product %s, only %s" . (keys $sets | sortAlpha | join ", ")) }}{{ end }}
-{{-     $_ := set $active . true }}
+{{- range .Values.products | default (keys $sets) }}
+{{-   if not (or (hasKey $sets .) (hasKey $profiles .)) }}
+{{-     fail (printf "there is no product or profile %s, only the products %s and the profiles %s" . (keys $sets | sortAlpha | join ", ") (keys $profiles | sortAlpha | join ", ")) }}
 {{-   end }}
+{{-   range get $profiles . | default (list .) }}{{ $_ := set $active . true }}{{ end }}
+{{- end }}
 {{- /* Each pass adds the needs of what is there. No chain is longer than the number of products. */}}
-{{-   range $sets }}
-{{-     range $name := keys $active | sortAlpha }}
-{{-       $annotations := (get $sets $name).metadata.annotations | default dict }}
-{{-       range get $annotations "platform.karchistrate.dev/requires" | nospace | splitList "," | compact }}
-{{-         $_ := set $active . true }}
-{{-       end }}
+{{- range $sets }}
+{{-   range $name := keys $active | sortAlpha }}
+{{-     $annotations := (get $sets $name).metadata.annotations | default dict }}
+{{-     range get $annotations "platform.karchistrate.dev/requires" | nospace | splitList "," | compact }}
+{{-       $_ := set $active . true }}
 {{-     end }}
-{{-   end }}
-{{- else }}
-{{-   $include := .Values.include | default "" | nospace | trimAll "{}" | splitList "," | compact }}
-{{-   $exclude := .Values.exclude | default "" | nospace | trimAll "{}" | splitList "," | compact }}
-{{-   $files := list }}
-{{-   range $name := keys $sets | sortAlpha }}{{ $files = append $files (printf "%s-%s.yaml" $environment $name) }}{{ end }}
-{{-   range concat $include $exclude }}
-{{-     if not (has . $files) }}{{ fail (printf "include or exclude has %s, which doesn't exist, only %s" . (join ", " $files)) }}{{ end }}
-{{-   end }}
-{{-   range $name := keys $sets }}
-{{-     $file := printf "%s-%s.yaml" $environment $name }}
-{{-     if and (or (not $include) (has $file $include)) (not (has $file $exclude)) }}{{ $_ := set $active $name true }}{{ end }}
 {{-   end }}
 {{- end }}
 

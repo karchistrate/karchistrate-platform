@@ -24,11 +24,10 @@
 #      + OpenAI LLM egress (llm-egress.yaml: AgentgatewayBackend openai, route
 #        /llm/openai, route-level API-key authn for OpenSearch ML connectors).
 #
-# Cross-tier: the LLM egress credentials (llm-egress-secrets.yaml: the OpenAI
-# key from the kagent vault, client API keys from the opensearch vault) need
-# tiers that come AFTER this one, so they are deployed by kind-integrations.yaml
-# (last wave), not here — in this ApplicationSet they would deadlock the wave
-# gate. Until then llm-egress is deployed without its credentials.
+# Cross-tier: the LLM egress credentials come from tiers that come AFTER this one,
+# so those deploy them (llm-egress-secrets.yaml): kagent the OpenAI key, opensearch
+# its client API key. In this ApplicationSet they would deadlock the wave gate.
+# Until then llm-egress is deployed without its credentials.
 #
 # Consumers that serve THROUGH this Gateway (removing it breaks them):
 # kind-agentregistry.yaml (the UI's /v0 API calls + registry MCP routes), plus

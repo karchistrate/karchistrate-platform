@@ -83,8 +83,7 @@ spec:
 - Clients: label the namespace `platform.karchistrate.dev/trust-bundle: "true"` and mount
   ConfigMap `platform-ca-bundle`.
 - Java/OpenSearch need **PKCS#8** keys (`encoding: PKCS8`).
-- Keep `<env>-cert-manager.yaml` in `applicationSets.include` whenever a consumer is
-  deployed (cross-tier prerequisite).
+- A consumer names `cert-manager` in its ApplicationSet's `requires` (cross-tier prerequisite).
 
 ## CA rotation
 

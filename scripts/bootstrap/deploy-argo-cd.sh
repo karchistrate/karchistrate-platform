@@ -16,14 +16,22 @@
 #              domain, name prefix, registry, Git repo and revision.
 #   values   : infrastructure/environments/<env>/bootstrap/values.yaml, then the
 #              settings, then the files in BOOTSTRAP_VALUES_EXTRA (colon-separated,
-#              last wins), e.g. kind/scripts/quickstart.sh's tier opt-outs or an
-#              owner overlay.
+#              last wins), e.g. the products that kind/scripts/quickstart.sh up was
+#              given, or an owner overlay.
+#   products : applicationSets.products in one of these files. Default: all.
 #   Run it again after a change of the settings or the values, with the same
 #   SETTINGS_FILE and BOOTSTRAP_VALUES_EXTRA: this is an imperative Helm release,
 #   so an upgrade without them drops them.
 #
+# dev and prod take these files only as they are committed, in this repo or in another
+# one, so that Git says what a cluster runs and who changed it. The root Application's
+# annotation platform.karchistrate.dev/configuration has their repo, commit and path.
+#
 # Usage:
 #   scripts/bootstrap/deploy-argo-cd.sh [environment]        # default: kind
+#   scripts/bootstrap/deploy-argo-cd.sh [environment] --check
+#       -> change nothing. Compare the live root Application with the files: settings,
+#          products, repo and revision. Exit code 1 if they differ.
 #   ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind
 #       -> deploy everything from a pushed branch (or tag, or commit) instead of the
 #          settings' revision. To go back, run it without.
@@ -39,7 +47,15 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-ENVIRONMENT="${1:-kind}"
+CHECK=""; ENVIRONMENT=""
+for arg in "$@"; do
+  case "$arg" in
+    --check) CHECK=1 ;;
+    -*) echo "Error: unknown option $arg" >&2; exit 2 ;;
+    *) ENVIRONMENT="$arg" ;;
+  esac
+done
+ENVIRONMENT="${ENVIRONMENT:-kind}"
 
 CHART="$REPO_ROOT/infrastructure/bootstrap"
 VALUES_FILE="$REPO_ROOT/infrastructure/environments/$ENVIRONMENT/bootstrap/values.yaml"
@@ -60,6 +76,25 @@ for f in ${_extra[@]+"${_extra[@]}"}; do
   [[ -f "$f" ]] || { echo "Error: BOOTSTRAP_VALUES_EXTRA file not found: $f"; exit 1; }
   VALUES_FILES+=("$f")
 done
+# committed <file>: its <repo>@<commit>:<path>. An error if it isn't as it was committed.
+committed() {
+  local dir file commit url
+  dir="$(cd "$(dirname "$1")" && pwd -P)" file="$(basename "$1")"
+  if ! git -C "$dir" ls-files --error-unmatch -- "$file" >/dev/null 2>&1 || ! git -C "$dir" diff --quiet HEAD -- "$file" 2>/dev/null; then
+    echo "Error: $1 is not committed, or has changes that aren't. $ENVIRONMENT takes only what is in Git." >&2
+    return 1
+  fi
+  commit="$(git -C "$dir" log -1 --format=%H -- "$file")"
+  [[ -n "$(git -C "$dir" branch --remotes --contains "$commit" 2>/dev/null)" ]] \
+    || echo "Warning: $1 is committed, but not pushed: nobody else can see what $ENVIRONMENT runs." >&2
+  url="$(git -C "$dir" remote get-url origin 2>/dev/null | sed -E 's#^(https?://)[^/@]*@#\1#')" # without a token
+  echo "${url:-$(git -C "$dir" rev-parse --show-toplevel)}@$commit:$(git -C "$dir" ls-files --full-name -- "$file")"
+}
+CONFIGURATION=()
+if [[ "$ENVIRONMENT" != kind ]]; then
+  for f in "$VALUES_FILE" "${VALUES_FILES[@]}"; do source="$(committed "$f")" || exit 1; CONFIGURATION+=("$source"); done
+fi
+
 # Argo CD's own values, with the settings filled in. They come first, so that the others win.
 # shellcheck source=SCRIPTDIR/../lib/settings.sh
 source "$SCRIPT_DIR/../lib/settings.sh"
@@ -98,6 +133,18 @@ echo "Chart       : $CHART (-f $VALUES_FILE ${VALUES_FILES[*]:1})"
 
 # A mistake in the selection or the settings stops here, before anything changes.
 "$REPO_ROOT/scripts/staging/render-apps.sh" sets "$ENVIRONMENT" "${VALUES_FILES[@]:1}" >/dev/null
+
+if [[ -n "$CHECK" ]]; then
+  # What only the cluster knows is not in the files: databases and components.
+  comparable() { jq -S '.spec.source | del(.helm.valuesObject.databases, .helm.valuesObject.components)'; }
+  root="$(kubectl -n argocd get applications.argoproj.io "$ENVIRONMENT-applicationsets" -o json)"
+  echo "Deployed from: $(jq -r '.metadata.annotations["platform.karchistrate.dev/configuration"] // "files that it has no record of"' <<<"$root")"
+  if diff -u --label "the cluster" --label "the files" <(comparable <<<"$root") \
+    <("$REPO_ROOT/scripts/staging/render-apps.sh" root "$ENVIRONMENT" "${VALUES_FILES[@]:1}" | yq -o json | comparable); then
+    echo "The cluster has the settings and products of these files."; exit 0
+  fi
+  echo "The cluster differs from these files. To deploy them: the same command without --check." >&2; exit 1
+fi
 
 # --- Namespace -------------------------------------------------------------
 # Image pull auth is NODE-LEVEL (kubelet config.json set by deploy-kind.sh), so
@@ -173,6 +220,10 @@ HELM_ARGS=(upgrade --install argocd "$CHART"
   --namespace argocd --create-namespace
   --wait --timeout 10m)
 for f in "${VALUES_FILES[@]}"; do HELM_ARGS+=(-f "$f"); done
+if [[ ${#CONFIGURATION[@]} -gt 0 ]]; then
+  { echo "applicationSets:"; echo "  configuration:"; printf '    - "%s"\n' "${CONFIGURATION[@]}"; } >"$TMP/configuration.yaml"
+  HELM_ARGS+=(-f "$TMP/configuration.yaml")
+fi
 if [[ -n "$TARGET_REVISION" ]]; then
   HELM_ARGS+=(--set-string "global.settings.revision=$TARGET_REVISION")
 fi
