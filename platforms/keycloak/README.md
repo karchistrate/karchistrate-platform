@@ -63,7 +63,7 @@ under two AppProjects** — the control plane and the data plane.
      CONTROL PLANE (project: kind, privileged)   DATA PLANE (project: keycloak-tenant, scoped)
      namespace: keycloak-system                  namespace: keycloak
      ┌───────────────────────────────┐           ┌───────────────────────────────────────────┐
-     │ Keycloak Operator             │  watches  │ Keycloak CR ─▶ StatefulSet (2 replicas)     │
+     │ Keycloak Operator             │  watches  │ Keycloak CR ─▶ StatefulSet (kind: 1 replica)│
      │  • CRDs (keycloaks, …)        │ ────────▶ │ Service (keycloak-service:8080)             │
      │  • ServiceAccount             │           │ HTTPRoute (iam.kind.karchistrate.dev)               │
      │  • Cluster{Role,RoleBinding}  │           │                                             │
@@ -220,7 +220,7 @@ configured per-env in
  0  DB secrets (ESO SecretStore/ExternalSecrets)           [project keycloak-tenant]
  0  DB NetworkPolicy                                        [project keycloak-tenant]
  1  DB cluster (CNPG Cluster keycloak-db)                  [project keycloak-tenant]
- 2  Keycloak CR (2 replicas) + HTTPRoute + realm import    [project keycloak-tenant]
+ 2  Keycloak CR (1 replica) +  HTTPRoute + realm import    [project keycloak-tenant]
 ```
 
 Cross-tier readiness (CNPG/ESO CRDs from the other tiers) is handled by Argo CD

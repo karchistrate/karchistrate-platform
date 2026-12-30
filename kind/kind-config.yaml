@@ -90,7 +90,8 @@ nodes:
 #   worker3 (worker-id=3): kafka-2, jetstream-2, keycloak-db-2, kagent-db-2, opensearch-nodes-2, shared RustFS
 # The lakehouse is NOT a host dir: it is bucket `lakehouse` in the shared RustFS.
 # Dual-replica DB tiers (keycloak-db, kagent-db) land on nodes 2 and 3 so the
-# lighter node 1 absorbs the stateless HA replicas (argo-cd, strimzi) that spread by pod anti-affinity — keeping all three ~equal.
+# lighter node 1 absorbs the stateless HA replicas (argo-cd, strimzi) that
+# spread by pod anti-affinity — keeping all three ~equal.
 #
 # hostPath values are EMPTY on purpose. deploy-kind-argocd.sh injects them at
 # deploy time (keyed by containerPath) and blanks them again afterwards, so no
