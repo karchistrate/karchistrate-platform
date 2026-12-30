@@ -5,7 +5,7 @@
 # oauth2-proxy (Keycloak SSO), which in turn proxies the kagent UI. Both live in
 # kagent-system (control plane), so this route lives there too (same namespace
 # as the backend Service) — no ReferenceGrant needed. Hostname
-# kagent.example.com matches the oauth2-proxy OIDC_REDIRECT_URL in
+# kagent.${settings.domain} matches the oauth2-proxy OIDC_REDIRECT_URL in
 # values.yaml; a Route53 record points it at the gateway's load balancer.
 # ---------------------------------------------------------------------------
 apiVersion: gateway.networking.k8s.io/v1
@@ -21,7 +21,7 @@ spec:
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - "kagent.example.com"
+    - "kagent.${settings.domain}"
   rules:
     - matches:
         - path:
@@ -40,7 +40,7 @@ spec:
           port: 4180
           weight: 1
 ---
-# HTTP -> HTTPS redirect for kagent.example.com (attaches to the gateway :80
+# HTTP -> HTTPS redirect for kagent.${settings.domain} (attaches to the gateway :80
 # http listener). 301 permanent to the same host on https.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -55,7 +55,7 @@ spec:
       namespace: kgateway-system
       sectionName: http
   hostnames:
-    - "kagent.example.com"
+    - "kagent.${settings.domain}"
   rules:
     - matches:
         - path:
