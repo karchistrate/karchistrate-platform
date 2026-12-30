@@ -1,0 +1,81 @@
+# ---------------------------------------------------------------------------
+# Render everything that Argo CD deploys, on PRs via the ci.yml gate (workflow_call):
+#   - names: no domain, account, registry or repo URL outside of the settings files
+#   - installation: each environment for a made-up installation. It must not contain a
+#     name of today's ones, and each product must require exactly what it uses
+#   - diff: what the PR changes in the deployed manifests, in the job's summary.
+#     It never fails because something differs: that is for the reviewer
+# Locally: scripts/staging/check-installation.py, scripts/staging/render-apps.sh
+# ---------------------------------------------------------------------------
+name: render
+
+on:
+  workflow_call: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  HELM_VERSION: v4.1.1
+  YQ_VERSION: v4.53.3
+
+jobs:
+  names:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install yq
+        run: sudo curl -fsSL -o /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64" && sudo chmod +x /usr/local/bin/yq
+      - run: scripts/staging/check-installation.py names
+
+  installation:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [kind, dev, prod]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install helm + yq
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" | sudo tar -xz -C /usr/local/bin --strip-components=1 linux-amd64/helm
+          sudo curl -fsSL -o /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64"
+          sudo chmod +x /usr/local/bin/yq
+      - run: scripts/staging/check-installation.py render ${{ matrix.environment }}
+
+  diff:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [kind, dev, prod]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install helm + yq
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" | sudo tar -xz -C /usr/local/bin --strip-components=1 linux-amd64/helm
+          sudo curl -fsSL -o /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64"
+          sudo chmod +x /usr/local/bin/yq
+      - name: Render the base and the PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          ENVIRONMENT: ${{ matrix.environment }}
+        run: |
+          set -euo pipefail
+          git worktree add -q "$RUNNER_TEMP/base" "$(git merge-base "$BASE_SHA" HEAD)"
+          ROOT="$RUNNER_TEMP/base" scripts/staging/render-apps.sh "$ENVIRONMENT" "$RUNNER_TEMP/before"
+          scripts/staging/render-apps.sh "$ENVIRONMENT" "$RUNNER_TEMP/after"
+          scripts/staging/render-apps.sh diff "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" >"$RUNNER_TEMP/diff" || true
+          {
+            echo "### $ENVIRONMENT: what this PR changes in the deployed manifests"
+            echo '```diff'
+            head -c 900000 "$RUNNER_TEMP/diff"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+          head -200 "$RUNNER_TEMP/diff"
