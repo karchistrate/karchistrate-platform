@@ -10,5 +10,5 @@ resources:
   - ../../../../../products/substrate/db-setup
 images:
   - name: postgresql
-    newName: ghcr.io/karchistrate/images/postgresql
+    newName: ${settings.registry}/postgresql
     newTag: "18.4"

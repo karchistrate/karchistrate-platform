@@ -38,7 +38,7 @@ cluster:
 
   instances: 2
 
-  imageName: "ghcr.io/karchistrate/images/postgresql:18.4"
+  imageName: "${settings.registry}/postgresql:18.4"
   imagePullPolicy: IfNotPresent
 
   storage:

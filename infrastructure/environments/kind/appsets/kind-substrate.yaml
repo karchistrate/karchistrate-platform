@@ -40,6 +40,7 @@ metadata:
     # <env>-applicationsets app creates this ApplicationSet only after every
     # lower wave's rollout finished. Wave 3: needs keycloak, rustfs, monitoring.
     argocd.argoproj.io/sync-wave: "3"
+    platform.karchistrate.dev/requires: "cert-manager,keycloak,postgres,rustfs,shared-infra"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: kind
@@ -62,11 +63,6 @@ spec:
           - name: kind-substrate-prereq
             namespace: ate-system
             wave: "-2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/substrate/manifests/prereq
           # ate.dev CRDs (WorkerPool, SandboxConfig, CSIDriverConfig) — first in the
@@ -74,22 +70,12 @@ spec:
           - name: kind-substrate-crds
             namespace: ate-system
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/substrate-crds
             releaseName: substrate-crds
           - name: kind-substrate-secrets
             namespace: ate-system
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/substrate/manifests
             directoryInclude: external-secrets.yaml
@@ -98,21 +84,11 @@ spec:
           - name: kind-substrate-bootstrap
             namespace: ate-system
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/substrate/manifests/bootstrap
           - name: kind-substrate-keycloak-client
             namespace: keycloak
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/substrate/manifests
             directoryInclude: keycloak-client.yaml
@@ -122,11 +98,6 @@ spec:
           - name: kind-substrate-trust-bundle
             namespace: cert-manager
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/substrate/manifests
             directoryInclude: trust-bundle.yaml
@@ -134,11 +105,6 @@ spec:
           - name: kind-substrate-podcert
             namespace: podcertificate-controller-system
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/substrate-podcert
             releaseName: substrate-podcert
@@ -147,11 +113,6 @@ spec:
           - name: kind-substrate-db
             namespace: ate-system
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/cloudnative-pg-cluster
             releaseName: substrate-db
@@ -159,11 +120,6 @@ spec:
           - name: kind-substrate-networking
             namespace: ate-system
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/substrate/manifests
             directoryInclude: networking.yaml
@@ -171,22 +127,12 @@ spec:
           - name: kind-substrate-db-setup
             namespace: ate-system
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/substrate/manifests/db-setup
           # Node agent — upgraded BEFORE ate-api-server (version-skew policy).
           - name: kind-substrate-atelet
             namespace: ate-system
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/substrate-atelet
             releaseName: substrate-atelet
@@ -195,11 +141,6 @@ spec:
           - name: kind-substrate-control-plane
             namespace: ate-system
             wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/substrate
             releaseName: substrate
@@ -207,11 +148,6 @@ spec:
           - name: kind-substrate-credential-provider-rbac
             namespace: workbench-secrets
             wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/substrate/manifests
             directoryInclude: credential-provider-rbac.yaml
@@ -243,39 +179,3 @@ spec:
         automated: { enabled: true, prune: true, selfHeal: true }
         syncOptions: [CreateNamespace=true, ServerSideApply=true]
         retry: { limit: 100, backoff: { duration: 5s, factor: 2, maxDuration: 30s } }
-  templatePatch: |
-    metadata:
-      name: {{ .name }}
-      labels:
-        bootstrap.wave: "w{{ .wave }}"
-      annotations:
-        argocd.argoproj.io/sync-wave: "{{ .wave }}"
-    spec:
-      destination:
-        namespace: {{ .namespace }}
-      sources:
-        {{- if eq .type "helm" }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .chart }}
-          helm:
-            releaseName: {{ .releaseName }}
-            {{- if .valuesFile }}
-            valueFiles:
-              - $values/{{ .valuesFile }}
-            {{- end }}
-        {{- if .valuesFile }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          ref: {{ .valuesRef }}
-        {{- end }}
-        {{- else }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .path }}
-          {{- if .directoryInclude }}
-          directory:
-            recurse: false
-            include: {{ .directoryInclude }}
-          {{- end }}
-        {{- end }}
