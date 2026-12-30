@@ -3,10 +3,10 @@
 # Registry UI and REST API (the OSS server has no authentication of its own).
 #
 # Request path (browser):
-#   browser -> kgateway `platform-gateway` (TLS, https://agentregistry.example.com)
+#   browser -> kgateway `platform-gateway` (TLS, https://agentregistry.${settings.domain})
 #     -> agentregistry-oauth2-proxy :4180 (Keycloak OIDC, client `agentregistry`;
 #        only realm role agentregistry-user may sign in)
-#     -> /v0/...  agentgateway East/West (Host agentregistry.example.com): Keycloak JWT
+#     -> /v0/...  agentgateway East/West (Host agentregistry.${settings.domain}): Keycloak JWT
 #                 (Gateway-wide keycloak-jwt, Strict) + realm-role authz per
 #                 HTTP method (agentgateway.yaml) -> agentregistry :12121
 #     -> else     agentregistry :12121 (UI pages/assets and the server's
@@ -17,7 +17,7 @@
 # authorizes the USER on every API call; the cookie is refreshed before
 # Keycloak's 5m token expiry because agentgateway rejects expired JWTs.
 #
-# Request path (CLI): `arctl --registry-url https://agentregistry.example.com` with
+# Request path (CLI): `arctl --registry-url https://agentregistry.${settings.domain}` with
 # ARCTL_API_TOKEN = a Keycloak access token from the public client
 # agentregistry-cli (scripts/agentregistry/agentregistry-token.sh <issuer>). oauth2-proxy
 # verifies it (skip-jwt-bearer-tokens; issuer, signature, azp, realm role) and
@@ -61,15 +61,15 @@ spec:
       containers:
         - name: oauth2-proxy
           # Mirrored oauth2-proxy (images/kagent/images.yaml).
-          image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod/oauth2-proxy:v7.15.6
+          image: ${settings.registry}/oauth2-proxy:v7.15.6
           imagePullPolicy: IfNotPresent
           env:
             - name: OAUTH2_PROXY_PROVIDER
               value: oidc
             - name: OAUTH2_PROXY_OIDC_ISSUER_URL
-              value: https://iam.example.com/realms/platform
+              value: https://iam.${settings.domain}/realms/platform
             - name: OAUTH2_PROXY_REDIRECT_URL
-              value: https://agentregistry.example.com/oauth2/callback
+              value: https://agentregistry.${settings.domain}/oauth2/callback
             # Longest prefix wins: the REST API goes through agentgateway.
             - name: OAUTH2_PROXY_UPSTREAMS
               value: http://agentregistry:12121/,http://agentgateway.agentgateway.svc.cluster.local:8080/v0/

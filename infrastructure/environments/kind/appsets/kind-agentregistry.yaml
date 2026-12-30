@@ -68,6 +68,7 @@ metadata:
     # <env>-applicationsets app creates this ApplicationSet only after every
     # lower wave's rollout finished. Wave 6: needs kagent, agentgateway, substrate.
     argocd.argoproj.io/sync-wave: "6"
+    platform.karchistrate.dev/requires: "agentgateway,kagent,keycloak,monitoring,postgres,rustfs,shared-infra,substrate"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: kind
@@ -90,21 +91,11 @@ spec:
           - name: kind-agentregistry-prereq
             namespace: agentregistry
             wave: "-2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/agentregistry/manifests/prereq
           - name: kind-agentregistry-secrets
             namespace: agentregistry
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/agentregistry/manifests
             directoryInclude: external-secrets.yaml
@@ -113,22 +104,12 @@ spec:
           - name: kind-agentregistry-keycloak-client
             namespace: keycloak
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/agentregistry/manifests
             directoryInclude: keycloak-client.yaml
           - name: kind-agentregistry-db
             namespace: agentregistry
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/cloudnative-pg-cluster
             releaseName: agentregistry-db
@@ -136,11 +117,6 @@ spec:
           - name: kind-agentregistry-server
             namespace: agentregistry
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/agentregistry
             releaseName: agentregistry
@@ -148,11 +124,6 @@ spec:
           - name: kind-agentregistry-oauth2-proxy
             namespace: agentregistry
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/agentregistry/manifests
             directoryInclude: oauth2-proxy.yaml
@@ -160,11 +131,6 @@ spec:
           - name: kind-agentregistry-networking
             namespace: agentregistry
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/agentregistry/manifests
             directoryInclude: networking.yaml
@@ -175,11 +141,6 @@ spec:
           - name: kind-agentregistry-agentgateway
             namespace: agentregistry
             wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/agentregistry/manifests
             directoryInclude: agentgateway.yaml
@@ -187,11 +148,6 @@ spec:
           - name: kind-agentregistry-kagent
             namespace: kagent
             wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/agentregistry/manifests
             directoryInclude: kagent.yaml
@@ -200,11 +156,6 @@ spec:
           - name: kind-agentregistry-monitoring
             namespace: agentregistry
             wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/products/agentregistry/monitoring
             releaseName: agentregistry-monitoring
@@ -230,39 +181,3 @@ spec:
   # Per-element fields (name, wave label, destination namespace, sources). The
   # sources block is conditional (helm multi-source vs path) — the only place
   # goTemplate control flow is legal, so it lives in this string patch.
-  templatePatch: |
-    metadata:
-      name: {{ .name }}
-      labels:
-        bootstrap.wave: "w{{ .wave }}"
-      annotations:
-        argocd.argoproj.io/sync-wave: "{{ .wave }}"
-    spec:
-      destination:
-        namespace: {{ .namespace }}
-      sources:
-        {{- if eq .type "helm" }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .chart }}
-          helm:
-            releaseName: {{ .releaseName }}
-            {{- if .valuesFile }}
-            valueFiles:
-              - $values/{{ .valuesFile }}
-            {{- end }}
-        {{- if .valuesFile }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          ref: {{ .valuesRef }}
-        {{- end }}
-        {{- else }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .path }}
-          {{- if .directoryInclude }}
-          directory:
-            recurse: false
-            include: {{ .directoryInclude }}
-          {{- end }}
-        {{- end }}
