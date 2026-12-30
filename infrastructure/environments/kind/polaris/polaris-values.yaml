@@ -17,9 +17,9 @@
 #                `polaris-<role>` -> PRINCIPAL_ROLE:<role>; only roles ALSO
 #                granted to that principal in Polaris take effect
 # Split-horizon (kind): Keycloak's in-cluster discovery advertises
-# http://iam.kind.karchistrate.dev:8080/... (unreachable), so discovery is OFF and keys are
+# http://iam.${settings.domain}:8080/... (unreachable), so discovery is OFF and keys are
 # fetched straight from the in-cluster Service. Tokens minted in-cluster carry
-# iss http://iam.kind.karchistrate.dev:8080/..., browser/CLI tokens https://iam.kind.karchistrate.dev/..., so
+# iss http://iam.${settings.domain}:8080/..., browser/CLI tokens https://iam.${settings.domain}/..., so
 # the issuer check is relaxed to `any` on kind — signature (realm JWKS),
 # expiry and principal existence are still enforced. dev/prod pin the issuer.
 #
@@ -37,7 +37,7 @@
 replicaCount: 1
 
 image:
-  repository: ghcr.io/karchistrate/images/polaris
+  repository: ${settings.registry}/polaris
   tag: "1.8.0"
 
 serviceAccount:
