@@ -51,6 +51,7 @@ metadata:
     # <env>-applicationsets app creates this ApplicationSet only after every
     # lower wave's rollout finished. Wave 0: storage (S3) — every CNPG database backs up to / restores from it.
     argocd.argoproj.io/sync-wave: "0"
+    platform.karchistrate.dev/requires: "cert-manager,shared-infra"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: kind
@@ -72,54 +73,29 @@ spec:
           - name: kind-rustfs-prereq
             namespace: rustfs
             wave: "-2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/rustfs/manifests/prereq
           - name: kind-rustfs-secrets
             namespace: rustfs
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/rustfs/manifests
             directoryInclude: external-secrets.yaml
           - name: kind-rustfs-certificates
             namespace: rustfs
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/rustfs/manifests
             directoryInclude: certificates.yaml
           - name: kind-rustfs-consumer-access
             namespace: rustfs
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/rustfs/manifests
             directoryInclude: consumer-access.yaml
           - name: kind-rustfs-server
             namespace: rustfs
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/rustfs
             releaseName: rustfs
@@ -127,22 +103,12 @@ spec:
           - name: kind-rustfs-networking
             namespace: rustfs
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/rustfs/manifests
             directoryInclude: networking.yaml
           - name: kind-rustfs-iam
             namespace: rustfs
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/rustfs/manifests
             directoryInclude: iam.yaml
@@ -168,39 +134,3 @@ spec:
   # Per-element fields (name, wave label, destination namespace, sources). The
   # sources block is conditional (helm multi-source vs path) — the only place
   # goTemplate control flow is legal, so it lives in this string patch.
-  templatePatch: |
-    metadata:
-      name: {{ .name }}
-      labels:
-        bootstrap.wave: "w{{ .wave }}"
-      annotations:
-        argocd.argoproj.io/sync-wave: "{{ .wave }}"
-    spec:
-      destination:
-        namespace: {{ .namespace }}
-      sources:
-        {{- if eq .type "helm" }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .chart }}
-          helm:
-            releaseName: {{ .releaseName }}
-            {{- if .valuesFile }}
-            valueFiles:
-              - $values/{{ .valuesFile }}
-            {{- end }}
-        {{- if .valuesFile }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          ref: {{ .valuesRef }}
-        {{- end }}
-        {{- else }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .path }}
-          {{- if .directoryInclude }}
-          directory:
-            recurse: false
-            include: {{ .directoryInclude }}
-          {{- end }}
-        {{- end }}
