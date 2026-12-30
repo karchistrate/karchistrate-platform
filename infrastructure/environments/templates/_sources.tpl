@@ -10,6 +10,10 @@ sources: spec.sources of the Application of one list element, as JSON.
 
 An Application gets its settings from here only. None reads a file with settings from Git as it is, so it can't
 deploy one before the root Application has filled it in.
+
+targetRevision is the commit that the root Application renders, not its branch. RollingSync syncs an Application
+when its revision changes, but not when only its spec does (argoproj/argo-cd#30556). With the branch, an
+Application could see a new commit before it gets the values of that commit, and then never sync them.
 */ -}}
 {{- define "sources" -}}
 {{- $root := .root }}
@@ -45,7 +49,8 @@ deploy one before the root Application has filled it in.
 {{- else }}
 {{-   fail (printf "%s: type is helm or path, not %s" $element.name $element.type) }}
 {{- end }}
-{{- list (merge $source (dict "repoURL" $root.Values.settings.repoURL "targetRevision" $root.Values.settings.revision)) | toJson }}
+{{- $revision := $root.Values.commit | default $root.Values.settings.revision }}
+{{- list (merge $source (dict "repoURL" $root.Values.settings.repoURL "targetRevision" $revision)) | toJson }}
 {{- end }}
 
 {{- /* kustomize: what to override in the kustomization of a folder, as JSON */ -}}
