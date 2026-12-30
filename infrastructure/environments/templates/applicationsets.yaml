@@ -8,6 +8,7 @@ A file lists its Applications (list generator). What is the same for all of them
 sources (_sources.tpl), the templatePatch (application.yaml.gotmpl) and Prune=confirm: Argo CD deletes an
 ApplicationSet, and with it the product and its data, only after somebody has confirmed it.
 databases.<release name>: Helm values of a database that only this cluster has (scripts/bootstrap/cnpg-backups.sh).
+components.<Application>: kustomize components that are switched on at runtime (scripts/kafka/cruise-control.sh).
 */ -}}
 {{- if .Values.environment }}
 {{- $environment := .Values.environment }}

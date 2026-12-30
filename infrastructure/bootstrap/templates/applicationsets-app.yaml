@@ -7,15 +7,16 @@
 # generate the Applications. So a merged change to an ApplicationSet is deployed
 # without running this chart again; a changed setting or selection needs it.
 #
-# `databases` is not a setting. It is what only this cluster knows of its
-# databases (scripts/bootstrap/cnpg-backups.sh), so an upgrade keeps what is there.
+# `databases` and `components` are not settings. They are what only this cluster knows:
+# where its databases archive (scripts/bootstrap/cnpg-backups.sh), and what is switched on
+# at runtime (scripts/kafka/cruise-control.sh). So an upgrade keeps what is there.
 # ---------------------------------------------------------------------------
 {{- if contains "${settings." (toJson .Values) }}
 {{- fail "the values still have ${settings.…} in them. Install this chart with scripts/bootstrap/deploy-argo-cd.sh, or fill a values file in first: scripts/lib/settings.sh fill <file>" }}
 {{- end }}
 {{- $name := printf "%s-applicationsets" .Values.global.environment }}
 {{- $live := lookup "argoproj.io/v1alpha1" "Application" "argocd" $name | default dict }}
-{{- $databases := dig "spec" "source" "helm" "valuesObject" "databases" dict $live }}
+{{- $values := dig "spec" "source" "helm" "valuesObject" dict $live }}
 {{- $settings := .Values.global.settings }}
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -55,8 +56,12 @@ spec:
         include: {{ .Values.applicationSets.include | quote }}
         exclude: {{ .Values.applicationSets.exclude | quote }}
         {{- end }}
-        {{- with mergeOverwrite (deepCopy .Values.applicationSets.databases) $databases }}
+        {{- with mergeOverwrite (deepCopy .Values.applicationSets.databases) ($values.databases | default dict) }}
         databases:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with $values.components }}
+        components:
           {{- toYaml . | nindent 10 }}
         {{- end }}
   destination:
