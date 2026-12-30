@@ -36,7 +36,7 @@ Application could see a new commit before it gets the values of that commit, and
 {{-   $folder := trimPrefix $here $element.path }}
 {{-   if $root.Files.Get (printf "%s/kustomization.yaml" $folder) }}
 {{-     $source = dict "path" $element.path }}
-{{-     with include "kustomize" (dict "root" $root "folder" $folder) | fromJson }}{{ $_ := set $source "kustomize" . }}{{ end }}
+{{-     with include "kustomize" (dict "root" $root "folder" $folder "name" $element.name) | fromJson }}{{ $_ := set $source "kustomize" . }}{{ end }}
 {{-   else }}
 {{-     $files := list }}
 {{-     range $path, $_ := $root.Files.Glob (printf "%s/%s" $folder ($element.directoryInclude | default "*.yaml")) }}
@@ -68,6 +68,7 @@ the patches of this folder and of the folders below it that it includes. The pat
 {{- $kustomize := dict }}
 {{- if $images }}{{ $_ := set $kustomize "images" $images }}{{ end }}
 {{- with include "patches" . | fromJsonArray }}{{ $_ := set $kustomize "patches" . }}{{ end }}
+{{- with get ($root.Values.components | default dict) .name }}{{ $_ := set $kustomize "components" . }}{{ end }}
 {{- $kustomize | toJson }}
 {{- end }}
 

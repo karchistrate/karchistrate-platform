@@ -129,15 +129,14 @@ scripts/kafka/cruise-control.sh off         # also deletes the topics Cruise Con
   configuration. Topics with RF 3 stay available, but every client reconnects and leaderships move. About 2 minutes
   each way on the Mac.
 * **How it works.** Strimzi configures Cruise Control inside the `Kafka` CR, so it can't be an Application of its own.
-  The script lists the kustomize component `manifests/cluster/components/cruise-control` in
-  `spec.sources[0].kustomize` of the generated Application `kind-kafka-cluster`, and the ApplicationSet ignores that
-  field (`ignoreApplicationDifferences`). The `Kafka` CR still comes from Git.
+  The script lists the kustomize component `manifests/cluster/components/cruise-control` in the values of the root
+  Application `kind-applicationsets` (`components.kind-kafka-cluster`), which puts it into the Application
+  `kind-kafka-cluster`. The `Kafka` CR still comes from Git.
 * **The script starts the sync itself.** RollingSync syncs an Application when its Git revision changes, not when its spec
   does (argoproj/argo-cd#30556): on Argo CD v3.5.2 the changed Application was still `OutOfSync` after
   several minutes. `cnpg-backups.sh` does the same for the same reason.
-* **It isn't persisted.** A rebuilt cluster starts with it off, and so does every merge: each Application is pinned to a
-  commit ([ADR 0013](../../docs/adr/0013-installation-settings-and-product-dependencies.md)), and with a new one Argo CD
-  replaces the whole `sources` list. Step 1.0b makes it a value of the root Application, which stays.
+* **Git doesn't have it.** A rebuilt cluster starts with it off. On a running cluster it stays on until you switch it off,
+  also after a merge and after `deploy-argo-cd.sh`.
 * It runs from the mirrored Kafka image (`cruiseControl.image` in the operator values) and uses about 200 MiB. Its
   one-minute metric windows give a first proposal about 5 minutes after the switch.
 * A `KafkaRebalance` covers every topic unless `excludedTopics` says otherwise, and the leaders it chooses become the
