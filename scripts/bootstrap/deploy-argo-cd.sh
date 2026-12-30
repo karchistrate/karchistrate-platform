@@ -122,7 +122,7 @@ fi
 # created out-of-band here from an env var (same as the GHCR pull secret).
 # Created BEFORE the Helm install: Argo CD picks repository Secrets up live, so
 # it syncs as soon as its controller is up. Created after `helm --wait` (which
-# waits for the serial redis-ha StatefulSet), every repo read failed for ~4 min
+# waits for all of Argo CD), every repo read failed for ~4 min
 # and the first sync waited for the next retry — ~6 min with nothing deploying.
 REPO_URL="$(merged_value '.global.settings.repoURL // ""')"
 REPO_USER="${ARGOCD_REPO_USER:-git}"
