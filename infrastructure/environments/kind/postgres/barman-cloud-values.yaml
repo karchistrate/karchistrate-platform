@@ -16,11 +16,11 @@
 # for the operator <-> plugin gRPC mTLS (needs cert-manager).
 # ---------------------------------------------------------------------------
 image:
-  registry: ghcr.io
-  repository: karchistrate/images/plugin-barman-cloud
+  registry: ${settings.registry}
+  repository: plugin-barman-cloud
   tag: "v0.16.0"
 
 sidecarImage:
-  registry: ghcr.io
-  repository: karchistrate/images/plugin-barman-cloud-sidecar
+  registry: ${settings.registry}
+  repository: plugin-barman-cloud-sidecar
   tag: "v0.16.0"
