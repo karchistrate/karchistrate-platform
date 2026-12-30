@@ -19,6 +19,16 @@ components.<Application>: kustomize components that are switched on at runtime (
 {{-   $_ := set $sets (base $path | trimSuffix ".yaml" | trimPrefix (printf "%s-" $environment)) $set }}
 {{- end }}
 {{- if not $sets }}{{ fail (printf "%s has no ApplicationSets" $environment) }}{{ end }}
+{{- /* Whatever is selected: a product after all of its needs. So there can't be a cycle either. */}}
+{{- range $name := keys $sets | sortAlpha }}
+{{-   $annotations := (get $sets $name).metadata.annotations | default dict }}
+{{-   $wave := get $annotations "argocd.argoproj.io/sync-wave" | int }}
+{{-   range get $annotations "platform.karchistrate.dev/requires" | nospace | splitList "," | compact }}
+{{-     if not (hasKey $sets .) }}{{ fail (printf "%s requires %s, which doesn't exist" $name .) }}{{ end }}
+{{-     $needs := get ((get $sets .).metadata.annotations | default dict) "argocd.argoproj.io/sync-wave" | int }}
+{{-     if ge $needs $wave }}{{ fail (printf "%s is in wave %d and requires %s, which is in wave %d. It has to be in an earlier one" $name $wave . $needs) }}{{ end }}
+{{-   end }}
+{{- end }}
 
 {{- $active := dict }}
 {{- if .Values.products }}
@@ -31,7 +41,6 @@ components.<Application>: kustomize components that are switched on at runtime (
 {{-     range $name := keys $active | sortAlpha }}
 {{-       $annotations := (get $sets $name).metadata.annotations | default dict }}
 {{-       range get $annotations "platform.karchistrate.dev/requires" | nospace | splitList "," | compact }}
-{{-         if not (hasKey $sets .) }}{{ fail (printf "%s requires %s, which doesn't exist" $name .) }}{{ end }}
 {{-         $_ := set $active . true }}
 {{-       end }}
 {{-     end }}
