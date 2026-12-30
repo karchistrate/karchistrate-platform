@@ -25,10 +25,10 @@ watchNamespaces: [kafka, ex-11-kafka-markets]
 watchAnyNamespace: false
 
 # The controller image is mirrored through GHCR. These fields form
-# ghcr.io/karchistrate/images/strimzi-kafka-operator:1.1.0.
+# ${settings.registry}/strimzi-kafka-operator:1.1.0.
 image:
-  registry: "ghcr.io"
-  repository: "karchistrate/images"
+  registry: "${settings.registryHost}"
+  repository: "${settings.registryPath}"
   name: "strimzi-kafka-operator"
   tag: "1.1.0"
 
@@ -54,8 +54,8 @@ operatorNetworkPolicy:
 # broker entry in images.yaml; Strimzi appends -kafka-4.3.0 from its image map.
 kafka:
   image:
-    registry: "ghcr.io"
-    repository: "karchistrate/images"
+    registry: "${settings.registryHost}"
+    repository: "${settings.registryPath}"
     name: "strimzi-kafka"
     tagPrefix: "1.1.0"
 
@@ -63,8 +63,8 @@ kafka:
 # not the chart's quay.io default.
 kafkaExporter:
   image:
-    registry: "ghcr.io"
-    repository: "karchistrate/images"
+    registry: "${settings.registryHost}"
+    repository: "${settings.registryPath}"
     name: "strimzi-kafka"
     tagPrefix: "1.1.0"
 
@@ -72,8 +72,8 @@ kafkaExporter:
 # on) runs from the same Kafka image too.
 cruiseControl:
   image:
-    registry: "ghcr.io"
-    repository: "karchistrate/images"
+    registry: "${settings.registryHost}"
+    repository: "${settings.registryPath}"
     name: "strimzi-kafka"
     tagPrefix: "1.1.0"
 

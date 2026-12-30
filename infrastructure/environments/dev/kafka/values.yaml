@@ -23,10 +23,10 @@ extraEnvs:
     value: "4000"
 
 # The controller image is mirrored to ECR. These fields form
-# 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-dev/strimzi-kafka-operator:1.1.0.
+# ${settings.registry}/strimzi-kafka-operator:1.1.0.
 image:
-  registry: "111122223333.dkr.ecr.us-east-1.amazonaws.com"
-  repository: "karchistrate-dev"
+  registry: "${settings.registryHost}"
+  repository: "${settings.registryPath}"
   name: "strimzi-kafka-operator"
   tag: "1.1.0"
 
@@ -59,8 +59,8 @@ operatorNetworkPolicy:
 # broker entry in images.yaml; Strimzi appends -kafka-4.3.0 from its image map.
 kafka:
   image:
-    registry: "111122223333.dkr.ecr.us-east-1.amazonaws.com"
-    repository: "karchistrate-dev"
+    registry: "${settings.registryHost}"
+    repository: "${settings.registryPath}"
     name: "strimzi-kafka"
     tagPrefix: "1.1.0"
 
