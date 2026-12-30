@@ -1,11 +1,11 @@
 # ---------------------------------------------------------------------------
 # jaeger-owned Keycloak OIDC client (dev) — Jaeger UI SSO through
-# jaeger-oauth2-proxy at https://jaeger.dev.example.com. Delivered by the jaeger
+# jaeger-oauth2-proxy at https://jaeger.${settings.domain}. Delivered by the jaeger
 # ApplicationSet (dev-jaeger-keycloak-client) into `keycloak`, the only place
 # the Keycloak operator reconciles clients.
 #
 # The client secret comes from the SAME AWS Secrets Manager property
-# oauth2-proxy reads (karchistrate-dev/jaeger oidc-client-secret) through the shared
+# oauth2-proxy reads (${settings.namePrefix}/jaeger oidc-client-secret) through the shared
 # `aws-secrets-manager` ClusterSecretStore — one source of truth.
 #
 # AUTHZ: Jaeger has no per-trace permissions; oauth2-proxy admits ONLY holders
@@ -33,7 +33,7 @@ spec:
         conversionStrategy: Default
         decodingStrategy: None
         metadataPolicy: None
-        key: karchistrate-dev/jaeger
+        key: ${settings.namePrefix}/jaeger
         property: oidc-client-secret
 ---
 apiVersion: k8s.keycloak.org/v2alpha1
@@ -48,7 +48,7 @@ spec:
   client:
     displayName: Jaeger (distributed tracing)
     enabled: true
-    appUrl: "https://jaeger.dev.example.com"
+    appUrl: "https://jaeger.${settings.domain}"
     auth:
       method: client-secret
       secretRef:
@@ -57,6 +57,6 @@ spec:
     loginFlows:
       - STANDARD
     redirectUris:
-      - "https://jaeger.dev.example.com/oauth2/callback"
+      - "https://jaeger.${settings.domain}/oauth2/callback"
     webOrigins:
-      - "https://jaeger.dev.example.com"
+      - "https://jaeger.${settings.domain}"

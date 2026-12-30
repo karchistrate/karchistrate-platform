@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------
 # jaeger networking (prod) — UI route + NetworkPolicies.
 #
-# EXPOSURE: https://jaeger.example.com (shared kgateway, TLS terminated at the
+# EXPOSURE: https://jaeger.${settings.domain} (shared kgateway, TLS terminated at the
 # gateway; hostname on the kgateway listener certificate + Route53)
 # -> jaeger-oauth2-proxy (Keycloak SSO) -> jaeger-query. OTLP ingest is
 # in-cluster only and NEVER published at the edge.
@@ -39,7 +39,7 @@ spec:
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - jaeger.example.com
+    - jaeger.${settings.domain}
   rules:
     - matches:
         - path:
@@ -65,7 +65,7 @@ spec:
       namespace: kgateway-system
       sectionName: http
   hostnames:
-    - jaeger.example.com
+    - jaeger.${settings.domain}
   rules:
     # Explicit default match — the CRD defaults it when omitted, causing a permanent Argo CD diff.
     - matches:

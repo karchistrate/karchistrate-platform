@@ -59,6 +59,7 @@ metadata:
     # <env>-applicationsets app creates this ApplicationSet only after every
     # lower wave's rollout finished. Wave 6: needs opensearch (storage), agentgateway.
     argocd.argoproj.io/sync-wave: "6"
+    platform.karchistrate.dev/requires: "agentgateway,cert-manager,keycloak,monitoring,opensearch,shared-infra"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: kind
@@ -81,54 +82,29 @@ spec:
           - name: kind-jaeger-prereq
             namespace: jaeger
             wave: "-2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/jaeger/manifests/prereq
           - name: kind-jaeger-certificates
             namespace: jaeger
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/jaeger/manifests
             directoryInclude: certificates.yaml
           - name: kind-jaeger-secrets
             namespace: jaeger
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/jaeger/manifests
             directoryInclude: external-secrets.yaml
           - name: kind-jaeger-keycloak-client
             namespace: keycloak
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/jaeger/manifests
             directoryInclude: keycloak-client.yaml
           - name: kind-jaeger-collector
             namespace: jaeger
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/jaeger
             releaseName: jaeger-collector
@@ -136,11 +112,6 @@ spec:
           - name: kind-jaeger-query
             namespace: jaeger
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/jaeger
             releaseName: jaeger-query
@@ -148,11 +119,6 @@ spec:
           - name: kind-jaeger-oauth2-proxy
             namespace: jaeger
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/jaeger/manifests
             directoryInclude: oauth2-proxy.yaml
@@ -160,11 +126,6 @@ spec:
           - name: kind-jaeger-networking
             namespace: jaeger
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/jaeger/manifests
             directoryInclude: networking.yaml
@@ -175,11 +136,6 @@ spec:
           - name: kind-jaeger-monitoring
             namespace: jaeger
             wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/products/jaeger/monitoring
             releaseName: jaeger-monitoring
@@ -187,11 +143,6 @@ spec:
           - name: kind-jaeger-agentgateway
             namespace: jaeger
             wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/jaeger/manifests/integrations
             directoryInclude: agentgateway.yaml
@@ -199,11 +150,6 @@ spec:
           - name: kind-jaeger-kgateway
             namespace: jaeger
             wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/jaeger/manifests/integrations
             directoryInclude: kgateway.yaml
@@ -229,39 +175,3 @@ spec:
   # Per-element fields (name, wave label, destination namespace, sources). The
   # sources block is conditional (helm multi-source vs path) — the only place
   # goTemplate control flow is legal, so it lives in this string patch.
-  templatePatch: |
-    metadata:
-      name: {{ .name }}
-      labels:
-        bootstrap.wave: "w{{ .wave }}"
-      annotations:
-        argocd.argoproj.io/sync-wave: "{{ .wave }}"
-    spec:
-      destination:
-        namespace: {{ .namespace }}
-      sources:
-        {{- if eq .type "helm" }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .chart }}
-          helm:
-            releaseName: {{ .releaseName }}
-            {{- if .valuesFile }}
-            valueFiles:
-              - $values/{{ .valuesFile }}
-            {{- end }}
-        {{- if .valuesFile }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          ref: {{ .valuesRef }}
-        {{- end }}
-        {{- else }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .path }}
-          {{- if .directoryInclude }}
-          directory:
-            recurse: false
-            include: {{ .directoryInclude }}
-          {{- end }}
-        {{- end }}
