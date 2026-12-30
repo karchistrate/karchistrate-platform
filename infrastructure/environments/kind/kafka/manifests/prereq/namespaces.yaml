@@ -10,7 +10,7 @@
 #                  - application namespace (ADR 0010): the workloads example
 #                    11-kafka-markets. Two charts render objects into it: Strimzi's
 #                    (RoleBindings, ../../values.yaml watchNamespaces) and Spark's
-#                    (its `spark` ServiceAccount). This tier comes first (wave 2,
+#                    (its `spark` ServiceAccount). This tier comes first (wave 3,
 #                    Spark is wave 4), so it owns the namespace: owned by Spark, a
 #                    fresh cluster would deadlock.
 # Source of truth for the Kafka namespaces + Argo CD RBAC.
