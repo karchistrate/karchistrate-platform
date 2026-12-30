@@ -17,8 +17,10 @@
 # edits), so re-running never drifts from what's committed:
 #   * namespace         -> keycloak-system
 #   * WATCH_NAMESPACE    -> keycloak            (JSON 6902 add)
-#   * operator image     -> GHCR mirror         (images: transformer)
-#   * RELATED_IMAGE_KEYCLOAK + imagePullPolicy  (strategic-merge patch)
+#   * imagePullPolicy    -> IfNotPresent        (strategic-merge patch)
+# The images stay upstream's here. infrastructure/environments/<env>/keycloak/
+# manifests/operator takes them from the installation's registry (docs/adr/0013),
+# and this script sets the versions there.
 #
 # Modeled on kind/scripts/update_keycloak.sh (the local toy installer), but
 # writes to the GitOps-vendored location and layers the mirror transforms.
@@ -36,7 +38,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-REGISTRY_FILE="$REPO_ROOT/infrastructure/registry.yaml"
 OPERATOR_IMAGES="$REPO_ROOT/infrastructure/images/keycloak-operator/images.yaml"
 SERVER_IMAGES="$REPO_ROOT/infrastructure/images/keycloak/images.yaml"
 OUTPUT_FILE="$REPO_ROOT/infrastructure/products/keycloak/operator/keycloak-operator.yaml"
@@ -46,22 +47,15 @@ WATCH_NS="keycloak"           # data-plane namespace the operator reconciles
 
 command -v kubectl >/dev/null 2>&1 || { echo "Error: kubectl is required."; exit 1; }
 command -v yq      >/dev/null 2>&1 || { echo "Error: yq is required.";      exit 1; }
-for f in "$REGISTRY_FILE" "$OPERATOR_IMAGES" "$SERVER_IMAGES"; do
+for f in "$OPERATOR_IMAGES" "$SERVER_IMAGES"; do
   [[ -f "$f" ]] || { echo "Error: required file missing: $f"; exit 1; }
 done
 
-# --- Resolve version + mirror image references from the tracked manifests -----
+# --- Resolve the versions from the tracked manifests --------------------------
 VERSION="${1:-$(yq -r '.images[0].tag' "$OPERATOR_IMAGES")}"
 SERVER_TAG="$(yq -r '.images[0].tag' "$SERVER_IMAGES")"
-TARGET_REGISTRY="$(yq -r '.registry.target' "$REGISTRY_FILE")"   # e.g. ghcr.io/karchistrate
-
-UPSTREAM_OPERATOR_IMAGE="quay.io/keycloak/keycloak-operator"
-MIRROR_OPERATOR_IMAGE="${TARGET_REGISTRY}/images/keycloak-operator"
-MIRROR_SERVER_IMAGE="${TARGET_REGISTRY}/images/keycloak:${SERVER_TAG}"
-
 echo "Keycloak Operator version : $VERSION"
-echo "Operator image (mirror)   : ${MIRROR_OPERATOR_IMAGE}:${VERSION}"
-echo "Server image  (mirror)    : ${MIRROR_SERVER_IMAGE}"
+echo "Keycloak server version   : $SERVER_TAG"
 echo "Install namespace         : $TARGET_NS  (watches: $WATCH_NS)"
 
 # --- Build the kustomize overlay in a temp dir --------------------------------
@@ -81,12 +75,6 @@ namespace: ${TARGET_NS}
 resources:
   - github.com/keycloak/keycloak-k8s-resources/kubernetes/cluster-wide?ref=${VERSION}
 
-# Repo convention: pull the operator controller image from the GHCR mirror.
-images:
-  - name: ${UPSTREAM_OPERATOR_IMAGE}
-    newName: ${MIRROR_OPERATOR_IMAGE}
-    newTag: "${VERSION}"
-
 patches:
   # Narrow the cluster-wide operator to WATCH only the keycloak data plane.
   - target:
@@ -98,7 +86,7 @@ patches:
         value:
           name: WATCH_NAMESPACE
           value: "${WATCH_NS}"
-  # Repo conventions: mirror the default server image + pin pull policy.
+  # Repo convention: pin the pull policy.
   - target:
       kind: Deployment
       name: keycloak-operator
@@ -113,9 +101,6 @@ patches:
             containers:
               - name: keycloak-operator
                 imagePullPolicy: IfNotPresent
-                env:
-                  - name: RELATED_IMAGE_KEYCLOAK
-                    value: ${MIRROR_SERVER_IMAGE}
   # Upstream hardcodes this (OpenShift-only) binding's SA subject to the
   # keycloak namespace; the kustomize namespace transformer leaves it. Correct
   # it to the operator's actual namespace so the binding is valid everywhere.
@@ -149,7 +134,8 @@ mkdir -p "$(dirname "$OUTPUT_FILE")"
 # Source : github.com/keycloak/keycloak-k8s-resources//kubernetes/cluster-wide?ref=${VERSION}
 # Transforms applied by the vendoring script (kustomize, not hand edits):
 #   * namespace -> keycloak-system; operator WATCHES keycloak (WATCH_NAMESPACE)
-#   * operator image + RELATED_IMAGE_KEYCLOAK -> GHCR mirror; pull IfNotPresent
+#   * imagePullPolicy IfNotPresent
+# The images are upstream's. environments/<env>/keycloak/manifests/operator takes them from the installation's registry.
 #
 # CRD LIFECYCLE: upgrading may change the bundled k8s.keycloak.org CRDs. Follow
 # the upstream CRD-upgrade procedure and keep this at sync-wave "0". See
@@ -158,6 +144,11 @@ mkdir -p "$(dirname "$OUTPUT_FILE")"
 EOF
   cat "$RENDERED"
 } >"$OUTPUT_FILE"
+
+# --- The versions of the images that the environments use ----------------------
+for f in "$REPO_ROOT"/infrastructure/environments/*/keycloak/manifests/operator/kustomization.yaml; do
+  sed -i.bak -E "s|^(    newTag: ).*|\\1\"$VERSION\"|; s|(/keycloak:).*|\\1$SERVER_TAG|" "$f" && rm "$f.bak"
+done
 
 # --- Sanity check -------------------------------------------------------------
 yq -e '.' "$OUTPUT_FILE" >/dev/null

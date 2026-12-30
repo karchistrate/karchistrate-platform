@@ -46,9 +46,9 @@ spec:
         # PLACEHOLDER — replace via KeycloakOIDCClient/secretRef (AWS SM) in prod.
         secret: change-me-argocd-oidc-client-secret
         redirectUris:
-          - "https://argocd.example.com/auth/callback"
+          - "https://argocd.${settings.domain}/auth/callback"
         webOrigins:
-          - "https://argocd.example.com"
+          - "https://argocd.${settings.domain}"
         protocolMappers:
           - name: groups
             protocol: openid-connect

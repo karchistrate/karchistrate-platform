@@ -6,7 +6,7 @@
 # independent CloudNativePG cluster `keycloak-db` in this same namespace.
 #
 # dev differs from kind: image from the ECR mirror; public hostname
-# iam.dev.example.com. DB credentials + first admin come from the ESO-
+# iam.${settings.domain}. DB credentials + first admin come from the ESO-
 # materialised secrets (sourced from AWS Secrets Manager, manifests/db-secrets.yaml).
 # ---------------------------------------------------------------------------
 apiVersion: k8s.keycloak.org/v2beta1
@@ -32,7 +32,7 @@ spec:
             topologyKey: kubernetes.io/hostname
 
   # Mirrored Keycloak server image (ECR).
-  image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-dev/keycloak:26.7.3
+  image: ${settings.registry}/keycloak:26.7.3
 
   # PostgreSQL backing store — the dedicated CNPG primary (keycloak-db-rw).
   db:
@@ -71,7 +71,7 @@ spec:
     httpEnabled: true
 
   hostname:
-    hostname: iam.dev.example.com
+    hostname: iam.${settings.domain}
     strict: false
     strictBackchannel: false
 
