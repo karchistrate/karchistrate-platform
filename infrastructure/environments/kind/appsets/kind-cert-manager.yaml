@@ -32,6 +32,7 @@ metadata:
     # whose webhook certificate cert-manager issues, and CNPG) and then the
     # product tiers.
     argocd.argoproj.io/sync-wave: "-2"
+    platform.karchistrate.dev/requires: ""
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: kind
@@ -53,21 +54,11 @@ spec:
           - name: kind-cert-manager-prereq
             namespace: cert-manager
             wave: "-2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/cert-manager/manifests/prereq
           - name: kind-cert-manager-cert-manager
             namespace: cert-manager
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/cert-manager
             releaseName: cert-manager
@@ -75,11 +66,6 @@ spec:
           - name: kind-cert-manager-trust-manager
             namespace: cert-manager
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/trust-manager
             releaseName: trust-manager
@@ -87,11 +73,6 @@ spec:
           - name: kind-cert-manager-pki
             namespace: cert-manager
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: kind
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/kind/cert-manager/manifests/pki
   template:
@@ -116,39 +97,3 @@ spec:
   # Per-element fields (name, wave label, destination namespace, sources). The
   # sources block is conditional (helm multi-source vs path) — the only place
   # goTemplate control flow is legal, so it lives in this string patch.
-  templatePatch: |
-    metadata:
-      name: {{ .name }}
-      labels:
-        bootstrap.wave: "w{{ .wave }}"
-      annotations:
-        argocd.argoproj.io/sync-wave: "{{ .wave }}"
-    spec:
-      destination:
-        namespace: {{ .namespace }}
-      sources:
-        {{- if eq .type "helm" }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .chart }}
-          helm:
-            releaseName: {{ .releaseName }}
-            {{- if .valuesFile }}
-            valueFiles:
-              - $values/{{ .valuesFile }}
-            {{- end }}
-        {{- if .valuesFile }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          ref: {{ .valuesRef }}
-        {{- end }}
-        {{- else }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .path }}
-          {{- if .directoryInclude }}
-          directory:
-            recurse: false
-            include: {{ .directoryInclude }}
-          {{- end }}
-        {{- end }}

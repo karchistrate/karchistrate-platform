@@ -6,10 +6,10 @@
 # The CA is generated on each machine, so it can't live in Git:
 # kind/scripts/deploy-kgateway.sh seeds Secret cert-manager/kind-gateway-ca
 # (certificate only) before Argo CD starts. The CA is name-constrained to
-# kind.karchistrate.dev, so trusting it in addition to the public roots is safe
+# ${settings.domain}, so trusting it in addition to the public roots is safe
 # even where Let's Encrypt serves the gateway.
 #
-# In-cluster OIDC clients of https://iam.kind.karchistrate.dev mount the
+# In-cluster OIDC clients of https://iam.${settings.domain} mount the
 # ConfigMap: Go clients add it with SSL_CERT_DIR=/etc/ssl/certs:<mount>
 # (Argo Workflows, Grafana, kagent and the oauth2-proxies), OpenSearch
 # Dashboards with NODE_EXTRA_CA_CERTS. argocd is excluded: Argo CD starts

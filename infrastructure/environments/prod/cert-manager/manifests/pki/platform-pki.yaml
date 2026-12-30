@@ -50,7 +50,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
 spec:
   isCA: true
-  commonName: karchistrate-prod-platform-internal-ca
+  commonName: ${settings.namePrefix}-platform-internal-ca
   subject:
     organizations: ["karchistrate"]
     organizationalUnits: ["platform"]

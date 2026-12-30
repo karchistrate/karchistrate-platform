@@ -20,14 +20,14 @@ global:
 
 replicaCount: 1
 # ACME DNS-01 (kind/scripts/public-tls.yaml): kind's upstream resolver (Docker
-# Desktop) answers SOA queries under kind.karchistrate.dev with NXDOMAIN or times
+# Desktop) answers SOA queries under ${settings.domain} with NXDOMAIN or times
 # out, so cert-manager cannot find the zone. Check propagation through public
 # resolvers instead.
 extraArgs:
   - --dns01-recursive-nameservers=1.1.1.1:53,8.8.8.8:53
   - --dns01-recursive-nameservers-only
 image:
-  repository: "ghcr.io/karchistrate/images/cert-manager-controller"
+  repository: "${settings.registry}/cert-manager-controller"
   tag: "v1.21.3"
 resources:
   requests: { cpu: 10m, memory: 64Mi }
@@ -43,7 +43,7 @@ prometheus:
 webhook:
   replicaCount: 1
   image:
-    repository: "ghcr.io/karchistrate/images/cert-manager-webhook"
+    repository: "${settings.registry}/cert-manager-webhook"
     tag: "v1.21.3"
   resources:
     requests: { cpu: 10m, memory: 32Mi }
@@ -52,7 +52,7 @@ webhook:
 cainjector:
   replicaCount: 1
   image:
-    repository: "ghcr.io/karchistrate/images/cert-manager-cainjector"
+    repository: "${settings.registry}/cert-manager-cainjector"
     tag: "v1.21.3"
   resources:
     requests: { cpu: 10m, memory: 64Mi }
@@ -60,10 +60,10 @@ cainjector:
 
 acmesolver:
   image:
-    repository: "ghcr.io/karchistrate/images/cert-manager-acmesolver"
+    repository: "${settings.registry}/cert-manager-acmesolver"
     tag: "v1.21.3"
 
 startupapicheck:
   image:
-    repository: "ghcr.io/karchistrate/images/cert-manager-startupapicheck"
+    repository: "${settings.registry}/cert-manager-startupapicheck"
     tag: "v1.21.3"
