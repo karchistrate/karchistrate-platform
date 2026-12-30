@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# Step 0.7: public DNS + Let's Encrypt TLS for *.kind.karchistrate.dev.
+# Step 0.7: public DNS + Let's Encrypt TLS for *.<domain>.
 #
-#   1. Upserts the DNS-only (not proxied) A record *.kind.karchistrate.dev -> the
+#   1. Upserts the DNS-only (not proxied) A record *.<domain> -> the
 #      kind host's LAN IP in Cloudflare.
 #   2. Stores the token as Secret cert-manager/cloudflare-dns-api-token.
 #   3. Applies public-tls.yaml (ClusterIssuer letsencrypt-dns01-cloudflare + the

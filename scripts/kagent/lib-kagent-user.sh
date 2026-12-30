@@ -16,8 +16,8 @@
 # KAGENT_PF_PID and removes the dir. The port-forward bypasses agentgateway's
 # `kagent-user` check on the UI path; the controller and every downstream check
 # still apply.
-# Env: KUBECONFIG (honoured), ISSUER (default https://iam.kind.karchistrate.dev/realms/platform),
-#      REDIRECT_URI (default https://kagent.kind.karchistrate.dev/oauth2/callback)
+# Env: KUBECONFIG (honoured), ISSUER (default https://iam.<domain>/realms/platform),
+#      REDIRECT_URI (default https://kagent.<domain>/oauth2/callback)
 # ---------------------------------------------------------------------------
 
 # shellcheck source=SCRIPTDIR/../lib/settings.sh

@@ -13,8 +13,8 @@
 # Usage:
 #   scripts/substrate/substrate-token.sh [issuer] | kubectl ate --token-file=- get atespaces
 #   SUBSTRATE_TOKEN_SUB=1 scripts/substrate/substrate-token.sh   # print your `sub` instead
-# issuer default: https://iam.kind.karchistrate.dev/realms/platform (kind; -k for the
-# self-signed dev certificate on *.kind.karchistrate.dev issuers only).
+# issuer default: https://iam.<domain>/realms/platform (kind; -k for the
+# self-signed dev certificate on *.<domain> issuers only).
 # ---------------------------------------------------------------------------
 set -euo pipefail
 

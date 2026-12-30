@@ -36,6 +36,9 @@ REGISTRY_FILE="$REPO_ROOT/infrastructure/registry.yaml"
 OP_CHART="$CHARTS/cloudnative-pg-operator"
 OP_VALUES="$PROD_DIR/operator-values.yaml"
 
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/settings.sh"
+export SETTINGS_ENVIRONMENT="$ENVIRONMENT"
 for f in "$OP_CHART/Chart.yaml" "$OP_VALUES" "$REGISTRY_FILE"; do
   [[ -f "$f" ]] || { echo "Error: required file missing: $f"; exit 1; }
 done
@@ -85,7 +88,7 @@ ensure_pull_secret cnpg-system
 # --- 1) Prereq bundle (namespace + Argo CD controller RBAC) ------------------
 apply_if_present() {
   local f="$1"
-  if [[ -f "$f" ]]; then kubectl apply -f "$f"; else echo "    (skip: $(basename "$f") not present for $ENVIRONMENT)"; fi
+  if [[ -f "$f" ]]; then fill "$f" | kubectl apply -f -; else echo "    (skip: $(basename "$f") not present for $ENVIRONMENT)"; fi
 }
 echo "==> Applying prereq (cnpg-system namespace + Argo CD RBAC)..."
 apply_if_present "$MANIFESTS/prereq/namespaces.yaml"
@@ -95,7 +98,7 @@ apply_if_present "$MANIFESTS/prereq/argocd-rbac.yaml"
 echo "==> Installing CloudNativePG operator (chart)..."
 helm upgrade --install cloudnative-pg "$OP_CHART" \
   --namespace cnpg-system --create-namespace \
-  -f "$OP_VALUES" --wait
+  -f <(fill "$OP_VALUES") --wait
 
 echo "Done. The CloudNativePG operator is running in cnpg-system and watches all"
 echo "namespaces. Deploy application-owned clusters with the cloudnative-pg-cluster"

@@ -10,11 +10,11 @@
 #
 # Usage:
 #   TOKEN=$(scripts/spark/spark-connect-token.sh [issuer])   # prompts on stderr
-#   pyspark --remote "sc://spark-connect.kind.karchistrate.dev:443/;use_ssl=true;token=$TOKEN"
-# issuer default: https://iam.kind.karchistrate.dev/realms/platform (kind). kind uses the
+#   pyspark --remote "sc://spark-connect.<domain>:443/;use_ssl=true;token=$TOKEN"
+# issuer default: https://iam.<domain>/realms/platform (kind). kind uses the
 # kgateway cert from the local kind CA: export GRPC_DEFAULT_SSL_ROOTS_FILE_PATH=$TLS_DIR/ca.crt
 # for the gRPC client; this script passes -k (KIND ONLY) when the issuer is
-# *.kind.karchistrate.dev.
+# *.<domain>.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 

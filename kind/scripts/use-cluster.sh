@@ -3,8 +3,8 @@
 # Switch this workstation between the LOCAL kind cluster (deploy-kind*.sh on
 # this machine) and the REMOTE kind cluster (same scripts run on the server).
 #
-#   use-cluster.sh local          kubectl -> ~/.kube/config_kind,   *.kind.karchistrate.dev -> 127.0.0.1
-#   use-cluster.sh remote         kubectl -> ~/.kube/config-remote, *.kind.karchistrate.dev -> $KIND_REMOTE_IP
+#   use-cluster.sh local          kubectl -> ~/.kube/config_kind,   *.<domain> -> 127.0.0.1
+#   use-cluster.sh remote         kubectl -> ~/.kube/config-remote, *.<domain> -> $KIND_REMOTE_IP
 #   use-cluster.sh fetch-remote   copy the server's kubeconfig into ~/.kube/config-remote
 #                                 (run after every re-bootstrap of the remote cluster)
 #   use-cluster.sh trust-ca [local|remote]

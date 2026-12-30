@@ -3,7 +3,7 @@
 #
 # Jaeger v2 distributed tracing: the vendored jaeger chart rendered TWICE in
 # namespace `jaeger` (no operator, no CRDs), storing traces in the
-# platform-SHARED OpenSearch cluster, UI behind Keycloak at https://jaeger.dev.example.com.
+# platform-SHARED OpenSearch cluster, UI behind Keycloak at https://jaeger.<domain>.
 #
 #   wave -2  prereq            namespace jaeger (trust-bundle label), Argo CD
 #                              RBAC (jaeger; ListenerPolicies in kgateway-system)
@@ -17,7 +17,7 @@
 #   wave  1  query             jaeger-query: UI/API (OpenSearch read, Prometheus
 #                              for the Monitor tab)
 #   wave  1  oauth2-proxy      Keycloak sign-in (realm role jaeger-viewer)
-#   wave  2  networking        https://jaeger.dev.example.com route + NetworkPolicies
+#   wave  2  networking        https://jaeger.<domain> route + NetworkPolicies
 #                              (OTLP producer allow-list)
 #   wave  3  monitoring        ServiceMonitors + alerts + Prometheus ingress
 #                              (only if the monitoring tier's CRDs exist)
@@ -40,7 +40,7 @@
 #   - dev-shared-infra.yaml   External Secrets Operator
 #   - dev-keycloak.yaml       realm `platform` (jaeger-viewer role, jaeger-users)
 # Optional: dev-monitoring.yaml, dev-agentgateway.yaml (wave-3 elements);
-# kgateway is out-of-band (environments/dev/README.md); jaeger.dev.example.com must be on
+# kgateway is out-of-band (environments/dev/README.md); jaeger.<domain> must be on
 # its listener certificate + Route53.
 # Secrets: AWS Secrets Manager entry karchistrate-dev/jaeger (oidc-client-secret,
 # cookie-secret) via the shared ClusterSecretStore. Realm role/group reach an

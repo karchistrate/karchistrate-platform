@@ -13,11 +13,11 @@
 #
 # Usage:
 #   export ARCTL_API_TOKEN=$(scripts/agentregistry/agentregistry-token.sh [issuer])  # prompts on stderr
-#   arctl --registry-url https://agentregistry.kind.karchistrate.dev get servers
-# issuer default: https://iam.kind.karchistrate.dev/realms/platform (kind). KIND ONLY: the edge
+#   arctl --registry-url https://agentregistry.<domain> get servers
+# issuer default: https://iam.<domain>/realms/platform (kind). KIND ONLY: the edge
 # cert comes from the local kind CA, so point Go at it for arctl
 # (SSL_CERT_FILE=$TLS_DIR/ca.crt, Linux/WSL; see use-cluster.sh trust-ca); this script passes -k when the
-# issuer is *.kind.karchistrate.dev.
+# issuer is *.<domain>.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 

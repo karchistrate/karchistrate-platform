@@ -22,7 +22,7 @@
 #   wave  1  kube-prometheus-stack  Prometheus, Alertmanager, Grafana,
 #                                   exporters, rules, default dashboards
 #   wave  2  servicemonitors        cert-manager ServiceMonitor
-#   wave  2  networking             https://grafana.dev.example.com route +
+#   wave  2  networking             https://grafana.<domain> route +
 #                                   NetworkPolicies
 #
 # Other tiers' monitoring elements (spark, polaris: PodMonitors, ServiceMonitors,

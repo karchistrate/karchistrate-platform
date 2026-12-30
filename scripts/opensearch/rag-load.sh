@@ -3,7 +3,7 @@
 # Load documents into the RAG knowledge base (rag-platform) through Kafka.
 #
 #   files ──chunk──▶ JSON lines ──▶ Kafka topic rag-documents (OAUTHBEARER via
-#   kafka-oauth.kind.karchistrate.dev) ──▶ Data Prepper ──▶ OpenSearch rag-platform (the index's
+#   kafka-oauth.<domain>) ──▶ Data Prepper ──▶ OpenSearch rag-platform (the index's
 #   ingest pipeline adds the `embedding`)
 #
 # Each file becomes one document: document_id = slug of its path, title = its
@@ -27,13 +27,13 @@
 #
 # Env (Kafka):
 #   KAFKA_TOPIC=rag-documents
-#   KAFKA_BOOTSTRAP=kafka-oauth.kind.karchistrate.dev:9095   KAFKA_BROKER_HOSTS="kafka-oauth-broker-0.kind.karchistrate.dev ..."
+#   KAFKA_BOOTSTRAP=kafka-oauth.<domain>:9095   KAFKA_BROKER_HOSTS="kafka-oauth-broker-0.<domain> ..."
 #   GATEWAY_IP=127.0.0.1        where kgateway publishes :443/:9095 (another host's IP for a remote kind)
 #   KAFKA_CLIENT_ID=kafka-app   Keycloak client used as the Kafka principal (needs Write on the topic:
 #                               KafkaUser ACLs, or scripts/local/identities.sh kafka_user)
 #   KAFKA_CLIENT_SECRET         default: Secret keycloak/<client>-oidc-client, key client-secret
-#   TOKEN_ENDPOINT=https://iam.kind.karchistrate.dev/realms/platform/protocol/openid-connect/token
-#   IAM_HOST=iam.kind.karchistrate.dev          TLS name of the token endpoint (its cert is trusted for the token call)
+#   TOKEN_ENDPOINT=https://iam.<domain>/realms/platform/protocol/openid-connect/token
+#   IAM_HOST=iam.<domain>          TLS name of the token endpoint (its cert is trusted for the token call)
 #   KAFKA_NAMESPACE=kafka  KAFKA_CLUSTER=kafka   (broker CA: Secret <cluster>-cluster-ca-cert)
 #   KAFKA_IMAGE=ghcr.io/karchistrate/images/strimzi-kafka:1.1.0-kafka-4.3.0
 # Env (verify):

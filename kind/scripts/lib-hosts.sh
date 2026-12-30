@@ -6,7 +6,7 @@
 #
 #   # BEGIN karchistrate (managed by kind/scripts)
 #   # mode: local
-#   127.0.0.1   iam.kind.karchistrate.dev
+#   127.0.0.1   iam.<domain>
 #   ...
 #   # END karchistrate
 #
@@ -15,7 +15,7 @@
 # single source of truth. Older markers (archistrate, archistrate-kind,
 # devenv-kind) and pre-0.6b `*.local` aliases are replaced too.
 #
-# Public DNS also maps *.kind.karchistrate.dev to the karchistrate.dev owner's
+# Public DNS also maps *.<domain> to the karchistrate.dev owner's
 # kind host on their LAN; everyone else needs this block.
 #
 # Env: HOSTS_FILE (default /etc/hosts; tests point it at a scratch file, which
@@ -66,7 +66,7 @@ KIND_HOSTNAMES=(
     "ex-05-edge.$KIND_DOMAIN"
 )
 
-# Prints the baseline names plus every concrete *.kind.karchistrate.dev hostname
+# Prints the baseline names plus every concrete *.<domain> hostname
 # on the cluster's Gateway listeners and HTTP/gRPC/TLS routes (when reachable),
 # sorted and unique.
 kind_gateway_hostnames() {
