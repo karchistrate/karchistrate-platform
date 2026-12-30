@@ -166,6 +166,11 @@ for f in "${VALUES_FILES[@]}"; do HELM_ARGS+=(-f "$f"); done
 if [[ -n "$TARGET_REVISION" ]]; then
   HELM_ARGS+=(--set-string "global.settings.revision=$TARGET_REVISION")
 fi
+# On a cluster that already runs: what is OutOfSync before the change.
+OUT_OF_SYNC=""
+if kubectl -n argocd get applications.argoproj.io "$ENVIRONMENT-applicationsets" >/dev/null 2>&1; then
+  OUT_OF_SYNC="$("$SCRIPT_DIR/sync-changed-apps.sh" list)"
+fi
 echo "==> helm ${HELM_ARGS[*]}"
 helm "${HELM_ARGS[@]}"
 
@@ -177,6 +182,8 @@ kubectl -n argocd rollout status deploy/argocd-server --timeout=300s
 # step lasts until the last ApplicationSet wave has started (~30 min on a fresh
 # kind build).
 "$SCRIPT_DIR/seed-secrets.sh" "$ENVIRONMENT"
+
+if [[ -n "$OUT_OF_SYNC" ]]; then "$SCRIPT_DIR/sync-changed-apps.sh" sync "$ENVIRONMENT" "$OUT_OF_SYNC"; fi
 
 echo "Done. Argo CD manages the environment from Git, through the root Application ${ENVIRONMENT}-applicationsets:"
 echo "  merge a change and it is deployed. Run this script again only for a changed setting or selection."
