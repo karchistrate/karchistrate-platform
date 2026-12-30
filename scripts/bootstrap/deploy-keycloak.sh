@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
 # Seed the keycloak tier's OUT-OF-BAND secrets (standalone; normally automatic:
-# scripts/argocd/deploy-applicationsets.sh runs it when kind-keycloak.yaml is
+# scripts/bootstrap/seed-secrets.sh runs it when kind-keycloak.yaml is
 # active).
 #
 # Generates each value ONCE into Secret keycloak/keycloak-local-vault, which the

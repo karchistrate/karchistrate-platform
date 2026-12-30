@@ -4,7 +4,7 @@
 #
 # Namespaces + Argo CD controller RBAC are GitOps sync-wave "-2" prerequisites
 # (environments/<env>/jaeger/manifests/prereq), rendered by the jaeger
-# ApplicationSet. scripts/argocd/deploy-applicationsets.sh auto-runs this seeder
+# ApplicationSet. scripts/bootstrap/seed-secrets.sh auto-runs this seeder
 # when kind-jaeger.yaml is active, so run it by hand only to (re)seed.
 #
 # It WAITS for the prereq wave to create the

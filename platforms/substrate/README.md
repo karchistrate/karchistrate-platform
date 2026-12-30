@@ -9,7 +9,7 @@ an actor sends. **kagent 1.0 runs every Agent as a substrate actor.**
 | --- | --- |
 | Distribution | `kagent-dev/substrate` **v1.0.1**, four Helm charts from `oci://ghcr.io/kagent-dev/substrate/helm` |
 | Namespaces | `ate-system` (control plane, its DB) · `podcertificate-controller-system` (pod certificate signer) |
-| Delivery | `environments/<env>/applicationsets/<env>-substrate.yaml` |
+| Delivery | `environments/<env>/appsets/<env>-substrate.yaml` |
 | Kubernetes floor | **1.37**. PodCertificateRequest + ClusterTrustBundle are GA there (kind node image, EKS `kubernetes_version`) |
 | Data-plane model | **Shared operator, app-owned instances**: one control plane per cluster; each consumer owns its `WorkerPool`s and atespaces |
 
@@ -395,7 +395,7 @@ dev|prod` **before** syncing dev/prod, so new gVisor versions are in S3.
 - **Changing JWT providers.** Edit `manifests/bootstrap/providers.json` and
   sync. The bootstrap Job rewrites the ConfigMap and restarts ate-api-server.
 - **kind.** `scripts/bootstrap/deploy-substrate.sh kind` seeds the vault and
-  the Keycloak CA. It runs automatically from `deploy-applicationsets.sh`.
+  the Keycloak CA. It runs automatically from `seed-secrets.sh`.
   `scripts/bootstrap/sync-keycloak-realm.sh kind` enables the client's device
   grant.
 

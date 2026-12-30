@@ -3,7 +3,7 @@
 kagent delivered as a **vendored Helm chart** (`infrastructure/charts/kagent`,
 **1.0.0**) + a **dedicated CloudNativePG database** + **Keycloak SSO via the
 bundled oauth2-proxy**, wired into **Argo CD** as its own tier
-([`kind-kagent` ApplicationSet](../../infrastructure/environments/kind/applicationsets/kind-kagent.yaml)).
+([`kind-kagent` ApplicationSet](../../infrastructure/environments/kind/appsets/kind-kagent.yaml)).
 kagent is the platform's **agent framework**: the controller compiles Agents
 (an `AgentTemplate` + a platform `Harness`) into immutable revisions and runs
 every Agent as an **[Agent Substrate](../substrate/README.md) actor** (gVisor
@@ -643,7 +643,7 @@ infrastructure/
 │       ├── storage.yaml                                  # kagent-db local PVs
 │       └── networking.yaml                               # HTTPRoute kagent.kind.karchistrate.dev + HTTP→HTTPS
 ├── products/kagent/db-setup/                             # Job + vendored upstream setup.sql
-├── environments/kind/applicationsets/kind-kagent.yaml    # the kagent tier
+├── environments/kind/appsets/kind-kagent.yaml    # the kagent tier
 └── environments/kind/keycloak/manifests/realm-import.yaml # argocd OIDC client (kagent owns its own, see kagent manifests)
 scripts/bootstrap/deploy-kagent.sh                        # standalone vault seeder (OpenAI key, OIDC, DB passwords)
 ```

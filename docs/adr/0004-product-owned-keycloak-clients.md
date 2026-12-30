@@ -31,7 +31,7 @@ Each product **owns its client registration**:
 * `KeycloakOIDCClient` has no protocol-mapper field. Products that authorize on groups request the built-in
   `microprofile-jwt` scope (realm roles in `groups`), and their roles and groups go in the realm import.
 * `KeycloakRealmImport` only creates realms, so changes to an existing realm need `sync-keycloak-realm.sh`. It runs
-  automatically with `--if-ready` from `deploy-applicationsets.sh`.
+  automatically with `--if-ready` from `seed-secrets.sh`.
 * Each PR that adds or changes a client must also update
   [platforms/keycloak/README.md](../../platforms/keycloak/README.md) and [AUTH.md](../../infrastructure/AUTH.md), so
   the identity tier keeps a full record of who depends on the realm.

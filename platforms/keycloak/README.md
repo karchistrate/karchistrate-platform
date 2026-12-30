@@ -184,7 +184,7 @@ namespaces, the gateway — is denied.
 ## Argo CD delivery: isolated tier, two projects
 
 Keycloak is kept in its **own** ApplicationSet
-([kind-keycloak.yaml](../../infrastructure/environments/kind/applicationsets/kind-keycloak.yaml))
+([kind-keycloak.yaml](../../infrastructure/environments/kind/appsets/kind-keycloak.yaml))
 so the root of trust has an independent, reviewable pipeline. The three tiers the
 environment brings up are exactly:
 
@@ -570,7 +570,7 @@ scripts/bootstrap/sync-keycloak-realm.sh kind             # apply (dev | prod fo
 | client **service accounts** (from `environments/<env>/*/manifests/**/keycloak-client*.yaml`) | for each `KeycloakOIDCClient` whose `loginFlows` contain `SERVICE_ACCOUNT`: grant the realm roles in its `platform.karchistrate.dev/service-account-realm-roles` annotation to its service account (and enable the service account if it isn't). Needed because Keycloak 26.7's client admin API v2 (used by the operator) exposes `serviceAccountRoles` **read-only**. Clients not created yet are skipped (re-run later); unknown roles are reported |
 | client registration, realm settings, deletions | **not managed** — clients are product-owned `KeycloakOIDCClient`s (plus the bootstrap `argocd` client); remove stale roles/groups/grants by hand |
 
-`scripts/argocd/deploy-applicationsets.sh` (and therefore `deploy-argo-cd.sh`)
+`scripts/bootstrap/seed-secrets.sh` (and therefore `deploy-argo-cd.sh`)
 runs it automatically with `--if-ready`, which is a quick no-op when Keycloak or
 the realm isn't up yet. A fresh realm is already complete from the import —
 **except client service-account roles**: run the script once more after Argo CD
@@ -664,7 +664,7 @@ infrastructure/
 │       ├── keycloak-instance.yaml                        # Keycloak CR (2 replicas)
 │       ├── networking.yaml                               # HTTPRoute iam.kind.karchistrate.dev
 │       └── realm-import.yaml                             # argocd OIDC client + argocd-admins; argo-workflows-admin role/group
-├── environments/kind/applicationsets/kind-keycloak.yaml  # the isolated tier
+├── environments/kind/appsets/kind-keycloak.yaml  # the isolated tier
 └── bootstrap/
     ├── templates/additional-projects.yaml                # generic scoped AppProjects
     └── ../environments/kind/bootstrap/values.yaml        # keycloak-tenant project + Argo CD OIDC

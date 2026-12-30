@@ -11,7 +11,7 @@ entry in environments/<env>/bootstrap/values.yaml.
 Each entry:
   name                        (required) AppProject metadata.name
   description                 (optional)
-  sourceRepos                 (optional) list; defaults to [global.repoURL]
+  sourceRepos                 (optional) list; defaults to [global.settings.repoURL]
   destinationNamespaces       (required) list of allowed namespaces
   clusterResourceWhitelist    (optional) list of {group,kind}; DEFAULT [] (none)
   namespaceResourceWhitelist  (optional) list; DEFAULT [{group: "*", kind: "*"}]
@@ -33,7 +33,7 @@ spec:
     {{- with $proj.sourceRepos }}
     {{- toYaml . | nindent 4 }}
     {{- else }}
-    - {{ $.Values.global.repoURL | quote }}
+    - {{ $.Values.global.settings.repoURL | quote }}
     {{- end }}
   destinations:
     {{- range $ns := $proj.destinationNamespaces }}

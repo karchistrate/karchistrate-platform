@@ -148,6 +148,6 @@ infrastructure/
   products/polaris/config-job/          polaris_config.py + Job + tests/
   products/polaris/monitoring/          Grafana dashboard JSON
   environments/<env>/polaris/           polaris-values.yaml, db-cluster-values.yaml, manifests/
-  environments/<env>/applicationsets/<env>-polaris.yaml
+  environments/<env>/appsets/<env>-polaris.yaml
 scripts/bootstrap/deploy-polaris.sh     kind vault seeder (root secret, token-broker RSA pair, /etc/hosts)
 ```

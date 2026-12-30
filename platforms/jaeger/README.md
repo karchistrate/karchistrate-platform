@@ -343,8 +343,8 @@ the fallback if Prometheus is ever removed.
 # the edge Gateway proxy. HTTPRoutes and the jaeger ListenerPolicy (category
 # `kgateway`, not `all`) survive its `kubectl delete all` cleanup.
 kind/scripts/deploy-kgateway.sh
-# Push the branch, then let the self-managed root pick up kind-jaeger.yaml (or):
-scripts/argocd/deploy-applicationsets.sh kind     # also runs deploy-jaeger.sh (vault + /etc/hosts)
+# Merge: the root Application picks up kind-jaeger.yaml. Then:
+scripts/bootstrap/seed-secrets.sh kind            # runs deploy-jaeger.sh (vault)
 scripts/bootstrap/sync-keycloak-realm.sh kind     # jaeger-viewer / jaeger-users on an existing realm
 kind/scripts/use-cluster.sh local                 # (or remote) refreshes the *.kind.karchistrate.dev hosts block
 ```
@@ -447,7 +447,7 @@ infrastructure/
   images/jaeger/images.yaml                     jaeger 2.23.0 (oauth2-proxy reused)
   products/jaeger/monitoring/                   ServiceMonitors, PrometheusRule, Prometheus ingress
   environments/<env>/jaeger/                    collector-values.yaml, query-values.yaml, manifests/
-  environments/<env>/applicationsets/<env>-jaeger.yaml
+  environments/<env>/appsets/<env>-jaeger.yaml
   environments/<env>/opensearch/manifests/      security (roles), networking, config 41-ism (cross-tier)
   environments/<env>/keycloak/manifests/realm-import.yaml   jaeger-viewer / jaeger-users
   environments/<env>/{kagent,substrate}/        OTLP trace exporters (consumers)

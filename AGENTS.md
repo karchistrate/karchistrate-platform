@@ -9,7 +9,8 @@ Read [README.md](README.md) for the overview. This file is the operating manual.
 | Path | What |
 |---|---|
 | `infrastructure/environments/<env>/<product>/` | Per-environment values and `manifests/` (incl. `prereq/`) |
-| `infrastructure/environments/<env>/applicationsets/` | One static ApplicationSet per product tier ([ADR 0002](docs/adr/0002-static-applicationsets.md)) |
+| `infrastructure/environments/<env>/settings.yaml` | What differs between installations: domain, name prefix, registry, Git repo. Files use `${settings.domain}` ([ADR 0013](docs/adr/0013-installation-settings-and-product-dependencies.md)) |
+| `infrastructure/environments/<env>/appsets/` | One static ApplicationSet per product tier ([ADR 0002](docs/adr/0002-static-applicationsets.md)). The chart around them (`environments/templates/`) adds the settings, the sources and the `templatePatch` |
 | `infrastructure/bootstrap/` | The Argo CD bootstrap chart, the one manual step |
 | `infrastructure/charts/`, `chart-patches/`, `registry.yaml` | Vendored charts, their local patches, and version pins ([ADR 0005](docs/adr/0005-vendored-charts-and-patch-policy.md)) |
 | `infrastructure/images/<component>/images.yaml` | Image tags/digests; a `Dockerfile` beside it if the platform builds it |

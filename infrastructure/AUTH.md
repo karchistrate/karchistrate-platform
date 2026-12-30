@@ -1257,7 +1257,7 @@ See [platforms/cert-manager/README.md](../platforms/cert-manager/README.md) (CA 
 - Realm import is bootstrap-only. Existing realms are reconciled by the
   imperative `scripts/bootstrap/sync-keycloak-realm.sh <env>` (roles, groups,
   `microprofile-jwt` scope mappings, kind users; additive and idempotent; auto-run
-  with `--if-ready` by `deploy-applicationsets.sh`). **Planned (GitOps-native):**
+  with `--if-ready` by `seed-secrets.sh`). **Planned (GitOps-native):**
   run **keycloak-config-cli** (adorsys) as an Argo CD PostSync Job in the keycloak
   tier over the same realm content, so drift is reconciled on every sync with no
   manual step. Prerequisites: mirror its image; set
@@ -1333,7 +1333,7 @@ exercising JWT validation without Keycloak. Not used in dev/prod.
 3. **Roles/groups**: if the app authorizes on roles, add a realm role + group +
    `microprofile-jwt` scope mapping to every env's realm import, then apply it to
    existing realms with `scripts/bootstrap/sync-keycloak-realm.sh <env>`. It runs
-   automatically with `--if-ready` from `deploy-applicationsets.sh`. On kind, add
+   automatically with `--if-ready` from `seed-secrets.sh`. On kind, add
    the admin group to the seeded `platform-admin` user and a row to the group
    map in [IDENTITIES.md §3](IDENTITIES.md#3-human-sso-which-group-grants-what).
 4. **Secret**: shared between Keycloak and an in-cluster consumer → one source

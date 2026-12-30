@@ -7,7 +7,7 @@
 # Keycloak CR there; auth.secretRef is namespace-local).
 #
 # prod differs from kind: the client secret is materialised by ESO from the SAME
-# AWS Secrets Manager entry (`karchistrate-prod/kagent`, key `oidc-client-secret`) that
+# AWS Secrets Manager entry (`${settings.namePrefix}/kagent`, key `oidc-client-secret`) that
 # feeds oauth2-proxy (manifests/external-secrets.yaml) via the shared
 # `aws-secrets-manager` ClusterSecretStore — one source of truth so the two
 # sides always match, with no per-namespace SA/SecretStore plumbing.
@@ -30,7 +30,7 @@ spec:
   data:
     - secretKey: client-secret
       remoteRef:
-        key: karchistrate-prod/kagent
+        key: ${settings.namePrefix}/kagent
         property: oidc-client-secret
 ---
 apiVersion: k8s.keycloak.org/v2alpha1
@@ -55,6 +55,6 @@ spec:
       # Browser SSO for the UI (oauth2-proxy).
       - STANDARD
     redirectUris:
-      - "https://kagent.example.com/oauth2/callback"
+      - "https://kagent.${settings.domain}/oauth2/callback"
     webOrigins:
-      - "https://kagent.example.com"
+      - "https://kagent.${settings.domain}"

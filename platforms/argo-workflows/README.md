@@ -94,7 +94,7 @@ infrastructure/
 │       ├── eventbus.yaml                             # JetStream EventBus + PodDisruptionBudget (wave 1)
 │       ├── webhook-eventsource.yaml                  # webhook EventSource + bearer-token Secret (wave 2)
 │       └── networking.yaml                           # kgateway HTTPRoutes + TrafficPolicy (wave 3)
-└── environments/kind/applicationsets/
+└── environments/kind/appsets/
     └── kind-argo-workflows.yaml                      # the static ApplicationSet (all components)
 
 kind/kind-config.yaml                                 # JetStream local-PV extraMounts (worker)
@@ -123,19 +123,19 @@ platforms/argo-workflows/README.md                    # this doc
 
 ## Deploy (ApplicationSet path)
 
-`scripts/bootstrap/deploy-argo-cd.sh` applies every file under
-`environments/<env>/applicationsets/`, including `kind-argo-workflows.yaml`:
+The root Application deploys the files under `environments/<env>/appsets/`, including
+`kind-argo-workflows.yaml`. A merged change is deployed by itself.
 
 ```bash
-# Re-run to (re)generate the product's Applications:
+# The first deployment, and again after a changed setting or selection:
 scripts/bootstrap/deploy-argo-cd.sh kind
 
-# Local branch test (repoints every generated Application at the branch):
+# Branch test (everything follows the branch until you run it again without):
 ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind
 ```
 
 Toggle the whole product by adding/removing (or commenting elements in)
-`environments/kind/applicationsets/kind-argo-workflows.yaml`.
+`environments/kind/appsets/kind-argo-workflows.yaml`.
 
 > **Before the first deploy:** the image digests in `images/**/images.yaml` are
 > empty until mirrored. Push the branch so the `mirror-images` workflow copies

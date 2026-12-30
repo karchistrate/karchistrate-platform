@@ -8,7 +8,7 @@ agents query it through its read-only MCP server.
 
 | | |
 | --- | --- |
-| Tier / ApplicationSet | `agentregistry` — [`<env>-agentregistry.yaml`](../../infrastructure/environments/kind/applicationsets/kind-agentregistry.yaml) |
+| Tier / ApplicationSet | `agentregistry` — [`<env>-agentregistry.yaml`](../../infrastructure/environments/kind/appsets/kind-agentregistry.yaml) |
 | Namespace | `agentregistry` (no operator, so no `-system` namespace) |
 | Chart | `agentregistry` 0.4.0 (`oci://ghcr.io/agentregistry-dev/agentregistry/charts`), vendored, no patches |
 | Image | `agentregistry-server` v0.4.0 (mirrored; [images.yaml](../../infrastructure/images/agentregistry/images.yaml)) |
@@ -272,7 +272,7 @@ The actor route needs a running substrate; check it with the sample Agent
 ```bash
 # kind: the DB volume is a new kind mount -> recreate kind once (kind/scripts/deploy-kind-argocd.sh);
 # deploy-kgateway.sh regenerates tls.crt when the agentregistry.kind.karchistrate.dev SAN is missing.
-scripts/bootstrap/deploy-agentregistry.sh kind      # /etc/hosts + vault (auto-run by deploy-applicationsets.sh)
+scripts/bootstrap/deploy-agentregistry.sh kind      # /etc/hosts + vault (auto-run by seed-secrets.sh)
 scripts/bootstrap/sync-keycloak-realm.sh kind       # existing realm: roles, groups, CLI device grant
 scripts/bootstrap/cnpg-backups.sh status            # agentregistry-db generation/backups
 kubectl -n agentregistry logs deploy/agentregistry
@@ -310,7 +310,7 @@ infrastructure/
       prereq/        namespaces.yaml  argocd-rbac.yaml  storage.yaml
       external-secrets.yaml  keycloak-client.yaml  oauth2-proxy.yaml
       networking.yaml  agentgateway.yaml  kagent.yaml
-  environments/<env>/applicationsets/<env>-agentregistry.yaml
+  environments/<env>/appsets/<env>-agentregistry.yaml
 scripts/bootstrap/deploy-agentregistry.sh       # kind seeder (/etc/hosts, vault)
 scripts/agentregistry/agentregistry-token.sh    # arctl token (device flow)
 ```

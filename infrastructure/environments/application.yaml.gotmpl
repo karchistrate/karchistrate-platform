@@ -1,0 +1,16 @@
+metadata:
+  name: {{ .name }}
+  labels:
+    bootstrap.wave: "w{{ .wave }}"
+    {{- with .tier }}
+    argocd.argoproj.io/tier: {{ . }}
+    {{- end }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "{{ .wave }}"
+spec:
+  {{- with .project }}
+  project: {{ . }}
+  {{- end }}
+  destination:
+    namespace: {{ .namespace }}
+  sources: {{ .sources | toJson }}

@@ -19,7 +19,7 @@
 #              keeps the restored values.
 #
 # Each seeder restores its own namespace right after it appears
-# (seed-namespace.sh), and scripts/argocd/deploy-applicationsets.sh runs
+# (seed-namespace.sh), and scripts/bootstrap/seed-secrets.sh runs
 # `snapshot` after the seeders. Snapshots are plaintext (like the in-cluster mock vault):
 # kept under the gitignored local_mount/, directory 0700, files 0600. Delete
 # $LOCAL_VAULTS_DIR to start with fresh credentials (then do not restore

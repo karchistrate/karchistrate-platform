@@ -175,7 +175,7 @@ infrastructure/
   products/spark/monitoring/podmonitors/ Spark PodMonitors chart (renders only with the CRDs)
   environments/<env>/monitoring/         operator-values.yaml, stack-values.yaml,
                                          db-cluster-values.yaml, manifests/
-  environments/<env>/applicationsets/<env>-monitoring.yaml
+  environments/<env>/appsets/<env>-monitoring.yaml
   environments/<env>/keycloak/manifests/realm-import.yaml   grafana-* roles + groups
   terraform/modules/observability/       enable_managed_prometheus / enable_managed_grafana
   terraform/modules/platform/main.tf     alertmanager Pod Identity role

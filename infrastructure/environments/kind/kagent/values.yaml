@@ -50,12 +50,12 @@ global:
     - ex-07-ambient-agent
     - ex-08-approval-gate
 
-registry: "ghcr.io/karchistrate/images"
+registry: "${settings.registry}"
 tag: "1.0.0"
 
 controller:
   image:
-    registry: "ghcr.io/karchistrate/images"
+    registry: "${settings.registry}"
     repository: "kagent-controller"
     tag: "1.0.0"
   # Mount the rotating Substrate pod-identity certificate (mTLS client identity
@@ -74,11 +74,11 @@ controller:
 
 ui:
   image:
-    registry: "ghcr.io/karchistrate/images"
+    registry: "${settings.registry}"
     repository: "kagent-ui"
     tag: "1.0.0"
   # Lets share-link tools return absolute URLs.
-  externalUrl: "https://kagent.kind.karchistrate.dev"
+  externalUrl: "https://kagent.${settings.domain}"
 
 # Application configuration (ControllerConfig schema, rendered to
 # /etc/kagent/controller.yaml).
@@ -89,9 +89,9 @@ config:
   # records them) — update all three with every kagent upgrade.
   harnessImages:
     release: "1.0.0"
-    kagent: "ghcr.io/karchistrate/images/golang-adk@sha256:f62e9f2820d3325ca147a5d39802dc3e9c914bee97b3e021bd38f6f5df10e3bf"
+    kagent: "${settings.registry}/golang-adk@sha256:f62e9f2820d3325ca147a5d39802dc3e9c914bee97b3e021bd38f6f5df10e3bf"
     claude: "ghcr.io/kagent-dev/kagent/claude-harness@sha256:54629b4e47ad08ab931ae815492d2533f4a3dd6ce007eda06863675afb4f99d2"
-    codex: "ghcr.io/karchistrate/images/kagent-codex-harness@sha256:7da600c1bc342b31bccb281dd9a48c6bdbf33d80a20f89e69128f052858fe9f3"
+    codex: "${settings.registry}/kagent-codex-harness@sha256:7da600c1bc342b31bccb281dd9a48c6bdbf33d80a20f89e69128f052858fe9f3"
   server:
     auth:
       # The controller trusts the JWT oauth2-proxy forwards (Keycloak SSO). It
@@ -173,7 +173,7 @@ kagent-tools:
   namespaceOverride: "kagent-system"
   tools:
     image:
-      registry: "ghcr.io/karchistrate/images"
+      registry: "${settings.registry}"
       repository: "kagent-tools"
       tag: "0.3.0"
 
@@ -182,7 +182,7 @@ kagent-tools:
 #
 # oauth2-proxy authenticates users against the shared Keycloak `platform` realm
 # and forwards the JWT to the controller (trusted-proxy). Reach the UI through
-# the oauth2-proxy HTTPRoute at https://kagent.kind.karchistrate.dev (manifests/networking.yaml).
+# the oauth2-proxy HTTPRoute at https://kagent.${settings.domain} (manifests/networking.yaml).
 # The confidential client `kagent` is OWNED BY KAGENT (KeycloakOIDCClient in
 # manifests/keycloak-client.yaml). Only realm role `kagent-user` passes.
 # Secrets come from ESO (kagent-oauth2-proxy), from the same vault entry as the
@@ -192,8 +192,8 @@ oauth2-proxy:
   enabled: true
   namespaceOverride: "kagent-system"
   image:
-    registry: "ghcr.io"
-    repository: "karchistrate/images/oauth2-proxy"
+    registry: "${settings.registry}"
+    repository: "oauth2-proxy"
     tag: "v7.15.6"
   redis:
     enabled: false
@@ -206,11 +206,11 @@ oauth2-proxy:
   extraEnv:
     - name: KAGENT_OAUTH2_PROXY_SIGNIN_TEMPLATE_CHECKSUM
       value: '{{ include "kagent.oauth2ProxySignInHTML" . | sha256sum }}'
-    # Resolved in-cluster via the CoreDNS iam.kind.karchistrate.dev rewrite (deploy-kgateway.sh).
+    # Resolved in-cluster via the CoreDNS iam.${settings.domain} rewrite (deploy-kgateway.sh).
     - name: OIDC_ISSUER_URL
-      value: "https://iam.kind.karchistrate.dev/realms/platform"
+      value: "https://iam.${settings.domain}/realms/platform"
     - name: OIDC_REDIRECT_URL
-      value: "https://kagent.kind.karchistrate.dev/oauth2/callback"
+      value: "https://kagent.${settings.domain}/oauth2/callback"
     # /api/ goes via agentgateway (strict JWT + kagent-user) to the controller;
     # everything else (UI, /a2a/, /mcp) goes to the UI nginx.
     - name: UPSTREAM_URL

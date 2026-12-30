@@ -30,10 +30,10 @@ Each directory serves a specific purpose in the GitOps workflow.
 > items, runbooks) — e.g. [platforms/opensearch](../platforms/opensearch/README.md),
 > [platforms/cert-manager](../platforms/cert-manager/README.md).
 
-> **GitOps delivery: app-of-applicationsets (primary).** Products are delivered
-> by a self-managed `<env>-applicationsets` root that reconciles the static
-> `ApplicationSet` files under `environments/<env>/applicationsets/`, rendered by
-> the `bootstrap/` chart. The legacy **app-of-apps** path (`releases/` +
+> **GitOps delivery: app-of-applicationsets (primary).** The `bootstrap/` chart
+> creates one root Application, `<env>-applicationsets`. It renders the chart
+> `environments/`: the `ApplicationSet` files under `environments/<env>/appsets/`,
+> filled with the installation's `settings.yaml` ([ADR 0013](../docs/adr/0013-installation-settings-and-product-dependencies.md)). The legacy **app-of-apps** path (`releases/` +
 > `projects/`) has been **removed** — see
 > [ADDING-A-PRODUCT.md](ADDING-A-PRODUCT.md) and
 > [bootstrap/README.md](bootstrap/README.md).
@@ -116,8 +116,11 @@ This gives you:
 ```
 infrastructure/
   environments/
+    Chart.yaml  templates/    # the chart that the root Application renders
+    application.yaml.gotmpl   # what every generated Application has in common
     kind/
-      applicationsets/        # one static ApplicationSet per product tier
+      settings.yaml           # this installation: domain, name prefix, registry, Git repo
+      appsets/                # one static ApplicationSet per product tier
         kind-shared-infra.yaml  kind-cert-manager.yaml  kind-postgres.yaml
         kind-kafka.yaml         kind-kagent.yaml        kind-keycloak.yaml
         kind-opensearch.yaml    ...
@@ -214,10 +217,10 @@ Each product folder contains **values files** (Helm overrides for that
 environment) and a **manifests/** dir (raw resources the chart does not own,
 including the `prereq/` bundle: namespaces + Argo CD controller RBAC).
 
-`applicationsets/` and `bootstrap/` are per-environment **wiring**, not products:
-`applicationsets/` holds the static `ApplicationSet` files that render each
-product's component Applications, and `bootstrap/values.yaml` is the per-env
-overlay consumed by the top-level `bootstrap/` chart.
+`settings.yaml`, `appsets/` and `bootstrap/` are per-environment **wiring**, not products:
+`settings.yaml` has what differs between installations, `appsets/` holds the static
+`ApplicationSet` files that generate each product's component Applications, and
+`bootstrap/values.yaml` is the per-env overlay consumed by the top-level `bootstrap/` chart.
 
 ---
 
@@ -320,27 +323,31 @@ This enables:
 
 ---
 
-# 🚀 bootstrap/ + applicationsets/
+# 🚀 bootstrap/ + environments/
 ### Argo CD delivery (app-of-applicationsets)
 
-The **primary** GitOps entry point is the `bootstrap/` umbrella chart plus the
-static `ApplicationSet` files under `environments/<env>/applicationsets/`.
+The **primary** GitOps entry point is the `bootstrap/` umbrella chart. Its root Application
+renders the chart `environments/` with the static `ApplicationSet` files under
+`environments/<env>/appsets/`.
 
 ```
 bootstrap/                       # Argo CD + AppProject + controller RBAC + HTTPRoute
-                                 # + the self-managed <env>-applicationsets root
-environments/<env>/applicationsets/
+                                 # + the root Application <env>-applicationsets
+environments/templates/          # fills in the settings, selects the products, adds each
+                                 # Application's sources
+environments/<env>/settings.yaml
+environments/<env>/appsets/
   <env>-shared-infra.yaml        # one ApplicationSet per product tier
   <env>-postgres.yaml
   <env>-kagent.yaml
   ...
 ```
 
-`scripts/bootstrap/deploy-argo-cd.sh <env>` installs the chart, then applies the
-ApplicationSets. Each `ApplicationSet` is plain, reviewable YAML — a `list`
-generator (one element per component), a `RollingSync` strategy (sync-wave
-ordering), and a `templatePatch` that builds each component Application's sources
-(vendored chart + `$values`, or a `manifests/` path). Toggle a product by
+`scripts/bootstrap/deploy-argo-cd.sh <env>` installs the bootstrap chart. Argo CD does the
+rest. Each `ApplicationSet` is plain, reviewable YAML — a `list`
+generator (one element per component) and a `RollingSync` strategy (sync-wave
+ordering). The chart adds what is the same everywhere: each component Application's
+sources (vendored chart with its values, or a `manifests/` path) and the `templatePatch`. Toggle a product by
 adding/removing/commenting its file, or scope a subset via
 `applicationSets.include`/`exclude` in `environments/<env>/bootstrap/values.yaml`.
 See [bootstrap/README.md](bootstrap/README.md) and
@@ -447,7 +454,7 @@ Adding a new product (see [ADDING-A-PRODUCT.md](ADDING-A-PRODUCT.md)):
 
 ```
 environments/<env>/new-product/                       # values + manifests/prereq
-environments/<env>/applicationsets/<env>-new-product.yaml
+environments/<env>/appsets/<env>-new-product.yaml
 ```
 
 ...plus the product's namespaces in `environments/<env>/bootstrap/values.yaml`.

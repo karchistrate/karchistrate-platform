@@ -1,0 +1,321 @@
+# ---------------------------------------------------------------------------
+# ApplicationSet — clickhouse tier (kind). EXPLICIT / static.
+#
+# Open-source ClickHouse = the ClickHouse Operator (ClickHouse Inc., ALPHA;
+# clickhouse-system, watches only the namespaces listed in its values) + one
+# platform-shared cluster in `clickhouse` (HYBRID model: an application may own
+# a cluster in its namespace from the same chart). Design: docs/adr/0009;
+# operations and the exit path to Altinity: platforms/clickhouse/README.md.
+#
+#   wave -2  prereq    namespaces clickhouse-system + clickhouse, Argo CD RBAC,
+#                      StorageClass clickhouse-local-path
+#   wave  0  operator  clickhouse-operator chart (CRDs ClickHouseCluster and
+#                      KeeperCluster, operator, webhooks, per-namespace RBAC)
+#   wave  0  certificates, secrets, networking (client Service + NetworkPolicies:
+#                      before any pod exists, and the access Job needs both)
+#   wave  1  keeper    KeeperCluster clickhouse, 3 nodes (clickhouse-cluster chart,
+#                      servers off). The servers crash without a quorum
+#   wave  2  cluster   ClickHouseCluster clickhouse, 1 shard x 2 replicas (same
+#                      chart, Keeper off)
+#   wave  3  access    clickhouse-access Job: users, roles, limits, databases
+#                      (kustomize over products/clickhouse/access-job)
+#   wave  4  backups   CronJob clickhouse-backup, its Secrets, and the servers'
+#                      named collection for the bucket
+#   wave  4  monitors  PodMonitors, ServiceMonitor, alerts (a chart that renders
+#                      only when the Prometheus Operator's CRDs exist)
+#   wave  4  monitoring  Grafana dashboard ConfigMap (Prometheus metrics)
+#   wave  4  grafana   Job: Grafana's organization `ClickHouse` + data source
+#                      (into `monitoring`)
+#
+#   wave  5  keycloak-client  Keycloak client `clickhouse` (into `keycloak`)
+#   wave  5  kafka     Kafka ingestion: the named collections of every grant
+#                      (Secret clickhouse-kafka-config, optional for the servers)
+#   wave  5  lake      read access to the lakehouse: named collection for s3(), and
+#                      a Job for the database `lakehouse` (Polaris)
+#   wave  5  routes    kgateway routes for DBeaver and clickhouse-client
+# The wave-5 elements are optional integrations: without their tier they degrade
+# only themselves, never the cluster.
+#
+# CROSS-TIER PREREQUISITES (keep these files in applicationSets.include):
+#   - kind-cert-manager.yaml: ClusterIssuer platform-internal-ca (every
+#     certificate of the tier)
+#   - kind-shared-infra.yaml: External Secrets. The kind vault
+#     clickhouse-local-vault is seeded by scripts/bootstrap/deploy-clickhouse.sh
+#   - kind-rustfs.yaml: bucket clickhouse-backups and its IAM user (backups), and the
+#     IAM user clickhouse-lake (the wave-5 element lake)
+#   - kind-polaris.yaml: the wave-5 element lake only
+#   - kind-monitoring.yaml: Grafana (organization, data source) and Prometheus
+#   - kind-keycloak.yaml: realm roles clickhouse-* (Grafana SSO), wave 5
+#   - kind-kafka.yaml: the wave-5 element kafka only
+#
+# Branch: each element's `targetRevision` is `main`. To track a pushed branch,
+# either edit them or let scripts/bootstrap/seed-secrets.sh rewrite them
+# via ARGOCD_TARGET_REVISION=<branch>.
+# ---------------------------------------------------------------------------
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: kind-clickhouse
+  namespace: argocd
+  annotations:
+    # Tier order (ADDING-A-PRODUCT.md "ApplicationSet waves"): the
+    # <env>-applicationsets app creates this ApplicationSet only after every
+    # lower wave's rollout finished. Wave 4: the cluster's later elements need
+    # rustfs, keycloak, monitoring, kafka and polaris.
+    argocd.argoproj.io/sync-wave: "4"
+  labels:
+    app.kubernetes.io/part-of: argocd-bootstrap
+    argocd.argoproj.io/environment: kind
+    argocd.argoproj.io/tier: clickhouse
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=default"]
+  strategy:
+    type: RollingSync
+    rollingSync:
+      steps:
+        - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w-2"] }]
+        - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w0"] }]
+        - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w1"] }]
+        - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w2"] }]
+        - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w3"] }]
+        - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w4"] }]
+        - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w5"] }]
+  generators:
+    - list:
+        elements:
+          - name: kind-clickhouse-prereq
+            namespace: clickhouse
+            wave: "-2"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/clickhouse/manifests/prereq
+          - name: kind-clickhouse-operator
+            namespace: clickhouse-system
+            wave: "0"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: helm
+            chart: infrastructure/charts/clickhouse-operator
+            releaseName: clickhouse-operator
+            valuesFile: infrastructure/environments/kind/clickhouse/operator-values.yaml
+          - name: kind-clickhouse-certificates
+            namespace: clickhouse
+            wave: "0"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/clickhouse/manifests
+            directoryInclude: certificates.yaml
+          - name: kind-clickhouse-secrets
+            namespace: clickhouse
+            wave: "0"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/clickhouse/manifests
+            directoryInclude: external-secrets.yaml
+          - name: kind-clickhouse-networking
+            namespace: clickhouse
+            wave: "0"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/clickhouse/manifests
+            directoryInclude: networking.yaml
+          - name: kind-clickhouse-keeper
+            namespace: clickhouse
+            wave: "1"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: helm
+            chart: infrastructure/charts/clickhouse-cluster
+            releaseName: clickhouse-keeper
+            valuesFile: infrastructure/environments/kind/clickhouse/keeper-values.yaml
+          - name: kind-clickhouse-cluster
+            namespace: clickhouse
+            wave: "2"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: helm
+            chart: infrastructure/charts/clickhouse-cluster
+            releaseName: clickhouse
+            valuesFile: infrastructure/environments/kind/clickhouse/cluster-values.yaml
+          # Kustomize overlay over infrastructure/products/clickhouse/access-job.
+          - name: kind-clickhouse-access
+            namespace: clickhouse
+            wave: "3"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/clickhouse/manifests/access
+          # Kustomize overlays over infrastructure/products/clickhouse/{backup-job,monitoring,grafana-job}.
+          - name: kind-clickhouse-backups
+            namespace: clickhouse
+            wave: "4"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/clickhouse/manifests/backups
+          - name: kind-clickhouse-monitors
+            namespace: clickhouse
+            wave: "4"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: helm
+            chart: infrastructure/products/clickhouse/monitoring/monitors
+            releaseName: clickhouse-monitors
+          - name: kind-clickhouse-monitoring
+            namespace: clickhouse
+            wave: "4"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/clickhouse/manifests/monitoring
+          - name: kind-clickhouse-grafana
+            namespace: monitoring
+            wave: "4"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/clickhouse/manifests/grafana
+          # clickhouse OWNS its Keycloak client (delivered into `keycloak`).
+          - name: kind-clickhouse-keycloak-client
+            namespace: keycloak
+            wave: "5"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/clickhouse/manifests
+            directoryInclude: keycloak-client.yaml
+          - name: kind-clickhouse-kafka
+            namespace: clickhouse
+            wave: "5"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/clickhouse/manifests
+            directoryInclude: kafka-integration.yaml
+          # Kustomize overlay over infrastructure/products/clickhouse/access-job.
+          - name: kind-clickhouse-lake
+            namespace: clickhouse
+            wave: "5"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/clickhouse/manifests/lake
+          - name: kind-clickhouse-routes
+            namespace: clickhouse
+            wave: "5"
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
+            targetRevision: main
+            project: kind
+            server: https://kubernetes.default.svc
+            valuesRef: values
+            type: path
+            path: infrastructure/environments/kind/clickhouse/manifests
+            directoryInclude: routes.yaml
+  template:
+    metadata:
+      name: kind-clickhouse-placeholder
+      labels:
+        argocd.argoproj.io/environment: kind
+        argocd.argoproj.io/tier: clickhouse
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io/foreground
+    spec:
+      project: kind
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: argocd
+      syncPolicy:
+        # enabled: true is explicit — Argo CD 3.x defaults automated.enabled to
+        # false when omitted, which silently disables auto-sync/prune/self-heal.
+        automated: { enabled: true, prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true, ServerSideApply=true]
+        retry: { limit: 100, backoff: { duration: 5s, factor: 2, maxDuration: 30s } }
+  # Per-element fields (name, wave label, destination namespace, sources). The
+  # sources block is conditional (helm multi-source vs path) — the only place
+  # goTemplate control flow is legal, so it lives in this string patch.
+  templatePatch: |
+    metadata:
+      name: {{ .name }}
+      labels:
+        bootstrap.wave: "w{{ .wave }}"
+      annotations:
+        argocd.argoproj.io/sync-wave: "{{ .wave }}"
+    spec:
+      destination:
+        namespace: {{ .namespace }}
+      sources:
+        {{- if eq .type "helm" }}
+        - repoURL: {{ .repoURL }}
+          targetRevision: {{ .targetRevision }}
+          path: {{ .chart }}
+          helm:
+            releaseName: {{ .releaseName }}
+            {{- if .valuesFile }}
+            valueFiles:
+              - $values/{{ .valuesFile }}
+            {{- end }}
+        {{- if .valuesFile }}
+        - repoURL: {{ .repoURL }}
+          targetRevision: {{ .targetRevision }}
+          ref: {{ .valuesRef }}
+        {{- end }}
+        {{- else }}
+        - repoURL: {{ .repoURL }}
+          targetRevision: {{ .targetRevision }}
+          path: {{ .path }}
+          {{- if .directoryInclude }}
+          directory:
+            recurse: false
+            include: {{ .directoryInclude }}
+          {{- end }}
+        {{- end }}

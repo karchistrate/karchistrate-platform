@@ -85,10 +85,9 @@ cluster:
 # (Secret platform-ca-bundle, trust-manager).
 # NOT set here, on purpose: the archive folder (plugin parameter serverName)
 # and, when restoring, `mode: recovery` + `recovery.clusterName`. Both are per
-# cluster LIFETIME, so scripts/bootstrap/cnpg-backups.sh sets them as helm
-# valuesObject on the Argo CD Application (the ApplicationSet ignores that
-# field: ignoreApplicationDifferences). A new cluster never writes into the
-# archive of the one it was restored from.
+# cluster LIFETIME, so scripts/bootstrap/cnpg-backups.sh sets them in the root
+# Application (databases.<release>), which adds them to these values. A new
+# cluster never writes into the archive of the one it was restored from.
 # Encryption at rest: none at the S3 layer (RustFS has no KMS on kind; SSE-S3
 # would fail) — the data is the host directory local_mount/rustfs-data.
 backups:

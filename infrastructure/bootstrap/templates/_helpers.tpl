@@ -6,8 +6,8 @@ Bootstrap chart helpers.
 Resolve the global block with defaults. Usage: {{- $g := include "bootstrap.global" . | fromYaml }}
 */}}
 {{- define "bootstrap.global" -}}
-repoURL: {{ .Values.global.repoURL | quote }}
-targetRevision: {{ .Values.global.targetRevision | quote }}
+repoURL: {{ .Values.global.settings.repoURL | quote }}
+targetRevision: {{ .Values.global.settings.revision | quote }}
 environment: {{ .Values.global.environment | quote }}
 project: {{ .Values.global.project | quote }}
 destinationServer: {{ .Values.global.destinationServer | quote }}

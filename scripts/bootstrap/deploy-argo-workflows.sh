@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
 # Seed the argo-workflows tier's OUT-OF-BAND secrets (standalone; normally automatic:
-# scripts/argocd/deploy-applicationsets.sh runs it when kind-argo-workflows.yaml is
+# scripts/bootstrap/seed-secrets.sh runs it when kind-argo-workflows.yaml is
 # active).
 #
 # Generates each value ONCE into Secret argo-workflows-system/argo-workflows-local-vault,

@@ -1,0 +1,5 @@
+{{- /* files: [<path in this folder>, ...] */ -}}
+{{- range .Values.files }}
+---
+{{ include "fill" (dict "root" $ "path" .) }}
+{{- end }}

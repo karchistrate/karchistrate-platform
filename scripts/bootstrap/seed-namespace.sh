@@ -7,7 +7,7 @@
 # Call it BEFORE the seeder writes its vault:
 #   1. Wait for the namespace (an Argo CD prereq app creates it). With the
 #      ApplicationSet waves a late tier's namespace appears 20-30 min into a
-#      bootstrap, so deploy-applicationsets.sh raises the wait.
+#      bootstrap, so seed-secrets.sh raises the wait.
 #        NAMESPACE_WAIT_TIMEOUT  seconds (default 180)
 #   2. Restore this namespace's saved local vaults (local-vaults.sh) before
 #      the seeder writes, so seed_if_absent keeps the restored values instead

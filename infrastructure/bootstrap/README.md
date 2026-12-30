@@ -2,20 +2,37 @@
 
 The **one manual step** that stands up GitOps. A small umbrella Helm chart that
 installs Argo CD + the handover objects (AppProject, controller cluster RBAC,
-kgateway HTTPRoute). It **does not define products** — those are explicit static
-ApplicationSets (see below), applied by `deploy-argo-cd.sh` after the chart.
+kgateway HTTPRoute, root Application). It **does not define products**: those are
+explicit static ApplicationSets (see below), which the root Application deploys.
 
 ```
 scripts/bootstrap/deploy-argo-cd.sh kind
 # = helm dependency build + helm upgrade --install argocd infrastructure/bootstrap
-#   + kubectl apply the static ApplicationSets under environments/kind/applicationsets/
+#   + scripts/bootstrap/seed-secrets.sh, for the secrets that Git doesn't have
 ```
+
+## Settings of the installation
+
+[`environments/<env>/settings.yaml`](../environments/kind/settings.yaml) has everything that differs from one
+installation to the next: domain, name prefix, image registry, Git repo and revision, and the AWS account and region.
+[`values.schema.json`](values.schema.json) lists and checks the keys. Keep yours outside of the repo if you like:
+
+```
+SETTINGS_FILE=~/my-platform.yaml scripts/bootstrap/deploy-argo-cd.sh kind
+```
+
+A file says `${settings.domain}` where the domain belongs. How it gets in:
+[ADR 0013](../../docs/adr/0013-installation-settings-and-product-dependencies.md). **Only kagent is converted yet.** The others
+still have the default domain, registry and node names in their files, so another domain works from step 1.0b on.
+
+After a change of the settings, run the script again. To see what it does first, without a cluster:
+`scripts/staging/render-apps.sh kind <out dir>`.
 
 Argo CD itself is **not** managed by Argo CD: a merged change to `environments/<env>/bootstrap/values.yaml`
 (for example an `argocd-cm` setting) takes effect only when this chart is applied again. Re-run
 `deploy-argo-cd.sh`, or only its `helm upgrade --install argocd infrastructure/bootstrap -n argocd -f
-infrastructure/environments/<env>/bootstrap/values.yaml --wait` step, adding `-f` for each file in
-`BOOTSTRAP_VALUES_EXTRA` (check the change first: diff `helm get manifest argocd -n argocd` against
+infrastructure/environments/<env>/bootstrap/values.yaml -f infrastructure/environments/<env>/settings.yaml --wait` step,
+adding `-f` for each file in `BOOTSTRAP_VALUES_EXTRA` (check the change first: diff `helm get manifest argocd -n argocd` against
 `helm template`).
 
 ## What it renders
@@ -27,6 +44,7 @@ infrastructure/environments/<env>/bootstrap/values.yaml --wait` step, adding `-f
 | `templates/appproject.yaml` | The `AppProject` scoping the products (explicit namespace list in values). |
 | `templates/cluster-rbac.yaml` | The ONE out-of-band controller cluster grant (also allows namespaced `roles`/`rolebindings` so per-namespace RBAC can be a GitOps prereq). |
 | `templates/httproute.yaml` | kgateway HTTPRoute for the Argo CD UI. |
+| `templates/applicationsets-app.yaml` | The root Application `<env>-applicationsets`: the settings, the selection of products, and each database's backup archive. It renders [`../environments`](../environments/Chart.yaml). |
 
 Argo CD **Application health checks** and **ApplicationSet Progressive Syncs** are
 enabled in the argo-cd `configs` (needed by the ApplicationSets' RollingSync).
@@ -34,10 +52,10 @@ enabled in the argo-cd `configs` (needed by the ApplicationSets' RollingSync).
 ## Products = explicit static ApplicationSets
 
 Product definitions are **plain, reviewable YAML** — one `ApplicationSet` file per
-tier under [`../environments/<env>/applicationsets/`](../environments/kind/applicationsets):
+tier under [`../environments/<env>/appsets/`](../environments/kind/appsets):
 
 ```
-environments/kind/applicationsets/
+environments/kind/appsets/
   kind-shared-infra.yaml   # external-secrets (ESO)
   kind-postgres.yaml       # operator (+ commented cluster stack)
   kind-kafka.yaml
@@ -46,15 +64,14 @@ environments/kind/applicationsets/
 
 Each is a standard ApplicationSet: a `list` generator with one explicit element
 per component, a `RollingSync` strategy (sync-wave steps), a static `template`,
-and a `templatePatch` (the only place goTemplate `if/else` is legal) that builds
-each Application's **sources** — `helm` (chart + `$values`) or `path`
-(directory/kustomize).
+and no sources. The root Application adds those from the element: `helm` (chart +
+values file) or `path` (raw manifests or a Kustomize folder).
 
 - **Toggle a product:** add/remove/edit its file (or comment elements, like the
   postgres cluster stack). The diff shows the exact operational change.
 - **Bootstrap a subset (deploy only some products):** set
-  `applicationSets.include` (glob / brace-list) in
-  `environments/<env>/bootstrap/values.yaml` — the self-managed
+  `applicationSets.include` (a brace-list of file names) in
+  `environments/<env>/bootstrap/values.yaml` — the
   `<env>-applicationsets` root then reconciles only the matched files. Argo CD
   itself always installs from this chart. Example (ESO + postgres + kagent,
   nothing else):
@@ -64,18 +81,39 @@ each Application's **sources** — `helm` (chart + `$values`) or `path`
     include: "{kind-shared-infra.yaml,kind-postgres.yaml,kind-kagent.yaml}"
   ```
 
-  Empty/absent `include` = every file under `applicationsets/`. Use
-  `applicationSets.exclude` for the inverse.
+  Empty/absent `include` = every file under `appsets/`. Use
+  `applicationSets.exclude` for the inverse. A name that doesn't exist is an error,
+  and Argo CD then keeps what is deployed.
+- **Remove a product:** leave it out of the selection, or delete its file. **That deletes
+  its data too, so Argo CD waits until you confirm it** (`Prune=confirm` on every
+  ApplicationSet): with *Confirm Pruning* on the root Application in the UI, or
+
+  ```sh
+  kubectl -n argocd annotate --overwrite applications.argoproj.io <env>-applicationsets \
+    argocd.argoproj.io/deletion-approved="$(date -u +%FT%TZ)"
+  ```
+
+  Until then the root Application deploys nothing else, not even later commits. To keep the
+  product instead, put it back, stop the waiting sync (*Terminate* in the UI), and run
+  `deploy-argo-cd.sh` again. The script says all this while it waits.
 - **Per-machine layering:** `BOOTSTRAP_VALUES_EXTRA` (colon-separated values
   files, last wins) is layered on `values.yaml` by `deploy-argo-cd.sh` and
-  `deploy-applicationsets.sh` alike, so the seeders follow the same subset.
+  `seed-secrets.sh` alike, so the seeders follow the same subset.
   `kind/scripts/quickstart.sh up --without <tiers>` writes its opt-outs to
   `~/.local/state/karchistrate/quickstart-values.yaml` this way
   ([QUICKSTART.md](../../QUICKSTART.md)). Re-run with the same variable: an
   upgrade without it drops the overlay.
-- **Pick a branch:** each element's `targetRevision` (default `main`), or
-  `ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind`
-  rewrites them at apply time.
+- **Name the products you want** (`applicationSets.products: [kagent]`, in a file for
+  `BOOTSTRAP_VALUES_EXTRA`): they and all that they need are deployed, by the annotation
+  `platform.karchistrate.dev/requires` on each ApplicationSet. Only kagent has it yet, so this
+  is not complete before step 1.0b (cert-manager is missing). `quickstart.sh` uses it from step 1.0c.
+- **Pick a branch:** `ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind`,
+  or `revision` in the settings. The root Application follows it, and pins every Application
+  to the commit that it finds there.
+- **Change a setting or the selection:** edit the file and run `deploy-argo-cd.sh` again, with the
+  same variables. Such a change has no new commit, and RollingSync doesn't sync an Application
+  without one (argoproj/argo-cd#30556). So the script ends with `sync-changed-apps.sh`, which
+  syncs what the change left OutOfSync, wave by wave.
 - **ESO gating:** RollingSync rolls out `wave -2 → 0 → 1`, and the `*-secrets`
   (ExternalSecret) sits at wave 0 while the workload is wave 1 — so kagent/
   postgres workloads don't start until ESO has materialised the secret.
@@ -128,7 +166,7 @@ Secrets Manager via ESO using **Workload Identity** — Argo CD manages the
   anti-affinity ON for multi-node clusters), plus (AKS/EKS) storage/gateway
   specifics + registry auth (attach-ACR / ECR instead of the kind kubelet
   `config.json`). Mirror the static ApplicationSets under
-  `environments/<env>/applicationsets/`, repointing the `environments/kind/...`
+  `environments/<env>/appsets/`, repointing the `environments/kind/...`
   value/manifest paths in each element. The base chart is reused as-is — no
   chart edits per env.
 

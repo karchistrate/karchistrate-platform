@@ -110,7 +110,7 @@ atenetRouter:
 # namespace may not exist when this control plane syncs. Add a grant per tenant
 # HERE and its Role + RoleBinding in substrate/manifests/credential-provider-rbac*.yaml,
 # deployed by credential-provider-rbac.yaml (workbench-secrets) and
-# applicationsets/kind-kagent.yaml (kagent, a later tier).
+# appsets/kind-kagent.yaml (kagent, a later tier).
 credentialProvider:
   secretReaderRbac: false
   namespacePolicies:

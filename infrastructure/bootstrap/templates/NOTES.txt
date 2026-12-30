@@ -3,10 +3,9 @@ Argo CD installed for environment: {{ .Values.global.environment }}
 UI domain: https://{{ .Values.global.domain }}
 
 The bootstrap chart installed Argo CD + the AppProject + controller cluster RBAC
-+ the kgateway HTTPRoute. Product ApplicationSets are EXPLICIT static files at
-infrastructure/environments/{{ .Values.global.environment }}/applicationsets/ and
-are applied separately (scripts/bootstrap/deploy-argo-cd.sh does this after the
-chart install).
++ the kgateway HTTPRoute + the root Application {{ .Values.global.environment }}-applicationsets.
+That deploys the products from {{ .Values.global.settings.repoURL }}
+({{ .Values.global.settings.revision }}), infrastructure/environments/{{ .Values.global.environment }}/appsets/.
 
 Watch reconciliation:
   kubectl -n argocd get applicationsets
@@ -16,5 +15,5 @@ Admin password:
   kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
 
 Toggle a product = add/remove/edit its ApplicationSet file under
-environments/{{ .Values.global.environment }}/applicationsets/. Point at a branch =
+environments/{{ .Values.global.environment }}/appsets/. Point at a branch =
 ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh {{ .Values.global.environment }}

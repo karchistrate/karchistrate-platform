@@ -4,7 +4,7 @@
 #
 # Namespaces + Argo CD controller RBAC are GitOps sync-wave "-2" prerequisites
 # (environments/<env>/clickhouse/manifests/prereq), rendered by the clickhouse
-# ApplicationSet. scripts/argocd/deploy-applicationsets.sh auto-runs this seeder
+# ApplicationSet. scripts/bootstrap/seed-secrets.sh auto-runs this seeder
 # when kind-clickhouse.yaml is active, so run it by hand only to (re)seed.
 #
 # It WAITS for the prereq wave to create the `clickhouse` namespace, then seeds
