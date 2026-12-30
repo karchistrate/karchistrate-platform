@@ -110,12 +110,6 @@ source_manifests() { # <application file> <index of the source> <work dir>
   dir="$ROOT/$path"
   [[ -d "$dir" ]] || die "$(basename "$app" .json): no folder $path"
   if [[ "$(jq 'has("directory")' <<<"$source")" == false && -f "$dir/Chart.yaml" ]]; then
-    if jq -e '.helm.valuesObject.files' <<<"$source" >/dev/null; then
-      # The chart of the environments. It reads these files only, and is faster without the others.
-      while read -r file; do mkdir -p "$work/chart/$(dirname "$file")"; cp "$dir/$file" "$work/chart/$file"; done < <(jq -r '.helm.valuesObject.files[]' <<<"$source")
-      cp -R "$dir/Chart.yaml" "$dir/templates" "$work/chart/"
-      dir="$work/chart"
-    fi
     while read -r file; do args+=(-f "$ROOT/${file#\$values/}"); done < <(jq -r '.helm.valueFiles[]?' <<<"$source")
     jq -e '.helm.valuesObject' <<<"$source" >"$work/values.json" && args+=(-f "$work/values.json")
     while IFS=$'\t' read -r name value; do args+=(--set-string "$name=${value//,/\\,}"); done \
