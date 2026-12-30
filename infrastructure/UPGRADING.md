@@ -729,7 +729,7 @@ build` will refuse to run against a stale lock.
    ```
 
    > **Self-upgrade = brief self-disruption.** The controller rolls its own
-   > Deployments (server / repo-server / applicationset / redis-ha); a short blip
+   > Deployments (server / repo-server / applicationset / Redis); a short blip
    > during switchover is normal. Its **RBAC is bootstrap-only** — RBAC changes
    > require re-running the installer, not a git commit.
 

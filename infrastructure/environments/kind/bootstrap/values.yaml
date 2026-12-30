@@ -186,14 +186,9 @@ argo-cd:
   # replicas of each component onto different nodes for real HA spreading.
   global:
     podAntiAffinity: hard
+  # One Redis: it is only a cache, which fills itself again. dev and prod have redis-ha.
   redis-ha:
-    enabled: true
-    # 3 workers: spread the 3 redis replicas one-per-node (true HA).
-    hardAntiAffinity: true
-    haproxy:
-      enabled: true
-      # Spread the 3 haproxy replicas one-per-node as well.
-      hardAntiAffinity: true
+    enabled: false
   controller:
     replicas: 1
     resources: {}

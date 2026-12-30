@@ -8,7 +8,8 @@ this monorepo and, after a one-time bootstrap, **manages itself**.
 Deployment topology (kind):
 
 - **Multi-tenant** — full install (API server + UI + RBAC + AppProjects); not Core.
-- **High Availability** — `redis-ha` + replicated server / repo-server / applicationset.
+- **High Availability** — replicated server / repo-server / applicationset. One Redis: it is only a cache. dev and prod
+  have `redis-ha`.
 - **Namespace-scoped** — `createClusterRoles: false` (see [below](#namespace-scoped-rbac-the-decision)).
 - **Single-instance hub-and-spoke** — one controller, in-cluster (hub == first spoke).
 
