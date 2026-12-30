@@ -49,7 +49,7 @@ Decisions made 2026-12-26:
 | D60 | New name | **Karchistrate** replaces Archistrate everywhere (Phase R). Organization `karchistrate`, repos `karchistrate-platform` and `karchistrate-workloads`, domain `karchistrate.dev`; `karchistrate.com` and `.io` only redirect to it. Supersedes the names in D1, D2, D3a and D4a. Since R.3 the open parts of this plan use the new names; finished steps, the tracker and the handoffs keep the old ones ([ADR 0012](../adr/0012-rename-to-karchistrate.md)). |
 | D61 | Capitalization | `karchistrate` for every identifier, **Karchistrate** in prose, `KARCHISTRATE_` for environment variables; never `KArchistrate` |
 | D62 | What is sold | **Not the platform**: a solution that runs on top of it. The platform stays open source. The product gets **its own name**, chosen in 11.4 and not built on Karchistrate; its repo name (D59) is internal. |
-| D63 | Settings per installation | **One place per installation**: domains, name prefix, AWS account and region, registry, repo URL. Argo CD passes them on through Helm and Kustomize (the *GitOps Bridge* pattern); no script rewrites files. Designed in 1.0a, built in 1.0b, required before D.1. Label and API prefixes stay fixed. |
+| D63 | Settings per installation | **One place per installation**: domains, name prefix, AWS account and region, registry, repo URL. Argo CD passes them on through Helm and Kustomize; no script rewrites files. Designed in 1.0a, built in 1.0b, required before D.1. The *GitOps Bridge* pattern named here at first was evaluated and not chosen: the root Application renders the settings ([ADR 0013](../adr/0013-installation-settings-and-product-dependencies.md), proposed). Label and API prefixes stay fixed. |
 
 Decision made 2026-12-29:
 
@@ -63,7 +63,7 @@ Open decisions, and decided ones with the options that were considered, are in *
 
 ## 0. How to use this plan (token-efficient execution)
 
-* **One step = one agent session.** Each step lists a **Context pack**: the only files the session needs to read. Start a
+* **One step = one agent session** (exception: 1.0a–1.0c run as one combined step, see 1.0). Each step lists a **Context pack**: the only files the session needs to read. Start a
   session with: *"Execute Step X.Y of `docs/roadmap/PLAN.md`. Read only its context pack."*
 * **Sizes:** S ≈ < 1 h / small context · M ≈ 1–3 h · L ≈ half day or more (consider splitting a/b).
 * **Model tier:** **R** = strong-reasoning model (design, security, debugging across tiers); **E** = standard/cheaper
@@ -893,7 +893,7 @@ infrastructure/
   charts/golden-path/           # NEW: platform-app, platform-agent, platform-mcp, platform-db (published to GHCR OCI, semver)
   policies/                     # NEW: VAP/MAP guardrails + tests (kyverno CLI in CI)
   schemas/v1alpha1/             # NEW: JSON Schemas for the config documents (Tenant, AgentCharter, McpManifest, ModelPolicy, AppSpec); generated from the ae-contract crate; NOT CRDs (§1.16)
-  environments/<env>/applicationsets/<env>-tenants.yaml   # NEW (added to include list once)
+  environments/<env>/appsets/<env>-tenants.yaml   # NEW (added to include list once)
   environments/<env>/<product>/…                          # existing
   ADDING-A-TENANT.md            # NEW: counterpart of ADDING-A-PRODUCT.md
 docs/roadmap/PLAN.md            # this plan
@@ -2531,6 +2531,14 @@ The plan provides:
 ApplicationSets, so one ADR answers both: where an installation's settings come from, and how products bring their
 dependencies.
 
+**1.0a, 1.0b and 1.0c run as one combined step** (owner, 2026-12-30). This replaces "one step = one session" of §0 for these three; all
+their goals and *Done when* checks still apply.
+* Three parts with one PR each: the ADR with the trial and the prototype (1.0a), the conversion with one commit per product (1.0b), the
+  profiles (1.0c). After part 1 the owner approves the ADR; parts 2 and 3 then continue without waiting for the merges.
+* Each branch is based on the one before, and the owner merges the PRs in order. Each PR updates this plan, §8 and the handoff, so a new
+  session can continue from any of them.
+* Each product is edited once: part 2 also declares what it requires, and part 3 starts to use it.
+
 **1.0a 🔒 ADR: central settings, product dependencies and per-product delivery** · L · R · deps: R.5 · runs before
 1.1, because tenancy builds on whatever delivery model this step chooses
 * **Problem 1, settings (D63):** domains, names and accounts are written into the files. On 2026-12-26 that was ~330 lines
@@ -2552,7 +2560,7 @@ dependencies.
   is what makes databases on Kubernetes interesting. The goal is coupling that is *explicit and contract-based*, not
   zero coupling.
 * *Context pack:* this step, ADRs 0001/0002/0004, `infrastructure/bootstrap/README.md`,
-  `environments/kind/bootstrap/values.yaml`, `environments/kind/applicationsets/*` (the `list` elements and waves only),
+  `environments/kind/bootstrap/values.yaml`, `environments/kind/appsets/*` (the `list` elements and waves only),
   ADDING-A-PRODUCT "GitOps delivery", §1.5–1.6, §1.18.
 * *Settings: evaluate this design first* ★ (GitOps Bridge):
   * **Source:** the `global:` block of the bootstrap values on kind; on EKS, Terraform outputs. The file can live outside this
@@ -2585,26 +2593,44 @@ dependencies.
   * 1.0b and 1.0c below adjusted to the decision, with 1.0d and Phase D consuming the result
   * a prototype proof: on a fresh kind cluster, deploy kagent alone, plus exactly its dependencies
 * *Done when:* the ADR is approved and 1.0b and 1.0c match it.
+* **Result (2026-12-30), waiting for approval:** [ADR 0013](../adr/0013-installation-settings-and-product-dependencies.md). The folder
+  `infrastructure/environments` is a Helm chart that the root Application renders: it fills in `${settings.…}`, adds each Application's
+  sources, and deploys the named products with everything their ApplicationSets declare as `requires`. kagent is converted.
 
 **1.0b Central settings: convert every product (Helm and Kustomize)** · L, about 3–5 sessions · R for the first product, then E ·
 deps: 1.0a · **required before 1.0d**
 * **This is the step that centralizes the configuration.** Product by product, in kind, dev and prod together, following the
-  1.0a trial:
-  * vendored charts get domains, names and registries from the settings, not from their values files
-  * raw manifests that contain settings become small Helm charts; the others stay as they are
-  * the ApplicationSets take `repoURL` and the revision from the settings
+  1.0a trial (ADR 0013):
+  * a file with a domain, name prefix, registry, account or region uses `${settings.<key>}` instead. That is the same for values files,
+    raw manifests and Kustomize folders; no raw manifest becomes a chart of its own
+  * the ApplicationSet loses `repoURL`, `targetRevision`, `server`, `valuesRef`, `project: default` and its `templatePatch`; the chart adds them
+  * the ApplicationSet gets the annotation `platform.karchistrate.dev/requires` with its direct, hard needs. Nothing uses it before 1.0c
+* **Found in 1.0a, to solve here:**
+  * the Keycloak operator's image is in `infrastructure/products/`, which can't have settings: a Kustomize folder with an image override
+  * Kafka's Cruise Control switch edits the live Application, and each merge drops that: make it a value of the root Application, like
+    `databases`
+  * ConfigMap files with settings: substrate `providers.json`, spark `defaults.json`, clickhouse `lakehouse.sql`, polaris `polaris.json`
+  * literals outside of Argo CD: `kind/scripts/` (`lib-hosts.sh`, `deploy-kgateway.sh`, `use-cluster.sh`, the gateway and its certificate, the
+    cluster's name), Argo CD's own values, the token helpers in `scripts/`, and `sync-keycloak-realm.sh`, which reads `realm-import.yaml` itself
 * **Safety: each product's rendered output on kind is identical before and after its conversion.** Compare the full render of
   every Application in the PR. The running cluster then has nothing to change. dev and prod may differ only where a
   placeholder became a setting.
 * CI fails on a hard-coded domain, account ID, registry or repo URL outside the settings files, and renders everything once with
-  a made-up installation.
+  a made-up installation. It also compares each `requires` with the CRDs, namespaces and Services that the product's manifests use.
 * Docs: ADDING-A-PRODUCT.md, the bootstrap README, and QUICKSTART.md (how to use your own domain).
 * *Done when:* a fresh kind cluster under a different domain and name prefix, changed only in the settings file, reaches all
   apps Synced/Healthy with sign-in working, and the 0.9a suite passes on the owner's cluster.
+* **Where the other domain is tested** (proposed in ADR 0013): all 18 products need about 23 GiB and the workstation has 15. kagent's selection
+  runs there in 1.0b, and the full set on the 128 GB MacBook when it has arrived.
 
 **1.0c Product dependencies and profiles** · M–L · R · deps: 1.0a, 1.0b · 1.0d deploys one of its profiles
 * Build the mechanism that 1.0a chose, so that naming a product also deploys what it needs. It comes after 1.0b because it does
   change what gets deployed.
+  With ADR 0013 that is `products: [kagent]` in the settings of the bootstrap release, and profiles are named lists of products in this repo.
+* `quickstart.sh` and the bootstrap take products or a profile. `tier_needs` in `quickstart.sh` goes: it says that substrate needs monitoring, which
+  it doesn't, and not that kafka does.
+* Dissolve `kind-integrations`: the OpenAI key goes to kagent, OpenSearch's client key to opensearch, and the Keycloak client of the RustFS
+  console to keycloak.
 * Switch 0.9d from `--without` to a profile.
 * *Done when:* on a fresh kind cluster, kagent alone comes up with exactly its dependencies, and the full set still works.
 
@@ -2617,7 +2643,7 @@ deps: 1.0a · **required before 1.0d**
 * **The work is described in D.0–D.5;** this step says which part runs when, and what is different. **Not part of it:** backups of
   the dev databases (D.6, needs 1.5), workloads, the examples and promotion (D.7), and `prod`.
 * **Scope:** the core first, as a profile of 1.0c: shared-infra, cert-manager, postgres, keycloak, substrate, kagent and
-  agentgateway. Argo CD reads the GitHub repos (no Git repo in AWS), Keycloak stays the identity provider, and secrets come from AWS
+  agentgateway. That is exactly what `products: [kagent]` deploys in dev (1.0a). Argo CD reads the GitHub repos (no Git repo in AWS), Keycloak stays the identity provider, and secrets come from AWS
   Secrets Manager. The other tiers follow only if the core is healthy and the budget allows. Write down which ones never ran.
 * **Money:** no `apply` before the budget alert has arrived as a test mail. The cluster doesn't stay up overnight unless the next
   session needs it. If it must stay up, say what it costs per day.
@@ -2918,7 +2944,8 @@ add **kind → dev promotion**. prod stays design-only (D5) until you decide oth
 * Put the real domain, account ID and region into dev's settings (1.0b). They replace every `example.com` and `111122223333`.
 
 **D.1 Terraform substrate** · L · R · deps: D.0, 1.0b
-* Terraform reads the same settings and writes its outputs (role ARNs, buckets, registry) to Argo CD's cluster Secret (1.0a).
+* Terraform reads the same settings and writes its outputs (role ARNs, buckets, registry) to the settings file of the installation (ADR 0013), which
+  `deploy-argo-cd.sh` reads with `SETTINGS_FILE`. A new output needs a new key in `infrastructure/bootstrap/values.schema.json`.
 * Initialize remote state (the `global/remote-state` S3 bucket and lock table, with the `karchistrate-` prefix from 0.3a).
 * `terraform apply` dev: VPC, EKS ≥ 1.37, node groups (**Graviton arm64 ★**, D48), Pod Identity roles, buckets, and
   ECR repos if D64 chooses ECR.
@@ -3360,9 +3387,9 @@ decide:** D64 and D65, in 1.0d1, then D8, D10 and D11, in 1.1 and 1.3.
 | C.2b | done (2026-12-23) | branch `se3/C.2b-clickhouse-backups` (build and verify sessions). Daily native backups to S3 (weekly full, daily differential, whole weeks expire), `scripts/clickhouse/restore.sh` with a restore drill, Grafana's organization `ClickHouse` with Keycloak SSO, metrics, dashboards and alerts, for kind, dev and prod (Terraform bucket and roles). The collection `backups` has a generated name. Tested on a throwaway local kind cluster, including a lost database, the SSO matrix and alerts that fired. Found: a backup with default settings takes a small server's whole memory; ClickHouse logs the collection names (now masked); on EKS users could have switched on the servers' own identity (now locked). Mac: `check.sh` with every option **122/122**, no insert lost; a dropped database of 3.2M rows restored in place with equal hashes on both replicas; the owner checked SSO and both dashboards in a browser; K.7a's database unchanged; 156 of 157 apps Synced/Healthy (the paused root is OutOfSync until the merge). Fixed in the verify: the backup alert never fired if no backup had ever succeeded. The live tiers track the branch until the merge. See [handoffs/C.2b.md](handoffs/C.2b.md) |
 | C.3 | done (2026-12-22) | branch `se3/C.3-clickhouse-kafka` (build and verify sessions). **The OAuth spike passed**: ClickHouse's Kafka engine signs in with a Keycloak token fetched through kgateway, token renewal included; no fallback needed. Keycloak client and KafkaUser `clickhouse`, one named collection per grant (optional last element), the ADR 0010 grant for applications, and `check.sh --kafka --grant`, for kind, dev and prod. Mac: `check.sh --kafka --grant` **100/100** and `--failover` 73/73, tokens renewed (consumers ran 9 and 11 minutes; tokens last 5), brokers not restarted, 152 of 153 apps Synced/Healthy (the paused root is OutOfSync until the merge); no fixes needed. Collection names are generated per cluster (C.2b and C.4 too). The live tier tracks the branch until the merge. [Handoff](handoffs/C.3.md) |
 | C.4 | done (2026-12-23) | branch `se3/C.4-clickhouse-lake-clients` (build and verify sessions). ClickHouse reads the lakehouse: the database `lakehouse` (Iceberg through Polaris, Keycloak token, vended credentials) and `s3()` with a named collection; DBeaver/JDBC and `clickhouse-client` through kgateway on 443, with a personal SQL user; for kind, dev and prod (Terraform role). **Both risky parts passed, no fallback needed**: the Keycloak token at Polaris, and Iceberg reads with the trailing slash (404 without it). Found in the build: a lost replica got no traffic until the operator could copy `lakehouse` (fixed; it still needs Polaris at that moment); the access Job failed on an empty cluster (old bug of C.2a, fixed); the Keycloak operator removes a service account's realm roles with every change of the client, so the realm sync has to run after it. Mac: `check.sh` with every option **150/150**, no insert lost; the Spark smoke workflow passes with the slash, and both replicas count what Spark wrote; the owner connected with DBeaver. Found in the verify: DBeaver didn't list the lake tables, because ClickHouse hides them by default (fixed). 158 of 159 apps Synced/Healthy (the paused root is OutOfSync until the merge). The live tiers track the branch until the merge. See [handoffs/C.4.md](handoffs/C.4.md) |
-| 1.0a | not started, **next** | ADR: central settings (D63) and product dependencies (1.0 split 2026-12-26) |
-| 1.0b | not started | central settings through Helm and Kustomize; required before 1.0d |
-| 1.0c | not started | product dependencies and profiles; 1.0d deploys one of them |
+| 1.0a | **waiting for the owner's approval** (2026-12-30) | branch `se3/1.0a-delivery-model` in both repos; part 1 of the combined step 1.0a–1.0c. [ADR 0013](../adr/0013-installation-settings-and-product-dependencies.md) (**proposed**): `infrastructure/environments` is a Helm chart that the root Application renders; it fills in `${settings.…}`, selects the products by their `requires`, and pins every Application to a commit. kagent is converted, with identical manifests in kind, dev and prod. Prototype on a local kind cluster: `products: [kagent]` deploys exactly 8 products, sign-in works. Found: RollingSync never syncs a change that comes without a commit (argo-cd#30556), so the bootstrap does. See [handoffs/1.0a.md](handoffs/1.0a.md). |
+| 1.0b | not started, **next** after the approval of ADR 0013 | part 2 of the combined step 1.0a–1.0c: central settings through Helm and Kustomize; required before 1.0d |
+| 1.0c | not started | part 3 of the combined step: product dependencies and profiles; 1.0d deploys one of them |
 | 1.0d | not started | proof of concept on AWS EKS, 1.0d1–1.0d5; after 1.0c and before 1.1 (owner, 2026-12-29). The account part of 1.0d1 can be done at any time |
 | 1.1 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13 |
 | D.0 – D.5 | not started | built in 1.0d, run again after the kind MVP |

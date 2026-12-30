@@ -120,7 +120,11 @@ Argo CD and on kagent. On the same cluster:
 | the old `domain` again | the same, and all 64 Applications had exactly the specs of before |
 | a commit with an unknown setting and another, valid change | the root Application reports the file and the setting; nothing is deployed, not the valid change either; fixed by the next commit |
 
-The 15 GiB workstation is just enough for this, next to an editor. When tests ran on it at the same time, the cluster ran out of memory, and it
+**The move from `main`,** on a local cluster built from `main` with five products and a database: `deploy-argo-cd.sh` from this branch changed no pod and no
+object, and the database kept its archive. The way back works too: `deploy-argo-cd.sh` from `main`, **without** `ARGOCD_TARGET_REVISION`, and then
+`cnpg-backups.sh reapply` from `main`. Without `reapply`, the database's Application has lost its archive, and a sync would make it write to another one.
+
+The 15 GiB workstation is just enough for kagent's selection, next to an editor. When tests ran on it at the same time, the cluster ran out of memory, and it
 recovered only with one Keycloak instance instead of two. So the rest of the prototype ran with one.
 
 ## Consequences
@@ -130,6 +134,10 @@ recovered only with one Keycloak instance instead of two. So the rest of the pro
 * Whatever edits a generated Application by hand is undone by the next merge. Kafka's Cruise Control switch does that today, so 1.0b makes it a value of
   the root Application.
 * A changed setting or selection needs `deploy-argo-cd.sh`, not only a merge. ADR 0002 accepted this for the list.
+* As before, a product that leaves the selection is deleted with its data.
+* The root Application has Helm's `resource-policy: keep`. Whoever deletes it deletes every product with its data. The bootstrap from before this
+  ADR does so on a running cluster when `ARGOCD_TARGET_REVISION` is set: it turns the root Application off, and Helm deletes it. That happened on a
+  throwaway cluster in this step. With `keep`, the same command deleted nothing.
 * The folders `applicationsets/` are now `appsets/`. A root Application from before this ADR would deploy the new files without their patch, and Argo CD
   would delete the products' Applications. Now it finds no folder, reports an error and changes nothing.
 * `live-verify` in karchistrate-workloads renders the chart too, and compares images with the settings filled in. Otherwise it would refuse every
