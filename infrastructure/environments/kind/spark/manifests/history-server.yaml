@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Spark History Server — https://spark.kind.archistrate.dev (kind), behind Keycloak sign-in.
+# Spark History Server — https://spark.kind.karchistrate.dev (kind), behind Keycloak sign-in.
 #
 # The Spark UI of EVERY platform application (finished AND running: rolling
 # event logs are replayed incrementally) — the canonical Spark dashboard. Apps
@@ -11,7 +11,7 @@
 # Server, or `kubectl -n spark port-forward <driver-pod> 4040` for live debug.
 #
 # Request path:
-#   browser -> kgateway `archistrate-gateway` (TLS) -> oauth2-proxy (Keycloak
+#   browser -> kgateway `platform-gateway` (TLS) -> oauth2-proxy (Keycloak
 #   OIDC, `spark-history` client) -> spark-history-server :18080
 # Only users with realm role `spark-history-viewer` (group spark-users,
 # realm-import.yaml) may sign in. NetworkPolicy (networking.yaml) admits
@@ -169,11 +169,11 @@ spec:
           env:
             - name: OAUTH2_PROXY_PROVIDER
               value: oidc
-            # Resolved in-cluster via the CoreDNS iam.kind.archistrate.dev rewrite (deploy-kgateway.sh).
+            # Resolved in-cluster via the CoreDNS iam.kind.karchistrate.dev rewrite (deploy-kgateway.sh).
             - name: OAUTH2_PROXY_OIDC_ISSUER_URL
-              value: https://iam.kind.archistrate.dev/realms/platform
+              value: https://iam.kind.karchistrate.dev/realms/platform
             - name: OAUTH2_PROXY_REDIRECT_URL
-              value: https://spark.kind.archistrate.dev/oauth2/callback
+              value: https://spark.kind.karchistrate.dev/oauth2/callback
             - name: OAUTH2_PROXY_UPSTREAMS
               value: http://spark-history-server:18080/
             - name: OAUTH2_PROXY_HTTP_ADDRESS
@@ -206,7 +206,7 @@ spec:
             # Also trust the per-machine local kind CA, which signs the gateway certificate
             # when there is no Let's Encrypt one (trust-manager Bundle kind-gateway-ca).
             - name: SSL_CERT_DIR
-              value: /etc/ssl/certs:/etc/archistrate/gateway-ca
+              value: /etc/ssl/certs:/etc/karchistrate/gateway-ca
           ports:
             - name: http
               containerPort: 4180
@@ -226,7 +226,7 @@ spec:
             capabilities: { drop: ["ALL"] }
           volumeMounts:
             - name: gateway-ca
-              mountPath: /etc/archistrate/gateway-ca
+              mountPath: /etc/karchistrate/gateway-ca
               readOnly: true
       volumes:
         - name: gateway-ca

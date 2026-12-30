@@ -134,7 +134,7 @@ IMAGE="$(k get pod "$S0" -o jsonpath='{.spec.containers[0].image}' 2>/dev/null)"
 # The routes for desktop SQL clients, pinned to the gateway in the client pod.
 HTTPS_HOST="$(k get httproute clickhouse -o jsonpath='{.spec.hostnames[0]}' 2>/dev/null)"
 NATIVE_HOST="$(k get tlsroute clickhouse-native -o jsonpath='{.spec.hostnames[0]}' 2>/dev/null)"
-GATEWAY_IP="$(kubectl -n kgateway-system get service archistrate-gateway -o jsonpath='{.spec.clusterIP}' 2>/dev/null)"
+GATEWAY_IP="$(kubectl -n kgateway-system get service platform-gateway -o jsonpath='{.spec.clusterIP}' 2>/dev/null)"
 HOST_ALIASES='[]'
 ((ROUTES)) && [[ -n "$HTTPS_HOST" && -n "$NATIVE_HOST" && -n "$GATEWAY_IP" ]] \
   && HOST_ALIASES="$(jq -n --arg ip "$GATEWAY_IP" --arg a "$HTTPS_HOST" --arg b "$NATIVE_HOST" '[{ip: $ip, hostnames: [$a, $b]}]')"
@@ -153,9 +153,9 @@ probe_pod() { # <namespace> <name> <labels as JSON> <env as JSON> <volumes as JS
     | kubectl apply -f - >/dev/null
 }
 secret_env() { jq -n --arg n "$1" --arg s "$2" --arg k "$3" '{name: $n, valueFrom: {secretKeyRef: {name: $s, key: $k}}}'; }
-ALLOW='{"platform.archistrate.dev/clickhouse-client": "true"}'
+ALLOW='{"platform.karchistrate.dev/clickhouse-client": "true"}'
 # The labels that ours and the operator's policies look for, in the wrong namespace.
-SPOOF='{"platform.archistrate.dev/clickhouse-client": "true", "clickhouse.com/role": "operator"}'
+SPOOF='{"platform.karchistrate.dev/clickhouse-client": "true", "clickhouse.com/role": "operator"}'
 probe_pod "$NS" ch-check-client "$ALLOW" \
   "$(jq -s . <(secret_env SMOKE_PASSWORD clickhouse-access-passwords platform-smoke) \
              <(secret_env DEFAULT_PASSWORD clickhouse-server-users default-password) \
@@ -395,7 +395,7 @@ if ((GRANT)); then
   kubectl apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: Namespace
-metadata: {name: $APP_NS, labels: {platform.archistrate.dev/trust-bundle: "true"}}
+metadata: {name: $APP_NS, labels: {platform.karchistrate.dev/trust-bundle: "true"}}
 ---
 apiVersion: v1
 kind: ServiceAccount

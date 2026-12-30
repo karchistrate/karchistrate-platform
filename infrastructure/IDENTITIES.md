@@ -19,7 +19,7 @@ a cluster rebootstrap.
 | `platform-admin` | human, **kind test user** | `platform` realm | realm import ([kind realm-import.yaml](environments/kind/keycloak/manifests/realm-import.yaml)) | One SSO identity that is admin in every product. Password: generated per cluster, key `platform-admin-password` of Secret `keycloak/keycloak-local-vault`. |
 | `limited-user` | human, **kind test user** | `platform` realm | realm import | Least privilege (only group `agentgateway-ui-users`). Use it to confirm that other products deny or downgrade access. Password: key `limited-user-password` of the same Secret. |
 | Your own users | human | `platform` realm | **you**, with the untracked [local script](#5-the-local-identities-script) | Personal SSO accounts, never in Git. |
-| Product clients (`agentregistry`, `argo-workflows`, `clickhouse`, `grafana`, `jaeger`, `kagent`, `rustfs`, `spark`, `kafka-app`, …) | machine / SSO client | `platform` realm | each product's `KeycloakOIDCClient` (Argo CD) | Registered applications. Service-account roles come from the annotation `platform.archistrate.dev/service-account-realm-roles` + [sync-keycloak-realm.sh](../scripts/bootstrap/sync-keycloak-realm.sh). |
+| Product clients (`agentregistry`, `argo-workflows`, `clickhouse`, `grafana`, `jaeger`, `kagent`, `rustfs`, `spark`, `kafka-app`, …) | machine / SSO client | `platform` realm | each product's `KeycloakOIDCClient` (Argo CD) | Registered applications. Service-account roles come from the annotation `platform.karchistrate.dev/service-account-realm-roles` + [sync-keycloak-realm.sh](../scripts/bootstrap/sync-keycloak-realm.sh). |
 | Your own M2M clients | machine | `platform` realm | Git (`KeycloakOIDCClient`) **or** the local script | Client-credentials identities for workloads or laptop tools. See §6. |
 | kagent agents (Substrate actors) | workload | Agent Substrate | Substrate, automatically per actor | Actor JWTs (`sub=actor/<atespace>/<actor>`). No Keycloak identity. See §7. |
 | MCP servers | workload | the product's namespace | nothing, by default | Usually **no identity of their own**: they forward the caller's token. A server whose backend can't validate tokens gets its own least-privilege credential. See §7.7. |
@@ -67,21 +67,21 @@ product only checks a different group or role in the token.
 
 | Product (kind URL) | Add the user to group | Without the group | Extra step |
 | --- | --- | --- | --- |
-| Argo CD (`https://cd.argo.kind.archistrate.dev`, "LOG IN VIA KEYCLOAK") | `argocd-admins` (admin) or `argocd-viewers` (read-only) | signs in but sees **nothing** (`policy.default: ""`) | — |
-| Argo Workflows (`https://workflows.argo.kind.archistrate.dev`) | `argo-workflows-admins` (admin) or `argo-workflows-viewers` (read-only) | **no access**: no SSO ServiceAccount matches, every request is denied | — |
+| Argo CD (`https://cd.argo.kind.karchistrate.dev`, "LOG IN VIA KEYCLOAK") | `argocd-admins` (admin) or `argocd-viewers` (read-only) | signs in but sees **nothing** (`policy.default: ""`) | — |
+| Argo Workflows (`https://workflows.argo.kind.karchistrate.dev`) | `argo-workflows-admins` (admin) or `argo-workflows-viewers` (read-only) | **no access**: no SSO ServiceAccount matches, every request is denied | — |
 | An approval gate in Argo Workflows (kind: `ex-08-approval-gate`, while the example is deployed) | `ex-08-approval-gate-approvers` | can't see or decide its requests | use a separate user: an `argo-workflows-admins` member loses the admin view while in this group. The UI's list doesn't show the requests; open the link in the notification |
-| kagent (`https://kagent.kind.archistrate.dev`) | `kagent-users` | denied by oauth2-proxy | — |
-| agentgateway UI (`https://agentgateway.kind.archistrate.dev`) | `agentgateway-ui-users` | denied by oauth2-proxy | — |
-| OpenSearch Dashboards (`https://opensearch.kind.archistrate.dev`) | `opensearch-admins` (all access) or `opensearch-users` (read-only) | no OpenSearch role, so no data | — |
+| kagent (`https://kagent.kind.karchistrate.dev`) | `kagent-users` | denied by oauth2-proxy | — |
+| agentgateway UI (`https://agentgateway.kind.karchistrate.dev`) | `agentgateway-ui-users` | denied by oauth2-proxy | — |
+| OpenSearch Dashboards (`https://opensearch.kind.karchistrate.dev`) | `opensearch-admins` (all access) or `opensearch-users` (read-only) | no OpenSearch role, so no data | — |
 | Knowledge base (`rag-*`) through a user-token-passthrough agent or `/mcp/opensearch*` | `opensearch-rag-readers` (search), or `opensearch-admins` | agentgateway 403; the agent gets no tools | plus `kagent-users` to use kagent |
-| Spark History Server (`https://spark.kind.archistrate.dev`) | `spark-users` or `lakehouse-admins` | denied by oauth2-proxy | — |
-| Grafana (`https://grafana.kind.archistrate.dev`) | `grafana-admins` (server admin), `grafana-editors` (edit dashboards/alerts) or `grafana-viewers` (read-only) | login **refused** (`role_attribute_strict`) | — |
-| ClickHouse, in Grafana (`https://grafana.kind.archistrate.dev`, organization `ClickHouse`) | `clickhouse-users` (query, own dashboards) or `clickhouse-admins` (also manage the organization). Both are read-only in ClickHouse | the organization isn't in the list, and a query is refused | switch organizations at the top left when you are also in a `grafana-*` group. Desktop SQL clients use a personal SQL user instead ([platforms/clickhouse §14](../platforms/clickhouse/README.md#14-desktop-sql-clients)) |
-| Jaeger (`https://jaeger.kind.archistrate.dev`) | `jaeger-users` (read **all** traces — Jaeger has no per-trace RBAC) | denied by oauth2-proxy | — |
-| Agent Registry (`https://agentregistry.kind.archistrate.dev`, `arctl`) | `agentregistry-users` (browse, read API, registry MCP) or `agentregistry-admins` (also publish, edit, delete) | denied by oauth2-proxy / agentgateway 403 | `arctl` token via `scripts/agentregistry/agentregistry-token.sh` (device flow) |
-| RustFS console (`https://rustfs.kind.archistrate.dev`, kind only) | `rustfs-admins` (all buckets, IAM, config) · `rustfs-viewers` (list only, no object reads) | signs in, every request denied | — |
-| Spark Connect (`spark-connect.kind.archistrate.dev`, gRPC) | `spark-users` or `lakehouse-admins` | `PERMISSION_DENIED` | token via `scripts/spark/spark-connect-token.sh` (device flow) |
-| Polaris (`https://polaris.kind.archistrate.dev/api/...`) | `lakehouse-admins` (admin) or `spark-users` (reader) | 403 | **plus** a Polaris principal named after the username (`polaris.json` or `polaris_principal`) |
+| Spark History Server (`https://spark.kind.karchistrate.dev`) | `spark-users` or `lakehouse-admins` | denied by oauth2-proxy | — |
+| Grafana (`https://grafana.kind.karchistrate.dev`) | `grafana-admins` (server admin), `grafana-editors` (edit dashboards/alerts) or `grafana-viewers` (read-only) | login **refused** (`role_attribute_strict`) | — |
+| ClickHouse, in Grafana (`https://grafana.kind.karchistrate.dev`, organization `ClickHouse`) | `clickhouse-users` (query, own dashboards) or `clickhouse-admins` (also manage the organization). Both are read-only in ClickHouse | the organization isn't in the list, and a query is refused | switch organizations at the top left when you are also in a `grafana-*` group. Desktop SQL clients use a personal SQL user instead ([platforms/clickhouse §14](../platforms/clickhouse/README.md#14-desktop-sql-clients)) |
+| Jaeger (`https://jaeger.kind.karchistrate.dev`) | `jaeger-users` (read **all** traces — Jaeger has no per-trace RBAC) | denied by oauth2-proxy | — |
+| Agent Registry (`https://agentregistry.kind.karchistrate.dev`, `arctl`) | `agentregistry-users` (browse, read API, registry MCP) or `agentregistry-admins` (also publish, edit, delete) | denied by oauth2-proxy / agentgateway 403 | `arctl` token via `scripts/agentregistry/agentregistry-token.sh` (device flow) |
+| RustFS console (`https://rustfs.kind.karchistrate.dev`, kind only) | `rustfs-admins` (all buckets, IAM, config) · `rustfs-viewers` (list only, no object reads) | signs in, every request denied | — |
+| Spark Connect (`spark-connect.kind.karchistrate.dev`, gRPC) | `spark-users` or `lakehouse-admins` | `PERMISSION_DENIED` | token via `scripts/spark/spark-connect-token.sh` (device flow) |
+| Polaris (`https://polaris.kind.karchistrate.dev/api/...`) | `lakehouse-admins` (admin) or `spark-users` (reader) | 403 | **plus** a Polaris principal named after the username (`polaris.json` or `polaris_principal`) |
 | Agent Substrate (`kubectl ate`) | — (no group mapping) | no access | access policy for `user:<sub>` (§7.3); token via `scripts/substrate/substrate-token.sh` |
 | Kafka | — | — | no human access: Kafka principals are **clients** (§6) |
 | Keycloak admin console | — | — | `platform` users can't administer Keycloak; use master `admin` |
@@ -108,7 +108,7 @@ becomes one more place that must be updated for every new product.
   old claims until they expire. Sign out of the app, or end the Keycloak
   session in the admin console (Users → Sessions).
 - **Self-service.** Users change their password and enroll OTP at
-  `https://iam.kind.archistrate.dev/realms/platform/account`. To force MFA for one user, add
+  `https://iam.kind.karchistrate.dev/realms/platform/account`. To force MFA for one user, add
   `-s 'requiredActions=["CONFIGURE_TOTP"]'` when creating them.
 - **New product?** Add its admin group to the kind `platform-admin` user in
   `realm-import.yaml` and a row to the table above
@@ -193,9 +193,9 @@ kafka_user rag-ingest topic:rag-documents:Write,Describe group:rag-ingest*:Read,
 | Behaviour | Detail |
 | --- | --- |
 | Users | created if missing (password set on create only; `RESET_PASSWORDS=1` resets existing users); email and name kept in sync; groups joined; prints the user's `sub` |
-| M2M clients | confidential, **client credentials only** (no browser or password flow), `fullScopeAllowed=false` like operator clients, explicit secret (stable across rebootstraps, rotated by changing it), realm roles on `service-account-<clientId>`. Tagged `platform.archistrate.dev/managed-by=local-identities`; it **refuses** to modify a client it didn't create (product clients) |
-| Polaris principals | created through the management API with the root credentials (`polaris-root-credentials`, or `POLARIS_ROOT_CLIENT_ID`/`_SECRET`). If `polaris.kind.archistrate.dev` doesn't resolve on your machine (remote kind host), run `kubectl -n polaris port-forward svc/polaris 18181:8181` and set `POLARIS_URL=http://127.0.0.1:18181` |
-| Kafka users | ACL-only `KafkaUser` named after the client id (Kafka principal = token `azp`), labelled `app.kubernetes.io/managed-by=local-identities`, applied with `kubectl` and waited on until Ready. It has no Argo CD tracking, so `kind-kafka-cluster` neither shows nor prunes it. It **refuses** to modify a Git-managed KafkaUser. Topics stay central (a `KafkaTopic` in Git). External clients connect to `kafka-oauth.kind.archistrate.dev:443` (TLS passthrough; the `internal` listener only admits listed pods) |
+| M2M clients | confidential, **client credentials only** (no browser or password flow), `fullScopeAllowed=false` like operator clients, explicit secret (stable across rebootstraps, rotated by changing it), realm roles on `service-account-<clientId>`. Tagged `platform.karchistrate.dev/managed-by=local-identities`; it **refuses** to modify a client it didn't create (product clients) |
+| Polaris principals | created through the management API with the root credentials (`polaris-root-credentials`, or `POLARIS_ROOT_CLIENT_ID`/`_SECRET`). If `polaris.kind.karchistrate.dev` doesn't resolve on your machine (remote kind host), run `kubectl -n polaris port-forward svc/polaris 18181:8181` and set `POLARIS_URL=http://127.0.0.1:18181` |
+| Kafka users | ACL-only `KafkaUser` named after the client id (Kafka principal = token `azp`), labelled `app.kubernetes.io/managed-by=local-identities`, applied with `kubectl` and waited on until Ready. It has no Argo CD tracking, so `kind-kafka-cluster` neither shows nor prunes it. It **refuses** to modify a Git-managed KafkaUser. Topics stay central (a `KafkaTopic` in Git). External clients connect to `kafka-oauth.kind.karchistrate.dev:443` (TLS passthrough; the `internal` listener only admits listed pods) |
 | Substrate grants | `substrate_grant` resolves the user's `sub` and calls `scripts/substrate/grant-access.sh` (global or one atespace; idempotent) |
 | Validation | fails fast if a group or role doesn't exist: run `sync-keycloak-realm.sh` first |
 | Secrets | prefer a password manager or env vars (`"$(pass show …)"`, `"${VAR:?}"`) over inlining. Passwords are passed as `kcadm` arguments, so they are briefly visible in the Keycloak pod's process list |
@@ -204,7 +204,7 @@ Verified on the kind cluster (users, M2M clients, KafkaUsers) and against
 Polaris 1.8.0: a second run reports no changes. User and client-credentials
 tokens carry the expected `sub` and `groups`. A rotated secret invalidates the
 old one. A client plus `kafka_user` produced and consumed through
-`kafka-oauth.kind.archistrate.dev` with no other setup. The script refuses to touch the
+`kafka-oauth.kind.karchistrate.dev` with no other setup. The script refuses to touch the
 `argocd` client and Git-managed KafkaUsers.
 
 ### After a rebootstrap, in order
@@ -244,7 +244,7 @@ An M2M identity is a **client**, not a user. It exchanges `client_id` and
 
 | Use | Where to declare the client | Why |
 | --- | --- | --- |
-| An in-cluster workload (anything Argo CD deploys) | **Git**: `KeycloakOIDCClient` in the product's `manifests/keycloak-client.yaml`, `loginFlows: [SERVICE_ACCOUNT]`, annotation `platform.archistrate.dev/service-account-realm-roles`, secret shared with the workload via ESO | It must exist on every rebootstrap without you. The workload and Keycloak read one secret. Follow [ADDING-A-PRODUCT.md](ADDING-A-PRODUCT.md) and [AUTH.md §9](AUTH.md#9-adding-a-product--auth-checklist). Example: `spark` ([keycloak-client.yaml](environments/kind/spark/manifests/keycloak-client.yaml)) |
+| An in-cluster workload (anything Argo CD deploys) | **Git**: `KeycloakOIDCClient` in the product's `manifests/keycloak-client.yaml`, `loginFlows: [SERVICE_ACCOUNT]`, annotation `platform.karchistrate.dev/service-account-realm-roles`, secret shared with the workload via ESO | It must exist on every rebootstrap without you. The workload and Keycloak read one secret. Follow [ADDING-A-PRODUCT.md](ADDING-A-PRODUCT.md) and [AUTH.md §9](AUTH.md#9-adding-a-product--auth-checklist). Example: `spark` ([keycloak-client.yaml](environments/kind/spark/manifests/keycloak-client.yaml)) |
 | A laptop tool, notebook, CI job or external agent | **local script** `m2m_client` | Personal, not shared, recreated by re-running the script |
 
 Avoid `DIRECT_GRANT` (username/password to token) for new clients. People on a
@@ -255,7 +255,7 @@ do).
 ### 6.2 Getting a token
 
 ```bash
-curl -sk https://iam.kind.archistrate.dev/realms/platform/protocol/openid-connect/token \
+curl -sk https://iam.kind.karchistrate.dev/realms/platform/protocol/openid-connect/token \
   -d grant_type=client_credentials -d client_id=rag-ingest \
   -d client_secret="$RAG_INGEST_SECRET" -d scope=microprofile-jwt | jq -r .access_token
 ```
@@ -269,7 +269,7 @@ Request `scope=microprofile-jwt` or the `groups` claim (the roles) is absent.
 | agentgateway East/West (`agentgateway:8080`) | any valid realm token; per-route CEL may require a role (e.g. `/mcp/opensearch*` needs `opensearch-rag-reader`/`-writer`/`opensearch-admin`) | realm role on the client |
 | OpenSearch REST | `opensearch-rag-reader` / `opensearch-rag-writer` / `opensearch-agent-memory` / `opensearch-admin` | realm role (already mapped in `roles_mapping.yml`) |
 | Polaris | principal `service-account-<clientId>` **and** a `polaris-lakehouse-*` realm role | `polaris.json` (Git) or `polaris_principal` + realm role |
-| Kafka (`kafka-oauth.kind.archistrate.dev:443`, SASL/OAUTHBEARER) | a `KafkaUser` **named after the clientId** with its ACLs; the topic must exist | Git ([kafka-user.yaml](environments/kind/kafka/manifests/cluster/kafka-user.yaml)) for workload clients; `kafka_user` for personal clients. Product KafkaUsers are created at bootstrap by `kind-kafka-cluster` |
+| Kafka (`kafka-oauth.kind.karchistrate.dev:443`, SASL/OAUTHBEARER) | a `KafkaUser` **named after the clientId** with its ACLs; the topic must exist | Git ([kafka-user.yaml](environments/kind/kafka/manifests/cluster/kafka-user.yaml)) for workload clients; `kafka_user` for personal clients. Product KafkaUsers are created at bootstrap by `kind-kafka-cluster` |
 | kagent controller API | `kagent-user` | realm role |
 | Agent Registry API (`agentgateway…:8080/agentregistry/v0`, `arctl`) | `agentregistry-user` for reads, `agentregistry-publisher` for any other method | realm role |
 
@@ -495,7 +495,7 @@ spec:
   `IndexMappingTool`, `SearchIndexTool` and `CountTool`. `GetShardsTool` was
   rejected by agentgateway (JSON-RPC `-32602 unknown resource`, HTTP 400), and
   `CountTool` still worked.
-- **With actor tokens**, archistrate-workloads `examples/02-mcp-actor-jwt` checks
+- **With actor tokens**, karchistrate-workloads `examples/02-mcp-actor-jwt` checks
   layers 2 to 4 on every run. It calls the gateway from raw Substrate actors that
   ignore the Agent's tool list, because the model can't prove enforcement: it
   never calls a tool it isn't offered. kagent's runtime also gives every model a
@@ -538,7 +538,7 @@ do:
   header at the gateway, so the script never sees the secret value. But a grant
   covers every path of the site: if one of them echoes request headers, the
   script can read the credential there. Give credentials only to sites without
-  such a path. archistrate-workloads `examples/06-egress-and-secrets` tests this
+  such a path. karchistrate-workloads `examples/06-egress-and-secrets` tests this
   layer on every run: the credential arrives, the sandbox doesn't hold it, and no
   other site or IP address answers.
 - **Data:** a script that calls an MCP server or API goes through layers 3 to 5
@@ -685,14 +685,14 @@ The same question went to the same agent as three users:
 | reader (`kagent-users`, `opensearch-rag-readers`) | 200 | cited answer |
 | no access (`kagent-users` only) | **403** on both routes | "can't access the knowledge base from your account" |
 
-**A copyable example of the whole pattern**: archistrate-workloads
+**A copyable example of the whole pattern**: karchistrate-workloads
 `examples/03-per-user-tools`. It has its own MCP server in its own agent namespace,
 one realm role per capability, a route policy and tool rules on `jwt.groups`, and
 two throwaway users. Its server gets the verified user in two headers and never
 the token. `verify.sh` repeats the checks without the model, with each user's own
 token.
 
-**From outside the cluster**, archistrate-workloads `examples/05-edge-exposure`
+**From outside the cluster**, karchistrate-workloads `examples/05-edge-exposure`
 publishes one Agent and one MCP server on the edge gateway. Its users need only the
 example's realm role, not `kagent-user`, and their tokens an audience of their own
 ([kagent README](../platforms/kagent/README.md#agents-that-people-reach-from-outside)).
@@ -885,7 +885,7 @@ bypassed (§7.5, step 1).
   the corporate IdP (identity brokering or LDAP federation, see
   [AUTH.md §0.1](AUTH.md#where-a-domain-controller-or-corporate-idp-would-plug-in))
   and map its groups to the same realm groups. The products don't change.
-- **Break-glass** passwords come from AWS Secrets Manager (`archistrate-<env>/<product>`)
+- **Break-glass** passwords come from AWS Secrets Manager (`karchistrate-<env>/<product>`)
   through ESO, never from Git.
 - **The local script works** (`scripts/local/identities.sh dev` with
   `KUBECONFIG`), but treat it as an emergency or bootstrap tool there. Workload

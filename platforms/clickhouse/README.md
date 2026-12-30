@@ -228,7 +228,7 @@ spec:
         conversionStrategy: Default
         decodingStrategy: None
         metadataPolicy: None
-        key: clickhouse-local-vault # dev, prod: archistrate-<env>/clickhouse
+        key: clickhouse-local-vault # dev, prod: karchistrate-<env>/clickhouse
         property: app-password
     - secretKey: salt
       remoteRef:
@@ -271,7 +271,7 @@ into its own table, the Kafka Connect sink (below), and a read-only console. `GR
 **What the application does,** in its own namespace: a ServiceAccount `external-secrets-clickhouse`, a `SecretStore` for
 the remote namespace `clickhouse`, and an `ExternalSecret` that copies `clickhouse-user-app`. It connects to
 `clickhouse.clickhouse.svc.cluster.local`, port 8443 (HTTPS) or 9440 (native), and trusts `platform-ca-bundle` (the
-namespace label `platform.archistrate.dev/trust-bundle: "true"`). It creates its own tables, and drops them on teardown.
+namespace label `platform.karchistrate.dev/trust-bundle: "true"`). It creates its own tables, and drops them on teardown.
 `check.sh --grant` does all of this for a scratch application.
 
 **Retries without duplicates.** Send each batch with `insert_deduplication_token` and `async_insert = 0`: the profile
@@ -466,7 +466,7 @@ ClickHouse backs itself up to S3 with `BACKUP DATABASE … ON CLUSTER`. The Cron
 
 | | |
 |---|---|
-| Bucket | kind: RustFS `clickhouse-backups`. dev, prod: `archistrate-<env>-clickhouse-backups` |
+| Bucket | kind: RustFS `clickhouse-backups`. dev, prod: `karchistrate-<env>-clickhouse-backups` |
 | Schedule | a full backup every 7 days, and a differential one on the other days, always based on that week's full one |
 | Kept | whole weeks: 2 on kind and dev, 5 on prod (`KEEP_CHAINS`) |
 | Not included | users, roles and grants: they come from Git (§5) |
@@ -608,7 +608,7 @@ SELECT date, count() FROM s3(lake_<hash>, filename = 'delta/app/events/**/*.parq
 
 | | DBeaver, DataGrip, any JDBC tool | `clickhouse-client` |
 |---|---|---|
-| Address (kind) | `clickhouse.kind.archistrate.dev:443` | `clickhouse-native.kind.archistrate.dev:443` |
+| Address (kind) | `clickhouse.kind.karchistrate.dev:443` | `clickhouse-native.kind.karchistrate.dev:443` |
 | Protocol | HTTPS | native TLS |
 | Certificate | the gateway's | the server's own, from the platform CA |
 
@@ -619,9 +619,9 @@ kubectl -n clickhouse get secret clickhouse-access-passwords -o jsonpath='{.data
 ```
 
 **DBeaver:** new connection → ClickHouse (the current driver, not "Legacy"), and as the URL
-`jdbc:clickhouse:https://clickhouse.kind.archistrate.dev:443/platform_smoke`. If the gateway has the local kind CA and not
+`jdbc:clickhouse:https://clickhouse.kind.karchistrate.dev:443/platform_smoke`. If the gateway has the local kind CA and not
 the Let's Encrypt certificate, set the driver property `sslrootcert` to
-`~/.local/state/archistrate/tls/ca.crt`. The Iceberg tables appear in the schema `lakehouse`. In
+`~/.local/state/karchistrate/tls/ca.crt`. The Iceberg tables appear in the schema `lakehouse`. In
 SQL, keep the backticks around their names (§13).
 
 **`clickhouse-client`** (`curl https://clickhouse.com/ | sh`) has to trust the platform CA:
@@ -635,7 +635,7 @@ openSSL:
     loadDefaultCAFile: false
     verificationMode: strict
 EOF
-clickhouse client --host clickhouse-native.kind.archistrate.dev --port 443 --secure --user steve --ask-password
+clickhouse client --host clickhouse-native.kind.karchistrate.dev --port 443 --secure --user steve --ask-password
 ```
 
 * **You sign in as a reader.** `SET ROLE clickhouse_admin` adds the admin's rights for the session, in both clients. The

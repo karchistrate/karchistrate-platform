@@ -13,8 +13,8 @@
 #   * ConfigMap substrate-oidc-ca (ate-system) — the per-machine local kind CA
 #     that signs the fallback kgateway cert (ca.crt in deploy-kgateway.sh's
 #     TLS_DIR) plus the Let's Encrypt roots (Step 0.7's public gateway cert), so
-#     ate-api-server can verify Keycloak's https://iam.kind.archistrate.dev issuer.
-# dev/prod: no-op (AWS Secrets Manager entry archistrate-<env>/substrate; CA-signed
+#     ate-api-server can verify Keycloak's https://iam.kind.karchistrate.dev issuer.
+# dev/prod: no-op (AWS Secrets Manager entry karchistrate-<env>/substrate; CA-signed
 # Keycloak issuer).
 #
 # Usage:
@@ -25,12 +25,12 @@ set -euo pipefail
 ENVIRONMENT="${1:-kind}"
 NAMESPACE="ate-system"
 VAULT="substrate-local-vault"
-TLS_DIR="${TLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/archistrate/tls}"
+TLS_DIR="${TLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/karchistrate/tls}"
 GATEWAY_CA="${GATEWAY_CA:-$TLS_DIR/ca.crt}"
 PUBLIC_ROOTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/kind/certs/letsencrypt-roots.pem"
 
 if [[ "$ENVIRONMENT" != "kind" ]]; then
-  echo "==> substrate: nothing to seed for '$ENVIRONMENT' (secrets come from AWS Secrets Manager archistrate-$ENVIRONMENT/substrate)."
+  echo "==> substrate: nothing to seed for '$ENVIRONMENT' (secrets come from AWS Secrets Manager karchistrate-$ENVIRONMENT/substrate)."
   exit 0
 fi
 

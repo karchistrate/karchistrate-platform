@@ -1,10 +1,10 @@
 # Shared kgateway Gateway for the kind cluster. Applied by deploy-kgateway.sh.
 # The namespace is hardcoded to kgateway-system (the script's fixed
-# KGATEWAY_NAMESPACE); the `archistrate-tls` secret is created by the script.
+# KGATEWAY_NAMESPACE); the `platform-tls` secret is created by the script.
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
-  name: archistrate-gateway
+  name: platform-gateway
   namespace: kgateway-system
 spec:
   gatewayClassName: kgateway
@@ -24,14 +24,14 @@ spec:
     tls:
       mode: Terminate
       certificateRefs:
-      - name: archistrate-tls
+      - name: platform-tls
         namespace: kgateway-system
   # clickhouse-client: TLS passthrough by SNI, on the same port as `https`
   # (clickhouse/manifests/routes.yaml). The kind host maps no other port for it.
   - name: clickhouse-native
     protocol: TLS
     port: 443
-    hostname: clickhouse-native.kind.archistrate.dev
+    hostname: clickhouse-native.kind.karchistrate.dev
     tls:
       mode: Passthrough
     allowedRoutes:
@@ -64,7 +64,7 @@ spec:
   - name: kafka-oauth-bootstrap
     protocol: TLS
     port: 9095
-    hostname: kafka-oauth.kind.archistrate.dev
+    hostname: kafka-oauth.kind.karchistrate.dev
     tls:
       mode: Passthrough
     allowedRoutes:
@@ -75,7 +75,7 @@ spec:
   - name: kafka-oauth-broker-0
     protocol: TLS
     port: 9095
-    hostname: kafka-oauth-broker-0.kind.archistrate.dev
+    hostname: kafka-oauth-broker-0.kind.karchistrate.dev
     tls:
       mode: Passthrough
     allowedRoutes:
@@ -86,7 +86,7 @@ spec:
   - name: kafka-oauth-broker-1
     protocol: TLS
     port: 9095
-    hostname: kafka-oauth-broker-1.kind.archistrate.dev
+    hostname: kafka-oauth-broker-1.kind.karchistrate.dev
     tls:
       mode: Passthrough
     allowedRoutes:
@@ -97,7 +97,7 @@ spec:
   - name: kafka-oauth-broker-2
     protocol: TLS
     port: 9095
-    hostname: kafka-oauth-broker-2.kind.archistrate.dev
+    hostname: kafka-oauth-broker-2.kind.karchistrate.dev
     tls:
       mode: Passthrough
     allowedRoutes:

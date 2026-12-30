@@ -19,7 +19,7 @@ resources:
   - ../../../../../../products/clickhouse/access-job
 images:
   - name: python
-    newName: 111122223333.dkr.ecr.us-east-1.amazonaws.com/archistrate-prod/python
+    newName: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod/python
     newTag: "3.13-slim"
 configMapGenerator:
   - name: clickhouse-access-sql

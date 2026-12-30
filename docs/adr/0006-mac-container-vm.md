@@ -39,7 +39,7 @@ and a RAG agent running:
 
 ## Consequences
 * There is nothing new to install, and the existing bootstrap path stays proven.
-* The Docker Desktop licence terms must be rechecked if Archistrate outgrows the small-business exemption. OrbStack
+* The Docker Desktop licence terms must be rechecked if Karchistrate outgrows the small-business exemption. OrbStack
   and Colima stay drop-in alternatives because the kind scripts only need a Docker endpoint.
 * Docker Desktop's resource settings are UI- or settings-file-driven, not scripted. Record them here when they
   change.

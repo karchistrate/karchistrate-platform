@@ -71,7 +71,7 @@ metadata:
   name: clickhouse
   namespace: keycloak
   annotations:
-    platform.archistrate.dev/service-account-realm-roles: "polaris-lakehouse-reader"
+    platform.karchistrate.dev/service-account-realm-roles: "polaris-lakehouse-reader"
 spec:
   keycloakCRName: keycloak
   realm: platform

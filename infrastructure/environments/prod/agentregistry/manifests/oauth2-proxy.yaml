@@ -3,7 +3,7 @@
 # Registry UI and REST API (the OSS server has no authentication of its own).
 #
 # Request path (browser):
-#   browser -> kgateway `archistrate-gateway` (TLS, https://agentregistry.example.com)
+#   browser -> kgateway `platform-gateway` (TLS, https://agentregistry.example.com)
 #     -> agentregistry-oauth2-proxy :4180 (Keycloak OIDC, client `agentregistry`;
 #        only realm role agentregistry-user may sign in)
 #     -> /v0/...  agentgateway East/West (Host agentregistry.example.com): Keycloak JWT
@@ -61,7 +61,7 @@ spec:
       containers:
         - name: oauth2-proxy
           # Mirrored oauth2-proxy (images/kagent/images.yaml).
-          image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/archistrate-prod/oauth2-proxy:v7.15.6
+          image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod/oauth2-proxy:v7.15.6
           imagePullPolicy: IfNotPresent
           env:
             - name: OAUTH2_PROXY_PROVIDER

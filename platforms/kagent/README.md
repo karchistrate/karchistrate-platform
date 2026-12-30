@@ -71,7 +71,7 @@ Keycloak is, so it uses no scoped tenant project).
      │ kagent-tools (MCP server)    │ │  │ WorkerPool `kagent-default` ─────┼──▶│ ate-controller, atelet    │
      │ CNPG `kagent-db` (2 replicas)│ │  │   worker pods = actor sandboxes  │   │ pod-cert signer, IdP      │
      │  logins via db-setup Job     │ │  │ ModelConfig, RemoteMCPServers    │   └──────────────────────────┘
-     │ HTTPRoute kagent.kind.archistrate.dev       │ └─▶│ builtin-prompts, kagent-openai   │          ▲ mTLS (SPIFFE)
+     │ HTTPRoute kagent.kind.karchistrate.dev       │ └─▶│ builtin-prompts, kagent-openai   │          ▲ mTLS (SPIFFE)
      └──────────────────────────────┘    └─────────────────────────────────┘          │
               └───────────────── substrate API (actor templates, actors, ingress) ─────┘
 ```
@@ -94,7 +94,7 @@ here:
   `oauth2-proxy.namespaceOverride: kagent-system`).
 - **CNPG `kagent-db` Cluster**, the `kagent-db-setup` Sync-hook Job and the
   ESO-rendered `kagent-postgres-owner` / `kagent-postgres-readwrite` Secrets.
-- **HTTPRoutes** (`kagent.kind.archistrate.dev`, HTTP→HTTPS redirect).
+- **HTTPRoutes** (`kagent.kind.karchistrate.dev`, HTTP→HTTPS redirect).
 
 ### 2. Workloads — `kagent`
 
@@ -125,7 +125,7 @@ and an empty `global.watchNamespaces` means cluster-wide Secret writes, so the
 **platform** lists each agent namespace explicitly. Adding one is three edits
 in one PR (a missing namespace fails the controller sync):
 
-1. the Namespace, labelled `platform.archistrate.dev/agent-namespace=true`, in
+1. the Namespace, labelled `platform.karchistrate.dev/agent-namespace=true`, in
    [prereq/namespaces.yaml](../../infrastructure/environments/kind/kagent/manifests/prereq/namespaces.yaml)
    (the chart renders kagent's Roles into it);
 2. the name in `global.watchNamespaces` ([values.yaml](../../infrastructure/environments/kind/kagent/values.yaml));
@@ -136,7 +136,7 @@ in one PR (a missing namespace fails the controller sync):
 
 If the application puts its own MCP server behind agentgateway for its agents
 (actor JWTs, next sections), label the namespace
-`platform.archistrate.dev/substrate-trust-bundle=true` as well. trust-manager then
+`platform.karchistrate.dev/substrate-trust-bundle=true` as well. trust-manager then
 copies `substrate-ca-bundle` into it, and the application's `AgentgatewayBackend`
 for `idp.ate-system.svc` verifies the key set's TLS with it. An agent that only
 *calls* a platform MCP server doesn't need the label; the platform lists its
@@ -154,7 +154,7 @@ that one Secret:
   [credential-provider-rbac-kagent.yaml](../../infrastructure/environments/kind/substrate/manifests/credential-provider-rbac-kagent.yaml).
 
 Without `resourceNames`, a policy in that namespace could send out any of its
-Secrets. First one: archistrate-workloads `examples/06-egress-and-secrets`, which
+Secrets. First one: karchistrate-workloads `examples/06-egress-and-secrets`, which
 also tests both grants.
 
 The **application** then owns everything inside the namespace and syncs it
@@ -173,7 +173,7 @@ namespace and its empty atespace stay. Today's agent namespaces:
 `ex-01-hello-agent`, `ex-02-mcp-actor-jwt`, `ex-03-per-user-tools`,
 `ex-04-registry`, `ex-05-edge-exposure`, `ex-06-egress-and-secrets`,
 `ex-07-ambient-agent` and `ex-08-approval-gate`
-(archistrate-workloads examples, kind only; the `kind` AppProject lists `ex-*`
+(karchistrate-workloads examples, kind only; the `kind` AppProject lists `ex-*`
 so the chart can render its Roles there). Step 1.4b
 generates them from tenant grants.
 
@@ -232,7 +232,7 @@ logins**, each assuming a NOLOGIN role after connecting, in schema `kagent`:
   the passwords each sync, so rotating them in the vault converges.
 - **Passwords** — kind: generated once into `kagent-local-vault`
   (`kagent-db-owner-password`, `kagent-db-readwrite-password`); dev/prod: AWS SM
-  `archistrate-<env>/kagent` (`KAGENT_DB_OWNER_PASSWORD`, `KAGENT_DB_READWRITE_PASSWORD`).
+  `karchistrate-<env>/kagent` (`KAGENT_DB_OWNER_PASSWORD`, `KAGENT_DB_READWRITE_PASSWORD`).
   ESO templates the connection strings (`sslmode=require`; no role in the URL).
 - **Separate from substrate's database** on purpose (decoupled products) — the
   dev CLI (`kagent install`) shares one database between the two.
@@ -278,13 +278,13 @@ issuer Argo CD uses), using the chart's bundled **oauth2-proxy** subchart.
   (oauth2-proxy `config.existingSecret`) and `kagent-oidc-client` in `keycloak`
   (the CRD's `auth.secretRef`). Both read the **same** vault entry, so client
   secrets always match. Swap the SecretStore to a real vault in dev/prod.
-- **Issuer / DNS** — `https://iam.kind.archistrate.dev/realms/platform`, resolved in-cluster by
-  the CoreDNS `iam.kind.archistrate.dev` rewrite (wired by
+- **Issuer / DNS** — `https://iam.kind.karchistrate.dev/realms/platform`, resolved in-cluster by
+  the CoreDNS `iam.kind.karchistrate.dev` rewrite (wired by
   [deploy-kgateway.sh](../../kind/scripts/deploy-kgateway.sh)); oauth2-proxy verifies the gateway's
   Let's Encrypt or local-CA certificate (no `ssl-insecure-skip-verify`; the local CA comes from the
   trust-manager Bundle `kind-gateway-ca` via `SSL_CERT_DIR`).
 - **Exposure** — [networking.yaml](../../infrastructure/environments/kind/kagent/manifests/networking.yaml)
-  publishes `https://kagent.kind.archistrate.dev` at the shared kgateway and 301-redirects HTTP
+  publishes `https://kagent.kind.karchistrate.dev` at the shared kgateway and 301-redirects HTTP
   to HTTPS; the route lives in `kagent-system` (same namespace as the oauth2-proxy
   Service, so no ReferenceGrant is needed).
 
@@ -370,7 +370,7 @@ spec:
   [platforms/agentregistry §7](../agentregistry/README.md#7-kagent-and-agent-substrate))
   accept only substrate tokens for the `kagent` atespace, plus the agent
   namespaces that agentregistry §7 lists. An application serves
-  its own atespace the same way, from its own namespace: archistrate-workloads
+  its own atespace the same way, from its own namespace: karchistrate-workloads
   `examples/02-mcp-actor-jwt` is the pattern to copy. See
   [platforms/substrate §4.1](../substrate/README.md#41-per-agent-identity-actor-jwts-for-downstream-services).
 - `actorJwt` disables controller-side tool discovery: the runtime discovers
@@ -484,7 +484,7 @@ kind only, ApplicationSet element `kind-kagent-edge-agents`):
   own namespace (AUTH.md §3.7, §3.10).
 
 The agent card (`.../.well-known/agent-card.json`) isn't published: it advertises
-the controller's own address. Example: archistrate-workloads
+the controller's own address. Example: karchistrate-workloads
 `examples/05-edge-exposure`.
 
 ### Machine callers: one Agent, one client
@@ -515,7 +515,7 @@ kind only, ApplicationSet element `kind-kagent-agent-callers`):
   that client: `AGENT_USER_TOKEN=... scripts/kagent/sessions-as.sh <client id> delete`.
 
 To add one: a route and a policy in that file, named `agent-caller-<namespace>`.
-First user: archistrate-workloads `examples/07-ambient-agent`.
+First user: karchistrate-workloads `examples/07-ambient-agent`.
 
 The kagent vault's `OPENAI_API_KEY` is also read by the agentgateway tier for
 its OpenAI LLM-egress route (RoleBinding `external-secrets-secret-reader-agentgateway`).
@@ -601,10 +601,10 @@ cluster and the db-setup Job reuse the mirrored `postgresql:18.4` image.
 Add a hosts entry:
 
 ```
-127.0.0.1   kagent.kind.archistrate.dev
+127.0.0.1   kagent.kind.karchistrate.dev
 ```
 
-- kagent UI: `https://kagent.kind.archistrate.dev` — log in via Keycloak (`platform` realm).
+- kagent UI: `https://kagent.kind.karchistrate.dev` — log in via Keycloak (`platform` realm).
 
 The OpenAI key is the one **out-of-band** secret Argo CD can't hold in Git. Export
 it before bootstrap so the seeder script populates the local backing vault:
@@ -641,7 +641,7 @@ infrastructure/
 │       ├── keycloak-client.yaml                          # kagent-owned KeycloakOIDCClient (→ keycloak ns)
 │       ├── agent-callers.yaml                            # routes for machine callers, one Agent each
 │       ├── storage.yaml                                  # kagent-db local PVs
-│       └── networking.yaml                               # HTTPRoute kagent.kind.archistrate.dev + HTTP→HTTPS
+│       └── networking.yaml                               # HTTPRoute kagent.kind.karchistrate.dev + HTTP→HTTPS
 ├── products/kagent/db-setup/                             # Job + vendored upstream setup.sql
 ├── environments/kind/applicationsets/kind-kagent.yaml    # the kagent tier
 └── environments/kind/keycloak/manifests/realm-import.yaml # argocd OIDC client (kagent owns its own, see kagent manifests)

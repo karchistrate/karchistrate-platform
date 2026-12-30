@@ -28,7 +28,7 @@ every tier admits its clients by **namespace name**:
 Options considered:
 1. **Applications patch the tiers themselves** (`deploy.sh` edits the NetworkPolicies and ConfigMaps). Rejected:
    Argo CD reverts them, and an application would need write access to platform namespaces.
-2. **Label selectors** (`platform.archistrate.dev/kafka-client=true` on any namespace). Rejected for now: any
+2. **Label selectors** (`platform.karchistrate.dev/kafka-client=true` on any namespace). Rejected for now: any
    namespace owner could label itself in, and Strimzi's `networkPolicyPeers` can't express "labelled namespaces
    only, minus platform ones" any better than a list.
 3. **The platform owns the namespace and lists it once per tier (chosen),** as ADR 0008 does for kagent.
@@ -41,8 +41,8 @@ data tier it uses. On kind, until Phase 1 generates them from tenant claims:
    renders objects into it, so sync order holds. For `ex-11-kafka-markets` that is the Kafka tier (wave 2,
    `kafka/manifests/prereq/namespaces.yaml`): Strimzi's chart renders RoleBindings there, and Spark's (wave 4) the
    `spark` ServiceAccount. Until K.7b only Spark did, and owned it. The Namespace carries `Prune=false`: a change in Git
-   must never delete an application. It is labelled `platform.archistrate.dev/app-namespace=true`, and
-   `platform.archistrate.dev/trust-bundle=true` when it needs the platform CA. An application without chart-rendered
+   must never delete an application. It is labelled `platform.karchistrate.dev/app-namespace=true`, and
+   `platform.karchistrate.dev/trust-bundle=true` when it needs the platform CA. An application without chart-rendered
    objects gets its namespace from the `shared-infra` tier. That tier also grants Argo CD's controller a Role
    (`argocd-appcontroller-platform`) for exactly the namespaced kinds it renders there: the bootstrap ClusterRole
    covers RBAC kinds everywhere, but not, for example, the chart's ServiceAccount. The application's scripts add only

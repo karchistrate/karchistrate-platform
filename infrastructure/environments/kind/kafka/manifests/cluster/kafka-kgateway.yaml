@@ -26,11 +26,11 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: kafka-oauth-bootstrap
   hostnames:
-    - kafka-oauth.kind.archistrate.dev
+    - kafka-oauth.kind.karchistrate.dev
   rules:
     - backendRefs:
         - group: ""
@@ -49,11 +49,11 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: kafka-oauth-broker-0
   hostnames:
-    - kafka-oauth-broker-0.kind.archistrate.dev
+    - kafka-oauth-broker-0.kind.karchistrate.dev
   rules:
     - backendRefs:
         - group: ""
@@ -72,11 +72,11 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: kafka-oauth-broker-1
   hostnames:
-    - kafka-oauth-broker-1.kind.archistrate.dev
+    - kafka-oauth-broker-1.kind.karchistrate.dev
   rules:
     - backendRefs:
         - group: ""
@@ -95,11 +95,11 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: kafka-oauth-broker-2
   hostnames:
-    - kafka-oauth-broker-2.kind.archistrate.dev
+    - kafka-oauth-broker-2.kind.karchistrate.dev
   rules:
     - backendRefs:
         - group: ""

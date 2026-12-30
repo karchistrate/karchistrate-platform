@@ -1,5 +1,5 @@
 variable "prefix" {
-  description = "Repository namespace prefix (e.g. archistrate-dev). Each repo is `<prefix>/<name>`."
+  description = "Repository namespace prefix (e.g. karchistrate-dev). Each repo is `<prefix>/<name>`."
   type        = string
 }
 

@@ -4,16 +4,16 @@
       "name": "lakehouse",
       "type": "INTERNAL",
       "properties": {
-        "default-base-location": "s3://archistrate-dev-spark-lakehouse/warehouse"
+        "default-base-location": "s3://karchistrate-dev-spark-lakehouse/warehouse"
       },
       "storageConfigInfo": {
         "storageType": "S3",
-        "roleArn": "arn:aws:iam::111122223333:role/archistrate-dev-polaris-lakehouse-catalog",
+        "roleArn": "arn:aws:iam::111122223333:role/karchistrate-dev-polaris-lakehouse-catalog",
         "region": "us-east-1",
         "allowedLocations": [
-          "s3://archistrate-dev-spark-lakehouse/warehouse/",
-          "s3://archistrate-dev-spark-lakehouse/delta/",
-          "s3a://archistrate-dev-spark-lakehouse/delta/"
+          "s3://karchistrate-dev-spark-lakehouse/warehouse/",
+          "s3://karchistrate-dev-spark-lakehouse/delta/",
+          "s3a://karchistrate-dev-spark-lakehouse/delta/"
         ]
       }
     }

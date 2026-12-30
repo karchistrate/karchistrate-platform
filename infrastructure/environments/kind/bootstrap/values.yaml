@@ -16,7 +16,7 @@ global:
   environment: kind
   project: kind
   # Argo CD UI hostname (kgateway HTTPRoute + generated links).
-  domain: cd.argo.kind.archistrate.dev
+  domain: cd.argo.kind.karchistrate.dev
   # Mirrored Argo CD image (infrastructure/images/argo-cd/images.yaml).
   image:
     repository: "ghcr.io/karchistrate/images/argo-cd"
@@ -120,7 +120,7 @@ additionalProjects:
     namespaceResourceWhitelist:
       - group: "*"
         kind: "*"
-  # examples: archistrate-workloads examples/<NN-name>/ (plan Phase E), kind
+  # examples: karchistrate-workloads examples/<NN-name>/ (plan Phase E), kind
   # only. Each example's deploy.sh creates its own Application (never
   # auto-discovered) syncing into its ex-<NN-name> namespace, which deploy.sh
   # creates with admin credentials together with Argo CD's Role in it (no
@@ -132,9 +132,9 @@ additionalProjects:
   # tenant grants. Removing it: delete the entry and re-run the bootstrap Helm
   # release (infrastructure/bootstrap/README.md).
   - name: examples
-    description: "archistrate-workloads examples: ex-* namespaces, explicit namespaced kinds only (Phase E)."
+    description: "karchistrate-workloads examples: ex-* namespaces, explicit namespaced kinds only (Phase E)."
     sourceRepos:
-      - "https://github.com/archistrate/archistrate-workloads.git"
+      - "https://github.com/karchistrate/karchistrate-workloads.git"
     destinationNamespaces:
       - "ex-*"
     clusterResourceWhitelist: []
@@ -207,14 +207,14 @@ argo-cd:
     # chart, because Argo CD starts before trust-manager.
     env:
       - name: SSL_CERT_DIR
-        value: /etc/ssl/certs:/etc/archistrate/gateway-ca
+        value: /etc/ssl/certs:/etc/karchistrate/gateway-ca
     volumes:
       - name: gateway-ca
         configMap:
           name: kind-gateway-ca
     volumeMounts:
       - name: gateway-ca
-        mountPath: /etc/archistrate/gateway-ca
+        mountPath: /etc/karchistrate/gateway-ca
         readOnly: true
   repoServer:
     replicas: 2
@@ -233,9 +233,9 @@ argo-cd:
   # also auto-repairs drift with no human login at all.
   #
   # DNS (kind, split-horizon): the issuer below is Keycloak's PUBLIC frontend
-  # URL (iam.kind.archistrate.dev). On the host `/etc/hosts` maps it to 127.0.0.1, but IN-CLUSTER
+  # URL (iam.kind.karchistrate.dev). On the host `/etc/hosts` maps it to 127.0.0.1, but IN-CLUSTER
   # argocd-server resolves it via a CoreDNS `rewrite` (wired by
-  # kind/scripts/deploy-kgateway.sh) that points iam.kind.archistrate.dev at the kgateway
+  # kind/scripts/deploy-kgateway.sh) that points iam.kind.karchistrate.dev at the kgateway
   # Service, so OIDC discovery + token exchange complete in-cluster. SSO is now
   # end-to-end verified. See platforms/keycloak/README.md "Argo CD SSO".
   # -------------------------------------------------------------------------
@@ -247,8 +247,8 @@ argo-cd:
       timeout.reconciliation.jitter: 30s
       # break glass: keep the local `admin` account enabled for emergency access
       admin.enabled: true
-      url: "https://cd.argo.kind.archistrate.dev"
-      # The OIDC issuer (iam.kind.archistrate.dev) is served by kgateway with a Let's Encrypt
+      url: "https://cd.argo.kind.karchistrate.dev"
+      # The OIDC issuer (iam.kind.karchistrate.dev) is served by kgateway with a Let's Encrypt
       # certificate (scripts/bootstrap/deploy-cert-manager.sh) or the local kind CA's, so
       # argocd-server verifies it against its system CA bundle plus the local CA (server.env).
       oidc.tls.insecure.skip.verify: "false"
@@ -256,7 +256,7 @@ argo-cd:
       # scripts/bootstrap/deploy-keycloak.sh (generated, not in Git).
       oidc.config: |
         name: Keycloak
-        issuer: https://iam.kind.archistrate.dev/realms/platform
+        issuer: https://iam.kind.karchistrate.dev/realms/platform
         clientID: argocd
         clientSecret: $argocd-oidc-client:client-secret
         requestedScopes: ["openid", "profile", "email"]

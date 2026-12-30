@@ -6,7 +6,7 @@
 
 ## Context
 An agent may propose an action, and a person must approve it before anything happens (plan §1.7). The first case is
-archistrate-workloads `examples/08-approval-gate`: a tool server submits an Argo Workflow with a `suspend` step, and a
+karchistrate-workloads `examples/08-approval-gate`: a tool server submits an Argo Workflow with a `suspend` step, and a
 person resumes it in the Argo Workflows UI. The caller isn't trusted: not the model, not the agent's sandbox, and as
 little as possible the tool server.
 
@@ -85,4 +85,4 @@ more: it has no buttons and no required fields, and shows the request only behin
 ## References
 * [platforms/argo-workflows/README.md](../../platforms/argo-workflows/README.md#approval-gates-of-applications)
 * [AUTH.md §3.2](../../infrastructure/AUTH.md#32-native-oidc-with-realm-roles--argo-workflows)
-* archistrate-workloads `examples/08-approval-gate`
+* karchistrate-workloads `examples/08-approval-gate`

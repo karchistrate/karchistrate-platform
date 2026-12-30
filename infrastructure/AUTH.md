@@ -25,7 +25,7 @@ your own user, M2M clients, agents), see [IDENTITIES.md](IDENTITIES.md).
 | **Direct grant** (`DIRECT_GRANT`) | Username/password → token. Only enabled on M2M test clients for CLI token tests. |
 | **JWKS validation** | A resource server verifies a JWT's signature locally with Keycloak's public keys (`/protocol/openid-connect/certs`) and checks `iss` — no call to Keycloak per request. |
 | **`groups` claim** | Two sources: Argo CD's client has a **group-membership mapper** (group names). Product clients can't declare mappers, so they request the built-in **`microprofile-jwt`** scope, whose `groups` claim carries **realm roles** (made visible via `scopeMappings`). |
-| **Split-horizon `iam.kind.archistrate.dev`** | Tokens carry `iss = https://iam.kind.archistrate.dev/realms/platform` (Keycloak's public URL). On the LAN, public DNS (`*.kind.archistrate.dev`, DNS only) or `/etc/hosts` → kgateway; in-cluster a CoreDNS rewrite → kgateway Service ([kind/scripts/deploy-kgateway.sh](../kind/scripts/deploy-kgateway.sh)). JWKS fetches use the in-cluster `keycloak-service:8080` directly. |
+| **Split-horizon `iam.kind.karchistrate.dev`** | Tokens carry `iss = https://iam.kind.karchistrate.dev/realms/platform` (Keycloak's public URL). On the LAN, public DNS (`*.kind.karchistrate.dev`, DNS only) or `/etc/hosts` → kgateway; in-cluster a CoreDNS rewrite → kgateway Service ([kind/scripts/deploy-kgateway.sh](../kind/scripts/deploy-kgateway.sh)). JWKS fetches use the in-cluster `keycloak-service:8080` directly. |
 | **Static key** | A long-lived access key + secret key (an IAM user's credentials). It must be stored and distributed (vault → ESO → Secret) and works for whoever holds it until someone rotates it. See §4.12. |
 | **Web identity** (IRSA / Pod Identity) | No stored secret: the pod presents its short-lived, kubelet-rotated Kubernetes ServiceAccount token to STS (`AssumeRoleWithWebIdentity`) and gets **1h temporary** credentials scoped to that ServiceAccount. EKS Pod Identity in dev/prod; RustFS STS + an admission policy on kind. See §4.12. |
 
@@ -80,7 +80,7 @@ store** is the system of record:
   (`argocd-admins`, `argo-workflows-admins`, `agentgateway-ui-users`, …).
 - **Provisioning**: kind seeds test users (`platform-admin`, `limited-user`)
   via the realm import; personal users and M2M clients come from an untracked,
-  idempotent `kcadm` script, or the Admin Console (`https://iam.kind.archistrate.dev/admin`).
+  idempotent `kcadm` script, or the Admin Console (`https://iam.kind.karchistrate.dev/admin`).
   See [IDENTITIES.md](IDENTITIES.md).
 - **Login + SSO**: Keycloak hosts the login page and sets an SSO session cookie
   on its own host. The first app redirects you to log in; every other app that
@@ -91,14 +91,14 @@ sequenceDiagram
   autonumber
   actor U as User
   participant A1 as App 1 (e.g. Argo CD)
-  participant K as Keycloak (iam.kind.archistrate.dev)
+  participant K as Keycloak (iam.kind.karchistrate.dev)
   participant DB as keycloak-db (users, hashed passwords)
   participant A2 as App 2 (e.g. agentgateway UI)
   U->>A1: open app
   A1-->>U: redirect to Keycloak (client A1)
   U->>K: username + password
   K->>DB: verify password hash, load groups/roles
-  K-->>U: SSO session cookie on iam.kind.archistrate.dev + code for A1
+  K-->>U: SSO session cookie on iam.kind.karchistrate.dev + code for A1
   U->>A1: code, A1 exchanges it for tokens
   U->>A2: open second app
   A2-->>U: redirect to Keycloak (client A2)
@@ -144,54 +144,54 @@ redirect to Keycloak and authorize on the same realm groups/roles.
 
 | Component | Who → what | AuthN mechanism | Credential / secret source (kind → dev/prod) | AuthZ decided by | Keycloak client (flows) |
 | --- | --- | --- | --- | --- | --- |
-| **Keycloak** (admin) | Admin → Keycloak console / `kcadm` | Username/password, master realm | `keycloak-bootstrap-admin` via ESO (`keycloak-local-vault` → AWS SM `archistrate-<env>/keycloak`) | Master-realm admin (break-glass) | — |
+| **Keycloak** (admin) | Admin → Keycloak console / `kcadm` | Username/password, master realm | `keycloak-bootstrap-admin` via ESO (`keycloak-local-vault` → AWS SM `karchistrate-<env>/keycloak`) | Master-realm admin (break-glass) | — |
 | **Keycloak operator** | Operator → Keycloak Admin API (`client-admin-api:v2`) | Client credentials, master realm | `keycloak-admin` (`operator-client-id/secret`) via ESO | Master-realm service account | `keycloak-operator` (master realm) |
 | **Keycloak → Postgres** | Keycloak JDBC → CNPG `keycloak-db` | SCRAM-SHA-256 (`pg_hba host all all all scram-sha-256`), no TLS yet | `keycloak-db-app` via ESO | DB owner role + **NetworkPolicy** (only Keycloak/CNPG pods reach :5432) | — |
 | **Argo CD** (UI/CLI) | Human → argocd-server | OIDC auth code (native in Argo CD) | Secret `argocd/argocd-oidc-client` on kind (generated, `deploy-keycloak.sh`); `oidc.keycloak.clientSecret` in `argocd-secret` in dev/prod (AWS SM) | `policy.csv`: group `argocd-admins` → `role:admin`, `argocd-viewers` → `role:readonly`; no default role (other users see nothing) | `argocd` (realm import, STANDARD + group mapper) |
 | **Argo CD** break-glass | Human → argocd-server | Local `admin` password | `argocd-initial-admin-secret` (generated) | Built-in admin | — |
 | **Argo CD** → Git | repo-server → GitHub | none for a public repo; a private fork: HTTPS token | Private fork only: repo credential Secret created by `deploy-argo-cd.sh` from `ARGOCD_REPO_TOKEN` | GitHub token scope | — |
 | **Argo CD** → cluster | application-controller → K8s API | ServiceAccount token | K8s | Per-product namespaced `Role` (prereq `argocd-rbac.yaml`) + narrow bootstrap `ClusterRole` + **AppProjects** | — |
-| **Argo Workflows** (UI/API) | Human → argo-server | OIDC auth code (native SSO) **or** `client` mode (K8s bearer token, break-glass) | `argo-server-sso` (inline on kind; ESO `archistrate-<env>/argo-workflows` `oidc-client-secret`) | `rbac-rule` annotations on ServiceAccounts: realm role `argo-workflows-admin` → admin SA; `argo-workflows-viewer` → read-only SA; a gate's approver role → that gate's approver SA (§3.2); everyone else → **no access** (no SA matches) | `argo-workflows` (STANDARD, `microprofile-jwt`) |
+| **Argo Workflows** (UI/API) | Human → argo-server | OIDC auth code (native SSO) **or** `client` mode (K8s bearer token, break-glass) | `argo-server-sso` (inline on kind; ESO `karchistrate-<env>/argo-workflows` `oidc-client-secret`) | `rbac-rule` annotations on ServiceAccounts: realm role `argo-workflows-admin` → admin SA; `argo-workflows-viewer` → read-only SA; a gate's approver role → that gate's approver SA (§3.2); everyone else → **no access** (no SA matches) | `argo-workflows` (STANDARD, `microprofile-jwt`) |
 | **Argo Workflows** → S3 (dev/prod) | controller/server → S3 | **EKS Pod Identity** (`useSDKCreds: true`) | Terraform `pod-identity-role` associations | IAM policy on the bucket | — |
 | **Argo Events** webhook | External caller → `events.<host>/trigger` | Static **bearer token** (`authSecret`) | `argo-events-webhook-auth` (inline on kind; AWS SM `webhook-token`) | Possession of token | — |
-| **kagent** (UI) | Human → oauth2-proxy → kagent UI | OIDC auth code at **oauth2-proxy** | `kagent-oauth2-proxy` via ESO (`kagent-local-vault` → AWS SM `archistrate-<env>/kagent`) | Proxy `allowed-group: kagent-user` (group `kagent-users`); **NetworkPolicy**: UI reachable only from oauth2-proxy | `kagent` (STANDARD, `microprofile-jwt`) |
+| **kagent** (UI) | Human → oauth2-proxy → kagent UI | OIDC auth code at **oauth2-proxy** | `kagent-oauth2-proxy` via ESO (`kagent-local-vault` → AWS SM `karchistrate-<env>/kagent`) | Proxy `allowed-group: kagent-user` (group `kagent-users`); **NetworkPolicy**: UI reachable only from oauth2-proxy | `kagent` (STANDARD, `microprofile-jwt`) |
 | **kagent** controller API | Browser `/api/` → oauth2-proxy → **agentgateway** → controller | Session JWT forwarded by oauth2-proxy, **verified by agentgateway** (Strict, JWKS) | Same session (refreshed every 4m) | agentgateway route policy: CEL `'kagent-user' in jwt.groups`; `X-Agent-Name`/`X-User-Id` stripped; controller `trusted-proxy` | `kagent` |
 | **kagent** agents / UI server → controller | Agents (substrate actors, via `ate-system/atenet-egress`), UI SSR → `kagent-controller:8083` | UI SSR: forwarded user JWT, **not verified** (`trusted-proxy`). Agents: substrate-injected **actor JWT** (issuer `https://idp.ate-system.svc`), **verified** by the controller's actor verifier | Propagated from the user's request; actor JWTs minted by substrate | **NetworkPolicy** `kagent-controller-ingress` (agentgateway, UI, substrate egress gateway only) | — |
 | **kagent** → LLM | agents → OpenAI | API key | `kagent-openai` (`OPENAI_API_KEY`) via ESO | Provider account | — |
-| **kagent** → Postgres | controller → CNPG `kagent-db` | SCRAM-SHA-256 over TLS; **owner** login (migrations) + **read/write** login (runtime), each `SET ROLE` | `kagent-postgres-owner/-readwrite` via ESO (`kagent-local-vault` → AWS SM `archistrate-<env>/kagent`); logins created by the `kagent-db-setup` Job (upstream `setup.sql`) | NOLOGIN roles `kagent_owner` / `kagent_readwrite` on schema `kagent` | — |
+| **kagent** → Postgres | controller → CNPG `kagent-db` | SCRAM-SHA-256 over TLS; **owner** login (migrations) + **read/write** login (runtime), each `SET ROLE` | `kagent-postgres-owner/-readwrite` via ESO (`kagent-local-vault` → AWS SM `karchistrate-<env>/kagent`); logins created by the `kagent-db-setup` Job (upstream `setup.sql`) | NOLOGIN roles `kagent_owner` / `kagent_readwrite` on schema `kagent` | — |
 | **kagent** → **Agent Substrate** API / actors | controller → `api.ate-system.svc:443`, `atenet-router` | **mTLS**, SPIFFE pod certificate `spiffe://cluster.local/ns/kagent-system/sa/kagent-controller` (substrate podcert signer) | kubelet-projected `podCertificate` (rotating) | Substrate **bootstrap owner** (creates atespaces); router `ingressAllowedSPIFFEIDs`; `ate.dev/api-access=true` namespace label | — |
 | **Substrate** API (people) | Operator → `kubectl ate` → ate-api-server | **Keycloak ID token** (device flow, `aud=substrate`) via JWT provider `keycloak` | `scripts/substrate/substrate-token.sh` | Substrate **access policies** (OpenFGA) on principal `user:<sub>` — no group mapping | `substrate` (PUBLIC, DEVICE) |
 | **Substrate** API (break-glass) | Cluster admin → ate-api-server | ServiceAccount token (aud `api.ate-system.svc`), JWT provider `kubernetes` (auto-detected issuer) | `kubectl -n ate-system create token substrate-admin` | **Bootstrap owner** (global `owner`); kind also `ate-client` | — |
 | **Substrate** internals | components, workers, actors | mTLS SPIFFE pod certificates; per-actor JWTs (`actor-id-jwt-pool`); egress CONNECT tunnels | CA/JWT pools generated **in-cluster** by the `substrate-bootstrap` Job | Substrate system roles; egress policies; default-deny ingress NetworkPolicy in `ate-system` | — |
-| **Substrate** → Postgres / S3 | ate-api-server → CNPG `substrate-db`; object-store plugins → snapshots | SCRAM over TLS (owner + read/write logins); S3: kind static RustFS keys, dev/prod **EKS Pod Identity** | ESO (`substrate-local-vault` → AWS SM `archistrate-<env>/substrate`); Terraform `substrate_api_server` / `substrate_atelet` roles | NOLOGIN roles on schema `substrate`; IAM scoped to `<prefix>-substrate-snapshots` (+ ECR pull for atelet) | — |
+| **Substrate** → Postgres / S3 | ate-api-server → CNPG `substrate-db`; object-store plugins → snapshots | SCRAM over TLS (owner + read/write logins); S3: kind static RustFS keys, dev/prod **EKS Pod Identity** | ESO (`substrate-local-vault` → AWS SM `karchistrate-<env>/substrate`); Terraform `substrate_api_server` / `substrate_atelet` roles | NOLOGIN roles on schema `substrate`; IAM scoped to `<prefix>-substrate-snapshots` (+ ECR pull for atelet) | — |
 | **agentgateway** UI | Human → oauth2-proxy → proxy admin `:15000/ui` | OIDC auth code at **oauth2-proxy** (PKCE) | `agentgateway-ui-oauth2-proxy` (inline on kind; ESO `ui-oidc-client-secret`/`ui-cookie-secret`) | Proxy `allowed-groups: agentgateway-ui-viewer` (realm role via group `agentgateway-ui-users`); edge path allow-list; **NetworkPolicy** on :15000; UI read-only | `agentgateway-ui` (STANDARD, `microprofile-jwt`) |
 | **agentgateway** East/West | Agent / MCP / A2A caller → `agentgateway:8080` | **JWT bearer**, validated via JWKS (`mode: Strict`) | Caller's Keycloak token | `AgentgatewayPolicy` (valid realm token; CEL `authorization` rules ready but commented) | `agentgateway` (SERVICE_ACCOUNT, DIRECT_GRANT) for its own M2M identity |
 | **agentgateway** LLM egress (OpenAI) | OpenSearch ML connectors → `agentgateway:8080/llm/openai/*` → api.openai.com | **API key** (`x-api-key`) on the route — the route-level policy replaces the Gateway's Strict JWT with `mode: Optional` (field-level merge) and adds `apiKeyAuthentication` | Client keys: `llm-egress-api-keys` via ESO (opensearch: `opensearch-local-vault/llm-gateway-api-key`); OpenAI key `llm-openai` via ESO from `kagent-local-vault` — **injected by the gateway**, never held by clients | Possession of a listed key (`metadata.client` usable in CEL) | — |
 | **kagent** agents → MCP tools | Agent actor → substrate egress gateway (`atenet-egress`) → agentgateway `/mcp/actors/*` | **Substrate Actor JWT** — the agent's OWN identity (`sub=actor/kagent/<actor>`, aud `opensearch`, 900 s), minted + injected by substrate (`RemoteMCPServer.spec.actorJwt`); the runtime holds only a placeholder | none (keys: `ate-system/actor-id-jwt-pool`, never leave substrate) | agentgateway route policy: ONLY issuer `https://idp.ate-system.svc` + CEL `actor/kagent/` prefix; OpenSearch `openid_substrate_actor_auth_domain` → `platform_rag_read`; JWKS over TLS via `substrate-ca-bundle` | — (no Keycloak client) |
 | **OpenSearch MCP servers** | agentgateway `/mcp/opensearch` → `opensearch-mcp-server:9900`; `/mcp/opensearch-ml` → `opensearch:9200/_plugins/_ml/mcp` | Caller's Keycloak JWT, re-attached by agentgateway backend auth **`passthrough`**; the py server forwards it (`OPENSEARCH_HEADER_AUTH`) — **no credentials of its own** | Caller's token | Route CEL: `opensearch-rag-reader`/`-writer`/`opensearch-admin` in `groups`; then OpenSearch `roles_mapping.yml` (tools run as the caller); **NetworkPolicy** :9900 from `agentgateway` only | (caller's client) |
-| **Kafka** external | App → kgateway (TLS passthrough) → broker `oauth` listener :9095 | **SASL/OAUTHBEARER**; token from **client credentials**; broker validates via JWKS + `iss` | `kafka-app-oidc-client` (inline on kind; ESO `archistrate-<env>/kafka`) | Strimzi **simple ACLs** on `KafkaUser` named after the client (`principal = azp`) | `kafka-app` (SERVICE_ACCOUNT, DIRECT_GRANT) |
+| **Kafka** external | App → kgateway (TLS passthrough) → broker `oauth` listener :9095 | **SASL/OAUTHBEARER**; token from **client credentials**; broker validates via JWKS + `iss` | `kafka-app-oidc-client` (inline on kind; ESO `karchistrate-<env>/kafka`) | Strimzi **simple ACLs** on `KafkaUser` named after the client (`principal = azp`) | `kafka-app` (SERVICE_ACCOUNT, DIRECT_GRANT) |
 | **Kafka** internal (`internal` :9096, TLS) | In-cluster consumers (Data Prepper) → `kafka-kafka-bootstrap.kafka.svc:9096` | **SASL/OAUTHBEARER** or **OAuth-over-PLAIN** (client sends Keycloak clientId/secret as PLAIN credentials; the broker runs client credentials and validates the token via JWKS — issuer check off for PLAIN only) | `data-prepper-kafka-credentials` = `data-prepper` client secret via ESO (`opensearch-local-vault`) | KafkaUser ACLs on principal = `azp` (`data-prepper`: Read `rag-documents`); `networkPolicyPeers`: `opensearch` pods `app.kubernetes.io/name=data-prepper` only | `data-prepper` (SERVICE_ACCOUNT) |
 | **Kafka** inter-broker / operators | Brokers, Strimzi operators | mTLS (Strimzi-managed internal listener + cluster CA) | Strimzi-generated certs | Strimzi super users | — |
-| **OpenSearch Dashboards** | Human → kgateway → Dashboards `:5601` | OIDC auth code (native, OpenSearch security plugin `openid`) | `opensearch-dashboards-oidc` (client secret + cookie password) via ESO (`opensearch-local-vault` → AWS SM `archistrate-<env>/opensearch`) | Realm roles in `groups` (`microprofile-jwt`) → backend roles → `roles_mapping.yml`: `opensearch-admin` → `all_access`, `opensearch-user` → `readall`; **NetworkPolicy**: :5601 only from `kgateway-system` | `opensearch-dashboards` (STANDARD, `microprofile-jwt`) |
+| **OpenSearch Dashboards** | Human → kgateway → Dashboards `:5601` | OIDC auth code (native, OpenSearch security plugin `openid`) | `opensearch-dashboards-oidc` (client secret + cookie password) via ESO (`opensearch-local-vault` → AWS SM `karchistrate-<env>/opensearch`) | Realm roles in `groups` (`microprofile-jwt`) → backend roles → `roles_mapping.yml`: `opensearch-admin` → `all_access`, `opensearch-user` → `readall`; **NetworkPolicy**: :5601 only from `kgateway-system` | `opensearch-dashboards` (STANDARD, `microprofile-jwt`) |
 | **OpenSearch** REST (in-cluster only, `:9200`, TLS) | Agents / MCP / ingest / pods → `opensearch.opensearch.svc:9200` | Ordered authc chain: **mTLS client cert** (`clientcert`, CN) · **Keycloak JWT** (`openid`, JWKS in-cluster, `required_issuer`) · **Kubernetes ServiceAccount JWT** (`openid`, `required_audience: opensearch`) · basic (internal users) | cert-manager client certs; caller's Keycloak token; projected SA token | `roles_mapping.yml` (backend roles / users / CNs) → roles `platform_rag_read`/`_write`, `platform_jaeger_write`/`_read`, `all_access`; **NetworkPolicy** :9200 from `opensearch`, `opensearch-system`, `agentgateway`, `jaeger` | consumer's own client (e.g. `kagent`: service account with realm role `opensearch-rag-reader`) |
 | **OpenSearch** break-glass / system | Human / operator / Dashboards server → REST | Basic auth, internal users DB (only `admin`, `kibanaserver`) | `opensearch-admin-credentials`, `opensearch-dashboards-credentials` via ESO; **operator** writes the bcrypt hashes | `admin` → `all_access`; `kibanaserver` → `kibana_server` | — |
 | **OpenSearch** securityconfig / platform config | `securityadmin` Job, `opensearch-config` Job → REST | mTLS: `CN=opensearch-admin` (`adminDn`, super-admin), `CN=opensearch-config` (→ `all_access`) | cert-manager Certificates from `platform-internal-ca` | `plugins.security.authcz.admin_dn`; `roles_mapping.yml` | — |
 | **OpenSearch** node ↔ node | transport `:9300` | mTLS (`nodesDn: CN=opensearch-node`) | cert-manager `opensearch-node-tls` (hot-reloaded) | `plugins.security.nodes_dn` | — |
 | **Data Prepper** → OpenSearch | opensearch sink → `opensearch:9200` (`rag-platform`) | **mTLS client cert** `CN=data-prepper` (clientcert authc; sink `authentication.client_certificate`, Data Prepper ≥ 2.16) | cert-manager `data-prepper-client-tls` | `roles_mapping.yml` user `data-prepper` → `platform_rag_write` + `platform_ingest_sink` | — |
-| **Spark History Server** (UI) | Human → kgateway → oauth2-proxy → History Server `:18080` | OIDC auth code at **oauth2-proxy** (PKCE) | `spark-history-oauth2-proxy` via ESO (`spark-local-vault` → AWS SM `archistrate-<env>/spark` `spark-history-oidc-client-secret`/`-cookie-secret`) | Proxy `allowed-groups: spark-history-viewer` (groups `spark-users`, `lakehouse-admins`); **NetworkPolicy**: :18080 only from the proxy, :4180 only from `kgateway-system` | `spark-history` (STANDARD, `microprofile-jwt`) |
-| **Grafana** (UI/API) | Human → kgateway → Grafana `:3000` | OIDC auth code + PKCE (native, `auth.generic_oauth`, `auto_login`) | `grafana-oidc-client` via ESO (`monitoring-local-vault` → AWS SM `archistrate-<env>/monitoring` `grafana-oidc-client-secret`) | Realm roles in `groups` (`microprofile-jwt`) → `role_attribute_path`: `grafana-admin` → GrafanaAdmin, `grafana-editor` → Editor, `grafana-viewer` → Viewer, else **denied** (`role_attribute_strict`); **NetworkPolicy**: :3000 only from `kgateway-system` (+ `monitoring`) | `grafana` (STANDARD, `microprofile-jwt`) |
+| **Spark History Server** (UI) | Human → kgateway → oauth2-proxy → History Server `:18080` | OIDC auth code at **oauth2-proxy** (PKCE) | `spark-history-oauth2-proxy` via ESO (`spark-local-vault` → AWS SM `karchistrate-<env>/spark` `spark-history-oidc-client-secret`/`-cookie-secret`) | Proxy `allowed-groups: spark-history-viewer` (groups `spark-users`, `lakehouse-admins`); **NetworkPolicy**: :18080 only from the proxy, :4180 only from `kgateway-system` | `spark-history` (STANDARD, `microprofile-jwt`) |
+| **Grafana** (UI/API) | Human → kgateway → Grafana `:3000` | OIDC auth code + PKCE (native, `auth.generic_oauth`, `auto_login`) | `grafana-oidc-client` via ESO (`monitoring-local-vault` → AWS SM `karchistrate-<env>/monitoring` `grafana-oidc-client-secret`) | Realm roles in `groups` (`microprofile-jwt`) → `role_attribute_path`: `grafana-admin` → GrafanaAdmin, `grafana-editor` → Editor, `grafana-viewer` → Viewer, else **denied** (`role_attribute_strict`); **NetworkPolicy**: :3000 only from `kgateway-system` (+ `monitoring`) | `grafana` (STANDARD, `microprofile-jwt`) |
 | **Grafana** break-glass | Human → Grafana | Local `admin` password (`/login?disableAutoLogin=true`, API basic auth) | `grafana-admin-credentials` via ESO (same vault/AWS SM entry, `grafana-admin-password`) | Built-in server admin | — |
 | **Grafana → Postgres** | Grafana → CNPG `grafana-db` | SCRAM-SHA-256 over **TLS `verify-full`** (CNPG CA); server rejects non-TLS (`hostnossl … reject`) | `grafana-db-app` (CNPG-generated) | DB owner role + **NetworkPolicy** (Grafana, CNPG peers, `cnpg-system`) | — |
-| **Jaeger** (UI/API) | Human → kgateway → oauth2-proxy → jaeger-query `:16686` | OIDC auth code at **oauth2-proxy** (PKCE) | `jaeger-oauth2-proxy` via ESO (`jaeger-local-vault` → AWS SM `archistrate-<env>/jaeger` `oidc-client-secret`/`cookie-secret`) | Proxy `allowed-groups: jaeger-viewer` (group `jaeger-users`); Jaeger has **no per-trace RBAC** (all traces); **NetworkPolicy**: :16686 only from the proxy, :4180 only from `kgateway-system` | `jaeger` (STANDARD, `microprofile-jwt`) |
+| **Jaeger** (UI/API) | Human → kgateway → oauth2-proxy → jaeger-query `:16686` | OIDC auth code at **oauth2-proxy** (PKCE) | `jaeger-oauth2-proxy` via ESO (`jaeger-local-vault` → AWS SM `karchistrate-<env>/jaeger` `oidc-client-secret`/`cookie-secret`) | Proxy `allowed-groups: jaeger-viewer` (group `jaeger-users`); Jaeger has **no per-trace RBAC** (all traces); **NetworkPolicy**: :16686 only from the proxy, :4180 only from `kgateway-system` | `jaeger` (STANDARD, `microprofile-jwt`) |
 | **Jaeger** OTLP ingest | kgateway edge, agentgateway, kagent controller + agents (via `atenet-egress`), substrate → `jaeger-collector:4317/4318` | **None** (OTLP carries no platform identity) | — | **NetworkPolicy** producer allow-list (`kagent-system`, `kagent`, `ate-system`, `agentgateway`, `kgateway-system`); in-cluster only, never routed at the edge | — |
 | **Jaeger** → OpenSearch | jaeger-collector (write) / jaeger-query (read) → `opensearch:9200` | **mTLS client certs** `CN=jaeger-collector` / `CN=jaeger-query` (clientcert authc), reloaded hourly | cert-manager `jaeger-{collector,query}-opensearch-client-tls` | `roles_mapping.yml` → `platform_jaeger_write` (jaeger-* templates + bulk) / `platform_jaeger_read` (search jaeger-*) | — |
-| **Agent Registry** (UI) | Human → kgateway → agentregistry-oauth2-proxy → agentregistry `:8080` (UI pages; `/v0` goes through agentgateway, next row) | OIDC auth code at **oauth2-proxy** (PKCE); the OSS server has **no authentication** | `agentregistry-oauth2-proxy` via ESO (`agentregistry-local-vault` → AWS SM `archistrate-<env>/agentregistry` `oidc-client-secret`/`cookie-secret`) | Proxy `allowed-groups: agentregistry-user`; **NetworkPolicy**: server :8080 only from the proxy, agentgateway and Prometheus pods | `agentregistry` (STANDARD) |
+| **Agent Registry** (UI) | Human → kgateway → agentregistry-oauth2-proxy → agentregistry `:8080` (UI pages; `/v0` goes through agentgateway, next row) | OIDC auth code at **oauth2-proxy** (PKCE); the OSS server has **no authentication** | `agentregistry-oauth2-proxy` via ESO (`agentregistry-local-vault` → AWS SM `karchistrate-<env>/agentregistry` `oidc-client-secret`/`cookie-secret`) | Proxy `allowed-groups: agentregistry-user`; **NetworkPolicy**: server :8080 only from the proxy, agentgateway and Prometheus pods | `agentregistry` (STANDARD) |
 | **Agent Registry** REST API (`/v0`) | UI (user's ID token, forwarded by oauth2-proxy), `arctl` (device-flow token, edge), in-cluster clients (`agentgateway…:8080/agentregistry`) → agentgateway → server | **Keycloak JWT at agentgateway** (Gateway-wide `keycloak-jwt`, Strict); edge bearers are also verified by oauth2-proxy (`azp` `agentregistry`/`agentregistry-cli`) | Caller's token | agentgateway CEL per HTTP method: `GET`/`HEAD`/`OPTIONS` → `agentregistry-user`, anything else → `agentregistry-publisher`. The server authorizes nothing | `agentregistry-cli` (DEVICE, public) |
 | **Agent Registry** MCP (read-only) | Keycloak principals → `/mcp/agentregistry`; kagent agents → `/mcp/actors/agentregistry` → server `:31313` | Keycloak JWT / **Substrate Actor JWT** (issuer `https://idp.ate-system.svc`, `aud agentregistry`) | Caller's token (agents: injected by `atenet-egress`) | Route CEL `agentregistry-user` / `sub` starts with `actor/kagent/`; backend `mcp.authorization` pins the read-only tool/prompt list; **NetworkPolicy** :31313 from `agentgateway` only | — |
 | **Agent Registry** → Postgres | server → CNPG `agentregistry-db` | SCRAM-SHA-256 over TLS (`hostssl` only; server cert not verified — the chart can't mount the CA) | CNPG-generated `agentregistry-db-app` (`uri`) | DB owner `agentregistry`; **NetworkPolicy** `agentregistry-db` | — |
 | **RustFS** console (kind) | Human → kgateway → RustFS console `:9001` (HTTPS re-encrypt, BackendTLSPolicy) | OIDC auth code **in RustFS** (PKCE, `client_secret_post`), STS session | `rustfs-oidc` via ESO (`rustfs-oidc-local-vault`) | `groups` claim values = RustFS IAM policy names (`rustfs-admin` / `rustfs-viewer`); **NetworkPolicy** :9001 only from `kgateway-system` | `rustfs` (STANDARD, `microprofile-jwt`) |
 | **RustFS** S3 API (kind S3 stand-in) | CNPG Barman sidecars, Substrate, OpenSearch, Spark, History Server, Argo Workflows; Polaris (static) → `rustfs-svc.rustfs.svc:9000` (HTTPS, platform CA) | **STS web identity** (kind analog of IRSA): token + AWS SDK settings injected by a built-in MutatingAdmissionPolicy for opted-in ServiceAccounts (aud `rustfs-sts`) → `AssumeRoleWithWebIdentity`, verified against the cluster issuer → 1h SigV4 credentials. Polaris: least-privilege static IAM user (SigV4) | none for web identity; static users: per-user vault Secret → consumer ESO (`get` on that one Secret) | policy named after the token `sub` (`system:serviceaccount:<ns>:<sa>`) = own bucket / prefixes (`rustfs/manifests/iam.yaml`); Polaris vends table-scoped `AssumeRole` credentials; **NetworkPolicy** :9000 consumer-namespace allow-list | — |
-| **Alertmanager** → SNS (dev/prod) | in-cluster Alertmanager → SNS `archistrate-<env>-alerts` | SigV4, **EKS Pod Identity** (`monitoring/kube-prometheus-stack-alertmanager`) | Terraform `pod-identity-role` `archistrate-<env>-alertmanager` | IAM: `sns:Publish` + KMS on that topic only | — |
+| **Alertmanager** → SNS (dev/prod) | in-cluster Alertmanager → SNS `karchistrate-<env>-alerts` | SigV4, **EKS Pod Identity** (`monitoring/kube-prometheus-stack-alertmanager`) | Terraform `pod-identity-role` `karchistrate-<env>-alertmanager` | IAM: `sns:Publish` + KMS on that topic only | — |
 | **Spark Connect** (gRPC) | User / notebook / agent → kgateway (`spark-connect.<host>:443`) → Spark Connect `:15002` | **Keycloak JWT** (`Authorization: Bearer`, gRPC metadata) validated **at kgateway** (`GatewayExtension` JWT provider, Strict, in-cluster JWKS, public `iss`); users obtain it with the **device flow** | User's token (`scripts/spark/spark-connect-token.sh`) | `TrafficPolicy` CEL RBAC: `'spark-connect-user' in …jwt_authn.payload.groups`; **NetworkPolicy** :15002 only from `kgateway-system`. The server's own catalog/Kafka identity is `spark` (no end-user propagation) | `spark-connect` (public, DEVICE — enabled by `sync-keycloak-realm.sh`) |
 | **Spark jobs** → Polaris | Driver (Iceberg REST client / Polaris Spark client) → `polaris:8181/api/catalog` | **OAuth2 client credentials** against Keycloak (`oauth2-server-uri`, scope `microprofile-jwt`); Polaris validates the JWT (mixed auth, JWKS) | `spark-platform-credentials/polaris-credential` (`spark:<secret>`, ESO) injected as `-Dspark.sql.catalog.lakehouse.credential` via `SPARK_SUBMIT_OPTS` — never in the SparkApplication; redacted in the Spark UI | Polaris principal = `preferred_username` (`service-account-spark`, pre-created by the config Job); `groups` `polaris-lakehouse-writer` → `PRINCIPAL_ROLE:lakehouse-writer` → catalog role `content-writer` (`CATALOG_MANAGE_CONTENT`) | `spark` (SERVICE_ACCOUNT; realm role via annotation + `sync-keycloak-realm.sh`) |
 | **Spark jobs** → Kafka | Drivers/executors → `internal` listener :9096 | **OAuth-over-PLAIN** (as Data Prepper) | `spark-platform-credentials/kafka-sasl-password` (same `spark` secret) + Strimzi CA copy `spark-kafka-ca` | KafkaUser `spark` ACLs (Read `app-events`; Read/Write `spark.*`; groups `spark*`); `networkPolicyPeers`: `spark` pods with `spark-role` driver/executor | `spark` |
@@ -199,20 +199,20 @@ redirect to Keycloak and authorize on the same realm groups/roles.
 | **Argo Workflows** → Spark | `spark-submit` step (SA `argo-workflows`) → K8s API in `spark` | ServiceAccount token | K8s | `Role argo-workflows-spark-submit` (`sparkapplications` create/get/list/watch/delete, `pods`, `pods/log` get) | — |
 | **Spark operator** → K8s | `spark-system/spark-operator` → watched namespaces | ServiceAccount token | K8s | Chart ClusterRole (pods/services/configmaps/PVCs/HTTPRoutes/…); drivers use the `spark` SA + workload ClusterRole (patched: `deletecollection`) | — |
 | **ClickHouse operator** → K8s | `clickhouse-system/clickhouse-operator-controller-manager` → watched namespaces (`clickhouse`) | ServiceAccount token | K8s | Namespaced Role, Secrets included, in each watched namespace only (chart patch; upstream's choice is a cluster-wide ClusterRole). Its metrics (:8080, HTTPS) need a token with ClusterRole `clickhouse-operator-metrics-reader` | — |
-| **ClickHouse** SQL | Applications, platform Jobs, people → `clickhouse.clickhouse.svc:8443` (HTTPS) / `:9440` (native), platform CA | **SQL user + password** (SHA-256 stored). Open-source ClickHouse can't validate Keycloak tokens; people get SSO through Grafana (§3.8) | ESO Secrets in `clickhouse` (`clickhouse-local-vault` → AWS SM `archistrate-<env>/clickhouse`); the access Job sets the passwords | Roles as SQL in Git (`clickhouse/manifests/access/files/`), applied by the `clickhouse-access` Job as `platform_admin`; `default` only inside the pod; **NetworkPolicy** `clickhouse-clients` | — |
+| **ClickHouse** SQL | Applications, platform Jobs, people → `clickhouse.clickhouse.svc:8443` (HTTPS) / `:9440` (native), platform CA | **SQL user + password** (SHA-256 stored). Open-source ClickHouse can't validate Keycloak tokens; people get SSO through Grafana (§3.8) | ESO Secrets in `clickhouse` (`clickhouse-local-vault` → AWS SM `karchistrate-<env>/clickhouse`); the access Job sets the passwords | Roles as SQL in Git (`clickhouse/manifests/access/files/`), applied by the `clickhouse-access` Job as `platform_admin`; `default` only inside the pod; **NetworkPolicy** `clickhouse-clients` | — |
 | **ClickHouse** → Kafka | ClickHouse servers (Kafka engine) → `internal` listener :9096 | **SASL/OAUTHBEARER**; librdkafka gets the token by client credentials from the public Keycloak URL, through kgateway | `clickhouse-kafka-config` (client secret + Strimzi CA, as a server configuration file) and `clickhouse-oidc-client` in `keycloak`, both from the same vault key via ESO | KafkaUser `clickhouse` ACLs (one identity, the sum of all grants) **and** one named collection per grant, with fixed topics (§4.13); `networkPolicyPeers`: the server pods | `clickhouse` (SERVICE_ACCOUNT) |
 | **ClickHouse** internal | servers ↔ servers, servers → Keeper, operator → servers | shared secrets: interserver password (HTTPS), Keeper identity (TLS), cluster secret and operator user (**plaintext** 9001/9002, §7) | `clickhouse-cluster-secrets` via ESO | **NetworkPolicies** `clickhouse-servers`, `clickhouse-keepers`: the servers, the Keepers and the operator's pods in `clickhouse-system` only | — |
 | **ClickHouse** backups | servers → S3 (`BACKUP`/`RESTORE`); CronJob `clickhouse-backup` → S3 (list, manifest, expiry) and ClickHouse :8443 | kind: **static key** of IAM user `clickhouse-backup` (§4.12). dev/prod: EKS Pod Identity, ServiceAccounts `clickhouse` and `clickhouse-backup` | `clickhouse-backup-config` (a file in the servers' `conf.d`), `clickhouse-backup-job`, `clickhouse-backup-user` via ESO | The bucket only. In SQL: user `platform_backup` (can back up, can't read tables) and a named collection (§4.13) | — |
 | **ClickHouse** → data lake | servers → Polaris :8181 (Iceberg catalog), S3 | Polaris: **Keycloak token** (client `clickhouse`, client credentials from the public URL); then S3 credentials that Polaris vends for one table. `s3()`: kind a **static key** of IAM user `clickhouse-lake` (§4.12), dev/prod a role that the servers assume | `clickhouse-lake-config` (a file in the servers' `conf.d`), `clickhouse-lake-job` via ESO | Read-only everywhere: Polaris role `lakehouse-reader`, IAM on `delta/` only. In SQL: grants per Iceberg namespace, and a named collection (§4.13) | — |
 | Desktop SQL clients → **ClickHouse** | DBeaver → `https://clickhouse.<domain>`; `clickhouse-client` → `clickhouse-native.<domain>:443` (TLS passthrough) | personal **SQL user + password**, not SSO | `clickhouse-access-passwords` via ESO | kgateway routes only `/` and `/ping`. `default` is refused. Every other SQL user can sign in this way, so passwords are generated (192 bits) | — |
 | **Grafana → ClickHouse** | Grafana's data source → `clickhouse.clickhouse.svc:9440`, platform CA | SQL user `grafana` + password, **shared** by everyone in the organization | `clickhouse-user-grafana` → `monitoring/clickhouse-grafana-user` via ESO; the Job `clickhouse-grafana` stores it in Grafana | Role `clickhouse_reader`; Grafana's organization `ClickHouse` decides who may use it (§3.8); **NetworkPolicy** `clickhouse-clients` admits only Grafana's pods from `monitoring` | — |
-| **Polaris** admin | config Job / break-glass → management API | **Internal** Polaris token (mixed auth): root principal client credentials, `Polaris-Realm: POLARIS` | `polaris-root-credentials` via ESO (`polaris-local-vault` → AWS SM `archistrate-<env>/polaris`); token-broker RSA pair `polaris-token-broker` | `service_admin` (root) | — |
+| **Polaris** admin | config Job / break-glass → management API | **Internal** Polaris token (mixed auth): root principal client credentials, `Polaris-Realm: POLARIS` | `polaris-root-credentials` via ESO (`polaris-local-vault` → AWS SM `karchistrate-<env>/polaris`); token-broker RSA pair `polaris-token-broker` | `service_admin` (root) | — |
 | **Polaris** REST (users/engines) | Anyone with a realm token → `polaris.<host>/api/{catalog,management}` | Keycloak JWT (as Spark above); unauthenticated → 401 | Caller's token | Principal must exist in Polaris + realm roles `polaris-lakehouse-{admin,writer,reader}`; **NetworkPolicy** :8181 from `spark`, `polaris`, `kgateway-system` | (caller's client) |
 | **Polaris** → S3 (dev/prod) | Polaris (SA `polaris`) → STS → catalog role | **EKS Pod Identity** → `sts:AssumeRole` of `<prefix>-polaris-lakehouse-catalog` (trusts only the Polaris role) | Terraform | Catalog role rw on the lakehouse bucket; Polaris vends down-scoped session creds per table | — |
 | **Polaris** → Postgres | server + bootstrap Job → CNPG `polaris-db` | SCRAM-SHA-256 | CNPG-generated `polaris-db-app` | DB owner `polaris`; **NetworkPolicy** `polaris-db` | — |
-| **cert-manager** (platform PKI) | Products → `ClusterIssuer platform-internal-ca`; clients trust via `platform-ca-bundle` | X.509 issuance (root CA in `cert-manager`), trust-manager CA distribution | Secret `platform-internal-ca` (root key, never leaves `cert-manager`) | Namespace label `platform.archistrate.dev/trust-bundle: "true"` selects bundle targets | — |
-| **External Secrets** | ESO → secret backend | kind: K8s ServiceAccount token (`kubernetes` provider). dev/prod: **EKS Pod Identity** | — | kind: `Role` granting `get` on the `*-local-vault` Secret only. dev/prod: IAM on `archistrate-<env>/*` | — |
-| **kgateway** (edge) | Browser/CLI → `*.kind.archistrate.dev` / `*.<env>.example.com` | TLS server auth only (local dev CA on kind; CA-signed in dev/prod); TLS **passthrough** for Kafka | `archistrate-tls` Secret (kind) | None at the edge — auth is per app behind it | — |
+| **cert-manager** (platform PKI) | Products → `ClusterIssuer platform-internal-ca`; clients trust via `platform-ca-bundle` | X.509 issuance (root CA in `cert-manager`), trust-manager CA distribution | Secret `platform-internal-ca` (root key, never leaves `cert-manager`) | Namespace label `platform.karchistrate.dev/trust-bundle: "true"` selects bundle targets | — |
+| **External Secrets** | ESO → secret backend | kind: K8s ServiceAccount token (`kubernetes` provider). dev/prod: **EKS Pod Identity** | — | kind: `Role` granting `get` on the `*-local-vault` Secret only. dev/prod: IAM on `karchistrate-<env>/*` | — |
+| **kgateway** (edge) | Browser/CLI → `*.kind.karchistrate.dev` / `*.<env>.example.com` | TLS server auth only (local dev CA on kind; CA-signed in dev/prod); TLS **passthrough** for Kafka | `platform-tls` Secret (kind) | None at the edge — auth is per app behind it | — |
 | **Image pulls** | kubelet → GHCR / ECR | Node-level registry auth | kind: kubelet `config.json`; EKS: node IAM role (ECR read-only) | Registry permissions | — |
 | **CI** | GitHub Actions → AWS / GHCR | **GitHub OIDC** → `AWS_TERRAFORM_ROLE_ARN`; `GITHUB_TOKEN` → GHCR | GitHub | IAM role trust policy; `packages: write` | — |
 | **AWS controllers** (dev/prod) | ESO, EBS CSI, LB controller, cluster-autoscaler, external-dns, Argo Workflows | EKS Pod Identity | Terraform `modules/platform/main.tf` | Least-privilege IAM per ServiceAccount | — |
@@ -233,7 +233,7 @@ flowchart LR
     EXT[Webhook caller]
   end
 
-  B -- TLS --> GW[kgateway<br/>archistrate-gateway]
+  B -- TLS --> GW[kgateway<br/>platform-gateway]
   APP -- TLS passthrough SNI --> GW
   EXT -- TLS + bearer --> GW
 
@@ -298,7 +298,7 @@ sequenceDiagram
   participant GW as kgateway (TLS)
   participant A as argocd-server
   participant K as Keycloak (platform)
-  U->>GW: https://cd.argo.kind.archistrate.dev
+  U->>GW: https://cd.argo.kind.karchistrate.dev
   GW->>A: HTTP
   A-->>U: 302 to Keycloak authorize (client argocd)
   U->>K: login (username/password)
@@ -331,7 +331,7 @@ sequenceDiagram
   participant S as argo-server
   participant K as Keycloak
   participant API as Kubernetes API
-  U->>GW: https://workflows.argo.kind.archistrate.dev/argo-workflows
+  U->>GW: https://workflows.argo.kind.karchistrate.dev/argo-workflows
   GW->>S: strip prefix, HTTP
   S-->>U: 302 authorize (client argo-workflows, scopes incl. microprofile-jwt)
   U->>K: login
@@ -371,7 +371,7 @@ sequenceDiagram
   participant P as oauth2-proxy
   participant K as Keycloak
   participant APP as Upstream (kagent UI / agentgateway :15000)
-  U->>GW: https://kagent.kind.archistrate.dev or https://agentgateway.kind.archistrate.dev
+  U->>GW: https://kagent.kind.karchistrate.dev or https://agentgateway.kind.karchistrate.dev
   GW->>P: allowed paths only (agentgateway)
   P-->>U: no cookie, 302 to Keycloak authorize
   U->>K: login
@@ -463,7 +463,7 @@ sequenceDiagram
   participant D as Dashboards :5601
   participant K as Keycloak (platform)
   participant O as OpenSearch :9200 (TLS)
-  U->>GW: https://opensearch.kind.archistrate.dev
+  U->>GW: https://opensearch.kind.karchistrate.dev
   GW->>D: HTTP (NetworkPolicy: kgateway-system only)
   D-->>U: 302 authorize (client opensearch-dashboards, scope microprofile-jwt)
   U->>K: login
@@ -535,7 +535,7 @@ sequenceDiagram
 - Verified on kind: no token → gRPC `UNAUTHENTICATED` (16), token without the
   role → `PERMISSION_DENIED` (7), with the role → reaches Spark Connect.
 
-**The same pattern for an application's own endpoint**: archistrate-workloads
+**The same pattern for an application's own endpoint**: karchistrate-workloads
 `examples/05-edge-exposure` (kind) puts an MCP server behind kgateway. It adds:
 
 - **An audience.** The `GatewayExtension` sets `audiences`, and a mapper on the
@@ -567,7 +567,7 @@ sequenceDiagram
   participant G as Grafana :3000
   participant K as Keycloak (platform)
   participant DB as grafana-db (CNPG, TLS)
-  U->>GW: https://grafana.kind.archistrate.dev
+  U->>GW: https://grafana.kind.karchistrate.dev
   GW->>G: HTTP (NetworkPolicy: kgateway-system only)
   G-->>U: 302 authorize (client grafana, PKCE S256, scope microprofile-jwt) — auto_login
   U->>K: login
@@ -690,7 +690,7 @@ Files:
 [networking.yaml](environments/kind/agentregistry/manifests/networking.yaml);
 design in [platforms/agentregistry](../platforms/agentregistry/README.md).
 
-**The same split for one kagent Agent**: archistrate-workloads
+**The same split for one kagent Agent**: karchistrate-workloads
 `examples/05-edge-exposure` publishes an Agent's A2A endpoint. kgateway checks
 audience and role and forwards the token (`forwardToken: true`). agentgateway
 checks both again, because pods reach it without the edge, limits the rate and
@@ -715,8 +715,8 @@ sequenceDiagram
   participant GW as kgateway (TLS passthrough, SNI)
   participant B as Broker oauth listener :9095
   C->>K: POST token - grant_type=client_credentials, client kafka-app
-  K-->>C: access token (iss=https://iam.kind.archistrate.dev/realms/platform, azp=kafka-app)
-  C->>GW: TLS ClientHello SNI kafka-oauth.kind.archistrate.dev
+  K-->>C: access token (iss=https://iam.kind.karchistrate.dev/realms/platform, azp=kafka-app)
+  C->>GW: TLS ClientHello SNI kafka-oauth.kind.karchistrate.dev
   GW->>B: raw TLS stream (not terminated)
   C->>B: SASL OAUTHBEARER token
   B->>K: GET JWKS (cached, in-cluster keycloak-service:8080)
@@ -748,7 +748,7 @@ sequenceDiagram
   participant G as agentgateway proxy :8080
   participant U as Upstream (agent, MCP server, LLM)
   A->>K: client_credentials (or propagated user token)
-  K-->>A: JWT (iss=https://iam.kind.archistrate.dev/realms/platform)
+  K-->>A: JWT (iss=https://iam.kind.karchistrate.dev/realms/platform)
   A->>G: request + Authorization Bearer JWT
   G->>K: GET JWKS (cached 5m, in-cluster HTTP)
   G->>G: AgentgatewayPolicy jwtAuthentication mode Strict - verify sig + iss
@@ -846,12 +846,12 @@ sequenceDiagram
 | | Setting | File |
 | --- | --- | --- |
 | Identity | Actor JWT per actor (substrate). `actorJwt: {audiences: [opensearch], expirationSeconds: 900}` on each RemoteMCPServer; all actorJwt servers on one origin must use identical settings (one token per origin and header) | [kind/opensearch/manifests/kagent-rag.yaml](environments/kind/opensearch/manifests/kagent-rag.yaml) |
-| Trust | `Bundle substrate-ca-bundle` (substrate tier) → namespaces labelled `platform.archistrate.dev/substrate-trust-bundle=true` (`opensearch`, `agentregistry`, `ex-02-mcp-actor-jwt`, `ex-08-approval-gate-workflows`). The source ConfigMap is published by the substrate bootstrap Job | [kind/substrate/manifests/trust-bundle.yaml](environments/kind/substrate/manifests/trust-bundle.yaml) |
+| Trust | `Bundle substrate-ca-bundle` (substrate tier) → namespaces labelled `platform.karchistrate.dev/substrate-trust-bundle=true` (`opensearch`, `agentregistry`, `ex-02-mcp-actor-jwt`, `ex-08-approval-gate-workflows`). The source ConfigMap is published by the substrate bootstrap Job | [kind/substrate/manifests/trust-bundle.yaml](environments/kind/substrate/manifests/trust-bundle.yaml) |
 | Routes + authz | `HTTPRoute opensearch-mcp-actors` (`/mcp/actors/opensearch{,-ml}`), `AgentgatewayBackend substrate-idp` (TLS, SNI/SAN `idp.ate-system.svc`), `AgentgatewayPolicy opensearch-mcp-actors` (route-level JWT **replaces** the Gateway's Keycloak policy; CEL atespace check). Keycloak callers keep `/mcp/opensearch{,-ml}` | [kind/opensearch/manifests/agentgateway-mcp.yaml](environments/kind/opensearch/manifests/agentgateway-mcp.yaml) |
 | OpenSearch | `openid_substrate_actor_auth_domain` (order 4); `platform_rag_read` users `actor/kagent/*`; keys from `http://agentgateway…:8080/substrate-idp/openid/v1/jwks` (route `substrate-idp-jwks`; agentgateway does the TLS), so no CA file and no startup ordering | [kind/opensearch/manifests/security/securityconfig.yaml](environments/kind/opensearch/manifests/security/securityconfig.yaml), [cluster-values.yaml](environments/kind/opensearch/cluster-values.yaml) |
 | MCP server | no own credentials; `OPENSEARCH_DYNAMIC_CONNECTION=false` so callers can't redirect the forwarded token | [kind/opensearch/manifests/mcp-server.yaml](environments/kind/opensearch/manifests/mcp-server.yaml) |
 | Other actor-JWT servers | `RemoteMCPServer agentregistry` (`/mcp/actors/agentregistry`, `actorJwt.audiences: [agentregistry]`, same route/policy shape; the identical-settings rule applies per Agent, so keep it and the `opensearch`-audience servers on separate Agents or give all of them both audiences) | [kind/agentregistry/manifests/kagent.yaml](environments/kind/agentregistry/manifests/kagent.yaml), [agentgateway.yaml](environments/kind/agentregistry/manifests/agentgateway.yaml) |
-| Application-owned servers | the same shape in an application's own agent namespace, for its own atespace. The platform only labels the namespace for `substrate-ca-bundle` (kagent README §3). First one: archistrate-workloads `examples/02-mcp-actor-jwt`, which also allows one tool per rule (layer 4) and passes the server only the verified `sub`, not the token | [kind/kagent/manifests/prereq/namespaces.yaml](environments/kind/kagent/manifests/prereq/namespaces.yaml) |
+| Application-owned servers | the same shape in an application's own agent namespace, for its own atespace. The platform only labels the namespace for `substrate-ca-bundle` (kagent README §3). First one: karchistrate-workloads `examples/02-mcp-actor-jwt`, which also allows one tool per rule (layer 4) and passes the server only the verified `sub`, not the token | [kind/kagent/manifests/prereq/namespaces.yaml](environments/kind/kagent/manifests/prereq/namespaces.yaml) |
 
 The trust boundary is the **atespace**: any actor in atespace `kagent` (the
 Agents in namespace `kagent`) is authorized. Each request, though, carries a
@@ -900,8 +900,8 @@ URL (`trusted_connector_endpoints_regex` + `trusted_connector_private_endpoints_
 Files: [kind/agentgateway/manifests/llm-egress.yaml](environments/kind/agentgateway/manifests/llm-egress.yaml),
 [llm-egress-secrets.yaml](environments/kind/agentgateway/manifests/llm-egress-secrets.yaml)
 (dev/prod: the same files under `environments/{dev,prod}/agentgateway/manifests/`;
-both keys come from AWS Secrets Manager — `archistrate-<env>/kagent` `OPENAI_API_KEY`
-and `archistrate-<env>/opensearch` `llm-gateway-api-key` — via the shared
+both keys come from AWS Secrets Manager — `karchistrate-<env>/kagent` `OPENAI_API_KEY`
+and `karchistrate-<env>/opensearch` `llm-gateway-api-key` — via the shared
 `aws-secrets-manager` ClusterSecretStore).
 
 ### 4.7 Data Prepper — Kafka OAuth-over-PLAIN in, mTLS out
@@ -920,7 +920,7 @@ Files: [kind/opensearch/manifests/data-prepper](environments/kind/opensearch/man
 [kafka-cluster.yaml](environments/kind/kafka/manifests/cluster/kafka-cluster.yaml),
 [kafka-ca-readers.yaml](environments/kind/kafka/manifests/cluster/kafka-ca-readers.yaml)
 (dev/prod: same layout; the PLAIN password comes from AWS SM
-`archistrate-<env>/opensearch`, while the Strimzi CA copy keeps its in-cluster
+`karchistrate-<env>/opensearch`, while the Strimzi CA copy keeps its in-cluster
 `kubernetes`-provider SecretStore).
 
 ### 4.8 Spark → Polaris (lakehouse catalog) — client credentials + principal mapping
@@ -949,7 +949,7 @@ sequenceDiagram
   `spark-platform-credentials` into env, and Kubernetes `$(VAR)` expansion builds
   `SPARK_SUBMIT_OPTS`; SparkConf loads `spark.*` system properties. The Spark UI
   shows it as `*********(redacted)` (`spark.redaction.regex` adds `credential`).
-- **Issuer**: kind tokens are minted in-cluster (`iss` http://iam.kind.archistrate.dev:8080/…),
+- **Issuer**: kind tokens are minted in-cluster (`iss` http://iam.kind.karchistrate.dev:8080/…),
   so Polaris skips the issuer check on kind (signature + expiry + principal
   existence still enforced); dev/prod engines use the CA-signed public token
   endpoint and Polaris pins `iss`.
@@ -1131,7 +1131,7 @@ flowchart LR
   subgraph devprod [dev / prod]
     CSS[ClusterSecretStore aws-secrets-manager]
     PI[EKS Pod Identity<br/>external-secrets SA]
-    SM[(AWS Secrets Manager<br/>archistrate-env/product)]
+    SM[(AWS Secrets Manager<br/>karchistrate-env/product)]
     CSS -- Pod Identity creds --> SM
     PI --- CSS
   end
@@ -1148,7 +1148,7 @@ agentgateway, Argo Workflows) when there is no shared vault entry to keep in syn
 | Identity | Mechanism | Where |
 | --- | --- | --- |
 | Argo CD controller | Namespace-scoped install (`createClusterRoles: false`); per-product `Role` in each prereq bundle; narrow bootstrap `ClusterRole` for CRDs/webhooks/namespaces/PVs | `environments/<env>/<product>/manifests/prereq/argocd-rbac.yaml`, [bootstrap/templates/cluster-rbac.yaml](bootstrap/templates/cluster-rbac.yaml) |
-| Argo CD projects | AppProject `<env>` (destination allow-list); scoped `keycloak-tenant` with empty `clusterResourceWhitelist`; kind-only `examples` (archistrate-workloads as the only source, `ex-*` destinations, no cluster kinds, explicit namespaced whitelist; pre-tenancy, removed in Step E.9) | [environments/kind/bootstrap/values.yaml](environments/kind/bootstrap/values.yaml) |
+| Argo CD projects | AppProject `<env>` (destination allow-list); scoped `keycloak-tenant` with empty `clusterResourceWhitelist`; kind-only `examples` (karchistrate-workloads as the only source, `ex-*` destinations, no cluster kinds, explicit namespaced whitelist; pre-tenancy, removed in Step E.9) | [environments/kind/bootstrap/values.yaml](environments/kind/bootstrap/values.yaml) |
 | SA issuer discovery (kind) | `system:service-account-issuer-discovery` bound to `system:unauthenticated` so OpenSearch and RustFS STS can fetch the SA JWKS (public keys only); stable `service-account-jwks-uri` set in kind-config | [kind/opensearch/manifests/security/k8s-issuer-discovery.yaml](environments/kind/opensearch/manifests/security/k8s-issuer-discovery.yaml), [kind/rustfs/manifests/prereq/k8s-issuer-discovery.yaml](environments/kind/rustfs/manifests/prereq/k8s-issuer-discovery.yaml) |
 | Object-storage workloads (kind) | Web identity to RustFS STS, injected by the `rustfs-web-identity` MutatingAdmissionPolicy for opted-in ServiceAccounts, the kind analog of the EKS Pod Identity row below (§4.12) | [kind/rustfs/manifests/prereq/web-identity.yaml](environments/kind/rustfs/manifests/prereq/web-identity.yaml) |
 | AWS controllers & workloads | EKS Pod Identity, one IAM role per ServiceAccount (ESO, EBS CSI, LB controller, cluster-autoscaler, external-dns, `argo-workflows`, `argo-workflows-server`, `opensearch`, `spark`, `spark-history-server`, `polaris` → assumes `<prefix>-polaris-lakehouse-catalog`) | [terraform/modules/platform/main.tf](terraform/modules/platform/main.tf) |
@@ -1193,7 +1193,7 @@ Enforcement: kind's kindnet enforces NetworkPolicy; on EKS the VPC CNI needs
 | --- | --- | --- |
 | Root CA | selfSigned `Issuer` → `Certificate platform-internal-ca` (ECDSA P-256, 10y) in `cert-manager` | [kind/cert-manager/manifests/pki/platform-pki.yaml](environments/kind/cert-manager/manifests/pki/platform-pki.yaml) |
 | Issuer | `ClusterIssuer platform-internal-ca` | same |
-| Trust | trust-manager `Bundle platform-ca-bundle` → ConfigMap `platform-ca-bundle` (`ca.crt`) in namespaces labelled `platform.archistrate.dev/trust-bundle: "true"` | same |
+| Trust | trust-manager `Bundle platform-ca-bundle` → ConfigMap `platform-ca-bundle` (`ca.crt`) in namespaces labelled `platform.karchistrate.dev/trust-bundle: "true"` | same |
 | Consumers | OpenSearch node/admin/client certs (config Job, Data Prepper), the operator webhook; trust bundle used by the MCP server, Data Prepper and agentgateway (TLS to OpenSearch); Jaeger's OpenSearch client certs + trust bundle | [kind/opensearch/manifests/certificates.yaml](environments/kind/opensearch/manifests/certificates.yaml), [kind/jaeger/manifests/certificates.yaml](environments/kind/jaeger/manifests/certificates.yaml) |
 
 See [platforms/cert-manager/README.md](../platforms/cert-manager/README.md) (CA rotation).
@@ -1204,10 +1204,10 @@ See [platforms/cert-manager/README.md](../platforms/cert-manager/README.md) (CA 
 
 | Concern | kind | dev / prod |
 | --- | --- | --- |
-| Issuer | `https://iam.kind.archistrate.dev/realms/platform` | `https://iam.dev.example.com/...` / `https://iam.example.com/...` |
-| Edge TLS | Owner (`CLOUDFLARE_API_TOKEN`): Let's Encrypt wildcard via DNS-01 ([deploy-cloudflare-dns-tls.sh](../kind/scripts/deploy-cloudflare-dns-tls.sh)), issued by the bootstrap (`scripts/bootstrap/deploy-cert-manager.sh`) and restored from a saved copy on rebuilds. Everyone else ([QUICKSTART.md](../QUICKSTART.md)): a per-machine local CA, name-constrained to `kind.archistrate.dev` (`deploy-kgateway.sh`, `use-cluster.sh trust-ca`). OIDC clients verify the issuer (no skip-verify) against the system roots **plus** the local CA (trust-manager Bundle `kind-gateway-ca`) | CA-signed; no skip-verify |
-| In-cluster issuer resolution | CoreDNS rewrite `iam.kind.archistrate.dev` → kgateway | real DNS |
-| Client / proxy secrets | ESO over `*-local-vault`, generated per cluster by `scripts/bootstrap/deploy-<product>.sh` | ESO from AWS Secrets Manager `archistrate-<env>/<product>` |
+| Issuer | `https://iam.kind.karchistrate.dev/realms/platform` | `https://iam.dev.example.com/...` / `https://iam.example.com/...` |
+| Edge TLS | Owner (`CLOUDFLARE_API_TOKEN`): Let's Encrypt wildcard via DNS-01 ([deploy-cloudflare-dns-tls.sh](../kind/scripts/deploy-cloudflare-dns-tls.sh)), issued by the bootstrap (`scripts/bootstrap/deploy-cert-manager.sh`) and restored from a saved copy on rebuilds. Everyone else ([QUICKSTART.md](../QUICKSTART.md)): a per-machine local CA, name-constrained to `kind.karchistrate.dev` (`deploy-kgateway.sh`, `use-cluster.sh trust-ca`). OIDC clients verify the issuer (no skip-verify) against the system roots **plus** the local CA (trust-manager Bundle `kind-gateway-ca`) | CA-signed; no skip-verify |
+| In-cluster issuer resolution | CoreDNS rewrite `iam.kind.karchistrate.dev` → kgateway | real DNS |
+| Client / proxy secrets | ESO over `*-local-vault`, generated per cluster by `scripts/bootstrap/deploy-<product>.sh` | ESO from AWS Secrets Manager `karchistrate-<env>/<product>` |
 | Users | seeded `platform-admin` (admin group of every product), `limited-user` (agentgateway UI only); personal users from an untracked script ([IDENTITIES.md](IDENTITIES.md)) | none seeded — federate a corporate IdP into groups |
 | JWKS fetch | in-cluster `keycloak-service:8080` (HTTP) | same (public JWKS optional once CA trusted) |
 | Cloud identity | n/a | EKS Pod Identity |
@@ -1217,7 +1217,7 @@ See [platforms/cert-manager/README.md](../platforms/cert-manager/README.md) (CA 
 | Alert delivery | Alertmanager default (null) receiver | in-cluster Alertmanager → SNS via Pod Identity (AMP/AMG off) |
 | Internal TLS | cert-manager `platform-internal-ca` | same (prod: consider an external KMS/Private CA issuer) |
 | NetworkPolicy enforcement | kindnet | VPC CNI with `enableNetworkPolicy` |
-| Polaris JWT issuer | `quarkus.oidc.token.issuer=any` (in-cluster tokens carry `http://iam.kind.archistrate.dev:8080/…`) | pinned to the public issuer; Spark fetches tokens from the CA-signed public endpoint |
+| Polaris JWT issuer | `quarkus.oidc.token.issuer=any` (in-cluster tokens carry `http://iam.kind.karchistrate.dev:8080/…`) | pinned to the public issuer; Spark fetches tokens from the CA-signed public endpoint |
 | Lakehouse storage auth | shared RWX volume (UID 185 for Spark and Polaris) | S3: Pod Identity (Spark, History Server) + Polaris-vended STS credentials (Iceberg) |
 | Spark Connect | element commented out (enable to test) | enabled; same gateway JWT/RBAC |
 
@@ -1325,7 +1325,7 @@ exercising JWT validation without Keycloak. Not used in dev/prod.
    `<product>/manifests/keycloak-client.yaml` (STANDARD for browsers,
    SERVICE_ACCOUNT for M2M). Never add product clients to the realm import.
    For SERVICE_ACCOUNT clients, list the service account's realm roles in the
-   annotation `platform.archistrate.dev/service-account-realm-roles` and run
+   annotation `platform.karchistrate.dev/service-account-realm-roles` and run
    `scripts/bootstrap/sync-keycloak-realm.sh <env>` once the client exists
    (grants the roles; Keycloak 26.7's client API v2 can't).
    Public CLI clients (`loginFlows: [DEVICE]`, no `auth`) likewise need the
@@ -1354,7 +1354,7 @@ exercising JWT validation without Keycloak. Not used in dev/prod.
    Kubernetes `$(VAR)` expansion; never put them in a CR (§4.8).
 7. **Cloud access?** EKS Pod Identity role in Terraform — no static keys. On kind: an `sa:` grant + the `rustfs-web-identity` opt-in (§4.12).
 7a. **Internal TLS?** issue from `ClusterIssuer platform-internal-ca`; clients trust
-   ConfigMap `platform-ca-bundle` (namespace label `platform.archistrate.dev/trust-bundle`).
+   ConfigMap `platform-ca-bundle` (namespace label `platform.karchistrate.dev/trust-bundle`).
    Prefer mTLS client certs or Kubernetes SA JWTs over shared passwords for
    workloads that can't use Keycloak.
 8. **Document it here**: add a [summary table](#1-summary-table--every-component-that-does-auth)

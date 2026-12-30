@@ -74,7 +74,7 @@ spec:
   client:
     displayName: RustFS (object storage console)
     enabled: true
-    appUrl: "https://rustfs.kind.archistrate.dev"
+    appUrl: "https://rustfs.kind.karchistrate.dev"
     auth:
       method: client-secret
       secretRef:
@@ -83,6 +83,6 @@ spec:
     loginFlows:
       - STANDARD
     redirectUris:
-      - "https://rustfs.kind.archistrate.dev/rustfs/admin/v3/oidc/callback/default"
+      - "https://rustfs.kind.karchistrate.dev/rustfs/admin/v3/oidc/callback/default"
     webOrigins:
-      - "https://rustfs.kind.archistrate.dev"
+      - "https://rustfs.kind.karchistrate.dev"

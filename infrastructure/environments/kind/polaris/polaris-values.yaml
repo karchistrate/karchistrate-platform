@@ -17,14 +17,14 @@
 #                `polaris-<role>` -> PRINCIPAL_ROLE:<role>; only roles ALSO
 #                granted to that principal in Polaris take effect
 # Split-horizon (kind): Keycloak's in-cluster discovery advertises
-# http://iam.kind.archistrate.dev:8080/... (unreachable), so discovery is OFF and keys are
+# http://iam.kind.karchistrate.dev:8080/... (unreachable), so discovery is OFF and keys are
 # fetched straight from the in-cluster Service. Tokens minted in-cluster carry
-# iss http://iam.kind.archistrate.dev:8080/..., browser/CLI tokens https://iam.kind.archistrate.dev/..., so
+# iss http://iam.kind.karchistrate.dev:8080/..., browser/CLI tokens https://iam.kind.karchistrate.dev/..., so
 # the issuer check is relaxed to `any` on kind — signature (realm JWKS),
 # expiry and principal existence are still enforced. dev/prod pin the issuer.
 #
 # STORAGE (kind): S3 — bucket `lakehouse` in the platform-shared RustFS (kind
-# S3 stand-in; dev/prod: archistrate-<env>-spark-lakehouse), exactly like dev/prod.
+# S3 stand-in; dev/prod: karchistrate-<env>-spark-lakehouse), exactly like dev/prod.
 # The server writes Iceberg metadata and VENDS short-lived, table-scoped
 # credentials to engines via STS AssumeRole with a session policy (catalog
 # storageConfigInfo, manifests/config/files/polaris.json). RustFS lets only a

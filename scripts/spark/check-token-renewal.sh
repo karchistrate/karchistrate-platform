@@ -23,7 +23,7 @@
 #   COMMIT_OFFSETS     seconds of the later commits (360,660)
 #   CONNECT_PORT       local port of the port-forward (25002)
 # Requires: kubectl, jq, yq; python3 with venv and PyPI access for `connect` (it
-# installs pyspark-client under ~/.cache/archistrate). Exit code 1 if a path fails.
+# installs pyspark-client under ~/.cache/karchistrate). Exit code 1 if a path fails.
 # ---------------------------------------------------------------------------
 set -uo pipefail
 
@@ -152,7 +152,7 @@ check_connect() {
   check_lifetime "$pod" "$CONNECT_APP" || return
 
   version="$(kubectl -n spark get sparkapplication "$CONNECT_APP" -o jsonpath='{.spec.runtimeVersions.sparkVersion}')"
-  venv="${XDG_CACHE_HOME:-$HOME/.cache}/archistrate/pyspark-client-$version"
+  venv="${XDG_CACHE_HOME:-$HOME/.cache}/karchistrate/pyspark-client-$version"
   if ! "$venv/bin/python" -c 'import pyspark.sql.connect.session' 2>/dev/null; then
     log "connect: install pyspark-client $version in $venv"
     { python3 -m venv --clear "$venv" && "$venv/bin/pip" install -q "pyspark-client==$version"; } \

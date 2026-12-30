@@ -106,7 +106,7 @@ kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
 # gateway certificate signed by the local kind CA (no Let's Encrypt). Every
 # other namespace gets it from the trust-manager Bundle, which starts later.
 if [[ "$ENVIRONMENT" == "kind" ]]; then
-  TLS_DIR="${TLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/archistrate/tls}"
+  TLS_DIR="${TLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/karchistrate/tls}"
   GATEWAY_CA="${GATEWAY_CA:-$TLS_DIR/ca.crt}"
   [[ -s "$GATEWAY_CA" ]] || { echo "Error: $GATEWAY_CA not found; run kind/scripts/deploy-kgateway.sh first." >&2; exit 1; }
   kubectl -n argocd create configmap kind-gateway-ca --from-file=ca.crt="$GATEWAY_CA" \
@@ -124,7 +124,7 @@ REPO_URL="${ARGOCD_REPO_URL:-$(merged_value '.global.repoURL // ""' 2>/dev/null)
 [[ -z "$REPO_URL" || "$REPO_URL" == "null" ]] && REPO_URL="$(yq -r '.global.repoURL // ""' "$CHART/values.yaml" 2>/dev/null)"
 REPO_USER="${ARGOCD_REPO_USER:-git}"
 REPO_TOKEN="${ARGOCD_REPO_TOKEN:-}"
-# No GHCR/GITHUB token fallback: the archistrate org rejects classic PATs that
+# No GHCR/GITHUB token fallback: the karchistrate org rejects classic PATs that
 # live over 366 days, so a reused GHCR PAT fails Git reads only after Argo CD is up.
 if [[ "${ARGOCD_REPO_PUBLIC:-0}" == "1" ]]; then
   echo "==> ARGOCD_REPO_PUBLIC=1: no Argo CD repo credential created (public GitOps repo)."
@@ -133,7 +133,7 @@ elif [[ -z "$REPO_URL" || "$REPO_URL" == "null" ]]; then
   exit 1
 elif [[ -z "$REPO_TOKEN" ]]; then
   echo "Error: ARGOCD_REPO_TOKEN is not set." >&2
-  echo "  Export a fine-grained, read-only token (owner archistrate, Contents: read, <= 366 days)" >&2
+  echo "  Export a fine-grained, read-only token (owner karchistrate, Contents: read, <= 366 days)" >&2
   echo "  for $REPO_URL, or set ARGOCD_REPO_PUBLIC=1 if the repo is public." >&2
   exit 1
 else
@@ -220,6 +220,6 @@ else
 fi
 echo "Admin password:"
 echo "  kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo"
-echo "UI: https://cd.argo.kind.archistrate.dev (resolves via public DNS to the owner's LAN; elsewhere"
+echo "UI: https://cd.argo.kind.karchistrate.dev (resolves via public DNS to the owner's LAN; elsewhere"
 echo "    add the managed /etc/hosts block: kind/scripts/quickstart.sh hosts)"
-echo "CLI: argocd login --insecure --grpc-web cd.argo.kind.archistrate.dev --username admin"
+echo "CLI: argocd login --insecure --grpc-web cd.argo.kind.karchistrate.dev --username admin"

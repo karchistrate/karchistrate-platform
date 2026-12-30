@@ -13,18 +13,18 @@
 #
 # Usage:
 #   export ARCTL_API_TOKEN=$(scripts/agentregistry/agentregistry-token.sh [issuer])  # prompts on stderr
-#   arctl --registry-url https://agentregistry.kind.archistrate.dev get servers
-# issuer default: https://iam.kind.archistrate.dev/realms/platform (kind). KIND ONLY: the edge
+#   arctl --registry-url https://agentregistry.kind.karchistrate.dev get servers
+# issuer default: https://iam.kind.karchistrate.dev/realms/platform (kind). KIND ONLY: the edge
 # cert comes from the local kind CA, so point Go at it for arctl
 # (SSL_CERT_FILE=$TLS_DIR/ca.crt, Linux/WSL; see use-cluster.sh trust-ca); this script passes -k when the
-# issuer is *.kind.archistrate.dev.
+# issuer is *.kind.karchistrate.dev.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
-ISSUER="${1:-https://iam.kind.archistrate.dev/realms/platform}"
+ISSUER="${1:-https://iam.kind.karchistrate.dev/realms/platform}"
 CLIENT_ID="${AGENTREGISTRY_CLI_CLIENT_ID:-agentregistry-cli}"
 CURL=(curl -fsS)
-[[ "$ISSUER" == https://*.kind.archistrate.dev/* ]] && CURL+=(-k)
+[[ "$ISSUER" == https://*.kind.karchistrate.dev/* ]] && CURL+=(-k)
 command -v jq >/dev/null 2>&1 || { echo "Error: jq is required." >&2; exit 1; }
 
 device="$("${CURL[@]}" -d "client_id=$CLIENT_ID" -d "scope=openid microprofile-jwt" \

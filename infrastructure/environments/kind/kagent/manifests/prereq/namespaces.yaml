@@ -17,7 +17,7 @@ metadata:
     # Substrate's ate-system NetworkPolicy admits API clients only from
     # namespaces with this label (the kagent controller calls the Substrate API).
     ate.dev/api-access: "true"
-    platform.archistrate.dev/trust-bundle: "true"
+    platform.karchistrate.dev/trust-bundle: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 ---
@@ -41,18 +41,18 @@ metadata:
 # ServiceAccount, Agents and the Argo CD Role it syncs with. Deleting the
 # application leaves the namespace and its empty atespace.
 # ---------------------------------------------------------------------------
-# archistrate-workloads examples/01-hello-agent (Phase E).
+# karchistrate-workloads examples/01-hello-agent (Phase E).
 apiVersion: v1
 kind: Namespace
 metadata:
   name: ex-01-hello-agent
   labels:
     kubernetes.io/metadata.name: ex-01-hello-agent
-    platform.archistrate.dev/agent-namespace: "true"
+    platform.karchistrate.dev/agent-namespace: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 ---
-# archistrate-workloads examples/02-mcp-actor-jwt (Phase E). It also gets
+# karchistrate-workloads examples/02-mcp-actor-jwt (Phase E). It also gets
 # substrate-ca-bundle: its MCP route on agentgateway verifies Substrate's actor
 # JWTs, so it reads the key set from ate-idp-server over TLS.
 apiVersion: v1
@@ -61,12 +61,12 @@ metadata:
   name: ex-02-mcp-actor-jwt
   labels:
     kubernetes.io/metadata.name: ex-02-mcp-actor-jwt
-    platform.archistrate.dev/agent-namespace: "true"
-    platform.archistrate.dev/substrate-trust-bundle: "true"
+    platform.karchistrate.dev/agent-namespace: "true"
+    platform.karchistrate.dev/substrate-trust-bundle: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 ---
-# archistrate-workloads examples/03-per-user-tools (Phase E). Its MCP route takes
+# karchistrate-workloads examples/03-per-user-tools (Phase E). Its MCP route takes
 # Keycloak user tokens, so it needs no substrate-ca-bundle.
 apiVersion: v1
 kind: Namespace
@@ -74,11 +74,11 @@ metadata:
   name: ex-03-per-user-tools
   labels:
     kubernetes.io/metadata.name: ex-03-per-user-tools
-    platform.archistrate.dev/agent-namespace: "true"
+    platform.karchistrate.dev/agent-namespace: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 ---
-# archistrate-workloads examples/04-registry (Phase E). Its agent reads the
+# karchistrate-workloads examples/04-registry (Phase E). Its agent reads the
 # catalog through the agentregistry tier's own actor route, which verifies the
 # token in namespace agentregistry, so it needs no substrate-ca-bundle here.
 apiVersion: v1
@@ -87,11 +87,11 @@ metadata:
   name: ex-04-registry
   labels:
     kubernetes.io/metadata.name: ex-04-registry
-    platform.archistrate.dev/agent-namespace: "true"
+    platform.karchistrate.dev/agent-namespace: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 ---
-# archistrate-workloads examples/05-edge-exposure (Phase E). The grants and the route
+# karchistrate-workloads examples/05-edge-exposure (Phase E). The grants and the route
 # behind its public Agent: ../edge-agents.yaml.
 apiVersion: v1
 kind: Namespace
@@ -99,11 +99,11 @@ metadata:
   name: ex-05-edge-exposure
   labels:
     kubernetes.io/metadata.name: ex-05-edge-exposure
-    platform.archistrate.dev/agent-namespace: "true"
+    platform.karchistrate.dev/agent-namespace: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 ---
-# archistrate-workloads examples/06-egress-and-secrets (Phase E). Its Agent calls an
+# karchistrate-workloads examples/06-egress-and-secrets (Phase E). Its Agent calls an
 # outside site with a credential that stays in this namespace: Substrate reads that
 # one Secret (substrate/manifests/credential-provider-rbac-kagent.yaml).
 apiVersion: v1
@@ -112,11 +112,11 @@ metadata:
   name: ex-06-egress-and-secrets
   labels:
     kubernetes.io/metadata.name: ex-06-egress-and-secrets
-    platform.archistrate.dev/agent-namespace: "true"
+    platform.karchistrate.dev/agent-namespace: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 ---
-# archistrate-workloads examples/07-ambient-agent (Phase E). Its own Argo Events bus,
+# karchistrate-workloads examples/07-ambient-agent (Phase E). Its own Argo Events bus,
 # EventSource and Sensor run here too. Machine caller of its Agent: ../agent-callers.yaml.
 apiVersion: v1
 kind: Namespace
@@ -124,11 +124,11 @@ metadata:
   name: ex-07-ambient-agent
   labels:
     kubernetes.io/metadata.name: ex-07-ambient-agent
-    platform.archistrate.dev/agent-namespace: "true"
+    platform.karchistrate.dev/agent-namespace: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 ---
-# archistrate-workloads examples/08-approval-gate (Phase E): the Agent only. Its workflows
+# karchistrate-workloads examples/08-approval-gate (Phase E): the Agent only. Its workflows
 # run in ex-08-approval-gate-workflows, which kagent doesn't watch
 # (argo-workflows/manifests/approval-gates.yaml, ADR 0011).
 apiVersion: v1
@@ -137,6 +137,6 @@ metadata:
   name: ex-08-approval-gate
   labels:
     kubernetes.io/metadata.name: ex-08-approval-gate
-    platform.archistrate.dev/agent-namespace: "true"
+    platform.karchistrate.dev/agent-namespace: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "-3"

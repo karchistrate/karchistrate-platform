@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------
 # Spark networking (kind) — History Server route + NetworkPolicies.
 #
-# EXPOSURE: https://spark.kind.archistrate.dev (shared kgateway, TLS terminated at the
+# EXPOSURE: https://spark.kind.karchistrate.dev (shared kgateway, TLS terminated at the
 # gateway; hostname in the gateway cert SANs) -> oauth2-proxy (Keycloak SSO)
 # -> Spark History Server. Spark Connect has its own gRPC route
 # (spark-connect/). Nothing else in `spark` is published.
@@ -26,11 +26,11 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - spark.kind.archistrate.dev
+    - spark.kind.karchistrate.dev
   rules:
     - matches:
         - path:
@@ -52,11 +52,11 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: http
   hostnames:
-    - spark.kind.archistrate.dev
+    - spark.kind.karchistrate.dev
   rules:
     - matches:
         - path:

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# Archistrate platform on a local kind cluster, for anyone (QUICKSTART.md).
+# Karchistrate platform on a local kind cluster, for anyone (QUICKSTART.md).
 #
 #   quickstart.sh up [--without <tier>[,<tier>...]] [--yes] [--skip-host-setup]
 #       Check prerequisites and Docker resources, create the kind cluster, bootstrap
@@ -21,7 +21,7 @@
 #   ARGOCD_TARGET_REVISION  deploy a pushed branch instead of main
 #   QUICKSTART_WAIT     seconds to wait for all apps to be Healthy [3600]
 #   QUICKSTART_FORCE=1  skip the Docker memory check
-# The archistrate.dev owner's extras (Let's Encrypt, the LAN DNS record, backups)
+# The karchistrate.dev owner's extras (Let's Encrypt, the LAN DNS record, backups)
 # come from the owner profile in senglehardt/devenv, not from this script.
 # ---------------------------------------------------------------------------
 set -euo pipefail
@@ -31,11 +31,11 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # shellcheck source=SCRIPTDIR/lib-hosts.sh
 source "$SCRIPT_DIR/lib-hosts.sh"
 
-CLUSTER_NAME="archistrate"
+CLUSTER_NAME="karchistrate"
 KIND_KUBECONFIG="$HOME/.kube/config_kind"
 # `hosts` follows an exported KUBECONFIG (e.g. a remote kind cluster); `up` always uses kind's.
 export KUBECONFIG="${KUBECONFIG:-$KIND_KUBECONFIG}"
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/archistrate"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/karchistrate"
 TLS_DIR="${TLS_DIR:-$STATE_DIR/tls}"
 OVERLAY="$STATE_DIR/quickstart-values.yaml"
 LOCAL_MOUNT="$REPO_ROOT/local_mount"
@@ -261,7 +261,7 @@ print_summary() {
     local t url password
     password="$(kubectl -n keycloak get secret keycloak-local-vault -o jsonpath='{.data.platform-admin-password}' | base64 -d)"
     echo
-    echo "=== Archistrate is up ==="
+    echo "=== Karchistrate is up ==="
     echo "Sign in with Keycloak as $LOGIN_USER / $password (generated for this cluster; see infrastructure/IDENTITIES.md)."
     for t in core $OPTIONAL_TIERS; do
         in_list "$t" "$REMOVED" && continue
@@ -322,7 +322,7 @@ cmd_hosts() {
 }
 
 untrust_ca() {
-    local name="archistrate-kind-local-ca"
+    local name="karchistrate-kind-local-ca"
     if [[ "$OSTYPE" == "darwin"* ]]; then
         sudo security remove-trusted-cert -d "$TLS_DIR/ca.crt" 2>/dev/null || true
         sudo security delete-certificate -c "$(openssl x509 -noout -subject -nameopt multiline -in "$TLS_DIR/ca.crt" \
@@ -351,7 +351,7 @@ cmd_teardown() {
     [[ "${1:-}" == "--purge" ]] && purge=1
     command -v kind >/dev/null 2>&1 && kind delete cluster --name "$CLUSTER_NAME"
     echo "==> Removing the /etc/hosts block..."
-    hosts_write "" removed || echo "WARNING: couldn't update $HOSTS_FILE; delete its '# BEGIN archistrate' block by hand." >&2
+    hosts_write "" removed || echo "WARNING: couldn't update $HOSTS_FILE; delete its '# BEGIN karchistrate' block by hand." >&2
     rm -f "$OVERLAY"
     if [[ -n "$purge" ]]; then
         echo "==> Deleting persisted data ($LOCAL_MOUNT) and this machine's local CA ($TLS_DIR)..."

@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------
 # ClickHouse backups (dev overlay, wave 4): the shared CronJob
 # (infrastructure/products/clickhouse/backup-job) + the S3 bucket
-# archistrate-dev-clickhouse-backups. No keys: EKS Pod Identity (Terraform
+# karchistrate-dev-clickhouse-backups. No keys: EKS Pod Identity (Terraform
 # modules/platform) for two ServiceAccounts, `clickhouse` (the servers, which write
 # and read the backups; cluster-values.yaml) and `clickhouse-backup` (the CronJob,
 # which lists, records and expires them).
@@ -15,7 +15,7 @@ resources:
   - external-secrets.yaml
 images:
   - name: python
-    newName: 111122223333.dkr.ecr.us-east-1.amazonaws.com/archistrate-dev/python
+    newName: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-dev/python
     newTag: "3.13-slim"
 patches:
   - target: { kind: CronJob, name: clickhouse-backup }
@@ -34,7 +34,7 @@ patches:
                   - name: backup
                     env:
                       - name: S3_URL
-                        value: https://s3.us-east-1.amazonaws.com/archistrate-dev-clickhouse-backups
+                        value: https://s3.us-east-1.amazonaws.com/karchistrate-dev-clickhouse-backups
                       - name: AWS_REGION
                         value: us-east-1
                       # The collection holds no key: ClickHouse uses its own identity, and

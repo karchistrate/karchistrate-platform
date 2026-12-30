@@ -2,7 +2,7 @@
 # jaeger-oauth2-proxy (dev) — Keycloak sign-in in front of the Jaeger UI.
 #
 # Request path:
-#   browser -> kgateway `archistrate-gateway` (TLS, https://jaeger.dev.example.com)
+#   browser -> kgateway `platform-gateway` (TLS, https://jaeger.dev.example.com)
 #     -> jaeger-oauth2-proxy :4180 (Keycloak OIDC, client `jaeger`)
 #     -> jaeger-query :16686
 # Only users with realm role `jaeger-viewer` (group jaeger-users) may sign in.
@@ -48,7 +48,7 @@ spec:
       containers:
         - name: oauth2-proxy
           # Mirrored oauth2-proxy (images/agentgateway/images.yaml).
-          image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/archistrate-dev/oauth2-proxy:v7.6.0
+          image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-dev/oauth2-proxy:v7.6.0
           imagePullPolicy: IfNotPresent
           env:
             - name: OAUTH2_PROXY_PROVIDER

@@ -16,8 +16,8 @@
 # Usage:
 #   AGENT_USER_PASSWORD=... scripts/kagent/invoke-agent-as.sh <namespace>/<agent> <username> "<message>"
 #   (prompts for the password when AGENT_USER_PASSWORD is unset)
-# Env: KUBECONFIG (honoured), ISSUER (default https://iam.kind.archistrate.dev/realms/platform),
-#      REDIRECT_URI (default https://kagent.kind.archistrate.dev/oauth2/callback), SHOW_CLAIMS=1,
+# Env: KUBECONFIG (honoured), ISSUER (default https://iam.kind.karchistrate.dev/realms/platform),
+#      REDIRECT_URI (default https://kagent.kind.karchistrate.dev/oauth2/callback), SHOW_CLAIMS=1,
 #      AGENT_TIMEOUT (seconds to wait for the reply, default 300)
 # An agent turn (model + tool calls) often takes one to several minutes;
 # progress goes to stderr, the reply to stdout.

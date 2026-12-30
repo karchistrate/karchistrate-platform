@@ -117,11 +117,11 @@ ClickHouse's source, and then on a throwaway local kind cluster (see Verificatio
 
   | Client | Address | Route |
   |---|---|---|
-  | DBeaver / JDBC | `clickhouse.kind.archistrate.dev:443` | `HTTPRoute` with the gateway's own certificate, re-encrypted to 8443 (`BackendTLSPolicy`) |
-  | `clickhouse-client` | `clickhouse-native.kind.archistrate.dev:443` | TLS passthrough by SNI to 9440; the client trusts the platform CA |
+  | DBeaver / JDBC | `clickhouse.kind.karchistrate.dev:443` | `HTTPRoute` with the gateway's own certificate, re-encrypted to 8443 (`BackendTLSPolicy`) |
+  | `clickhouse-client` | `clickhouse-native.kind.karchistrate.dev:443` | TLS passthrough by SNI to 9440; the client trusts the platform CA |
 
 * The native route is a new listener on the shared Gateway, which the kind bootstrap applies
-  (`kind/scripts/archistrate-gateway.yaml`), not Argo CD.
+  (`kind/scripts/platform-gateway.yaml`), not Argo CD.
 * The `HTTPRoute` forwards only the exact paths `/` and `/ping`. ClickHouse serves `/play` and `/dashboard` to anyone
   without a login, and there is no safe way to map a Keycloak user to a SQL user, so **`/play` isn't exposed**. The
   route also needs a long request timeout: Envoy's default cuts a query off after 15 seconds.
@@ -156,7 +156,7 @@ ClickHouse's source, and then on a throwaway local kind cluster (see Verificatio
 ### 8. Kafka ingestion (D53): the Kafka engine
 `Kafka` engine table → materialized view → `ReplicatedMergeTree`, with one consumer group per table. ClickHouse 26.8
 builds librdkafka with OAUTHBEARER/OIDC, so the C.3 spike has a real chance. It must use the token endpoint
-`https://iam.kind.archistrate.dev`, because the brokers reject other issuers. Connect and `ch-sink` stay K.7
+`https://iam.kind.karchistrate.dev`, because the brokers reject other issuers. Connect and `ch-sink` stay K.7
 comparisons. (The spike passed: "As built (C.3)" below.)
 
 ### 9. An ADR 0010 tier

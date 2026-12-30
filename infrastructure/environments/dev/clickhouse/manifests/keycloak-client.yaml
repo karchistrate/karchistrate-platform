@@ -12,7 +12,7 @@
 #            from an annotation, as for `spark`
 #
 # The secret is the key that kafka-integration.yaml reads too: `oidc-client-secret`
-# in the AWS Secrets Manager entry archistrate-dev/clickhouse.
+# in the AWS Secrets Manager entry karchistrate-dev/clickhouse.
 # ---------------------------------------------------------------------------
 ---
 apiVersion: external-secrets.io/v1
@@ -35,7 +35,7 @@ spec:
         conversionStrategy: Default
         decodingStrategy: None
         metadataPolicy: None
-        key: archistrate-dev/clickhouse
+        key: karchistrate-dev/clickhouse
         property: oidc-client-secret
 ---
 apiVersion: k8s.keycloak.org/v2alpha1
@@ -45,7 +45,7 @@ metadata:
   name: clickhouse
   namespace: keycloak
   annotations:
-    platform.archistrate.dev/service-account-realm-roles: "polaris-lakehouse-reader"
+    platform.karchistrate.dev/service-account-realm-roles: "polaris-lakehouse-reader"
 spec:
   keycloakCRName: keycloak
   realm: platform

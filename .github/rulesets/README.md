@@ -19,10 +19,10 @@ CLI (needs repo admin):
 
 ```bash
 # create
-gh api -X POST repos/archistrate/archistrate-platform/rulesets --input .github/rulesets/main.json
+gh api -X POST repos/karchistrate/karchistrate-platform/rulesets --input .github/rulesets/main.json
 # update: find the id, then PUT
-gh api repos/archistrate/archistrate-platform/rulesets --jq '.[] | "\(.id) \(.name)"'
-gh api -X PUT repos/archistrate/archistrate-platform/rulesets/<id> --input .github/rulesets/main.json
+gh api repos/karchistrate/karchistrate-platform/rulesets --jq '.[] | "\(.id) \(.name)"'
+gh api -X PUT repos/karchistrate/karchistrate-platform/rulesets/<id> --input .github/rulesets/main.json
 ```
 
 Apply the ruleset only after `ci.yml` is on `main` and has run once. Until then, GitHub has never seen a `ci-ok` check,

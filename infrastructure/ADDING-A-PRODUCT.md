@@ -541,7 +541,7 @@ verify a product's in-cluster TLS (substrate's IdP serves the actor-JWT key
 set), publish **only the public roots** from the bootstrap Job into the
 trust-manager namespace (`cert-manager`, Role pinned by `resourceNames`) and
 add a product-owned `Bundle` that targets an **opt-in label** separate from
-`platform-ca-bundle` (`platform.archistrate.dev/substrate-trust-bundle`). Consumers
+`platform-ca-bundle` (`platform.karchistrate.dev/substrate-trust-bundle`). Consumers
 label their namespace. **Startup-order trap:** a consumer that reads the CA
 file only at startup (OpenSearch's security plugin) breaks if it starts before
 the bundle exists, and Argo CD cannot order or re-trigger across
@@ -762,7 +762,7 @@ Products needing internal TLS **do not** generate their own CAs:
 - Issue from `ClusterIssuer platform-internal-ca` with a `Certificate` in your
   namespace at wave `0` (RollingSync then waits for `Ready` via Argo CD's built-in
   cert-manager health). Java-based servers need `privateKey.encoding: PKCS8`.
-- To trust platform certs, label your namespace `platform.archistrate.dev/trust-bundle:
+- To trust platform certs, label your namespace `platform.karchistrate.dev/trust-bundle:
   "true"` in your prereq `namespaces.yaml` and mount ConfigMap
   `platform-ca-bundle` (key `ca.crt`).
 - Prefer cert-manager over an operator's own CA generation (one trust root,
@@ -907,7 +907,7 @@ When adding a Gateway-API product that layers on an already-installed gateway:
   `agentgateway`), so it is **not** a GitOps-managed manifest. Do not template a
   GatewayClass into the chart or manifests.
 - Keep the two data planes on **separate Gateways**: kgateway's edge Gateway
-  (`archistrate-gateway`, hostPort/TLS) stays North/South; the agentgateway
+  (`platform-gateway`, hostPort/TLS) stays North/South; the agentgateway
   `Gateway` is a ClusterIP East/West entrypoint. Egress to external LLMs/MCPs is
   an `AgentgatewayBackend`, not a new listener on the edge gateway.
 
@@ -919,7 +919,7 @@ the East/West `Gateway` so every agent/MCP/A2A call must carry a valid Keycloak
 JWT (mode `Strict`). Two split-horizon-aware settings matter:
 
 - **issuer** must equal the token `iss` — Keycloak stamps its **frontend** URL
-  (`https://iam.kind.archistrate.dev/realms/platform`), not the in-cluster service.
+  (`https://iam.kind.karchistrate.dev/realms/platform`), not the in-cluster service.
 - **jwks.remote.url** is where the gateway *fetches* keys — point it at the
   **in-cluster** Keycloak Service over plain HTTP
   (`http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs`)
@@ -1052,7 +1052,7 @@ product's own manifests**, delivered by the product's ApplicationSet into the
   client's service account, but Keycloak 26.7's client admin API v2 (used by the
   operator) treats `spec.client.serviceAccountRoles` as **read-only**, so its
   realm roles can't be set through the CR. List them in the annotation
-  `platform.archistrate.dev/service-account-realm-roles: "role-a, role-b"` on the
+  `platform.karchistrate.dev/service-account-realm-roles: "role-a, role-b"` on the
   product-owned `KeycloakOIDCClient`, and run
   `scripts/bootstrap/sync-keycloak-realm.sh <env>` once the client exists, and again
   after every change to it, because an update removes the roles (also
@@ -1245,14 +1245,14 @@ spec:
     server: https://kubernetes.default.svc
     namespace: <system-namespace>  # use <workload-namespace> for workload apps
   sources:
-    - repoURL: https://github.com/archistrate/archistrate-platform.git
+    - repoURL: https://github.com/karchistrate/karchistrate-platform.git
       targetRevision: main
       path: infrastructure/charts/<chart>
       helm:
         releaseName: <release-name>
         valueFiles:
           - $values/infrastructure/environments/<env>/<product>/<component>-values.yaml
-    - repoURL: https://github.com/archistrate/archistrate-platform.git
+    - repoURL: https://github.com/karchistrate/karchistrate-platform.git
       targetRevision: main
       ref: values
   syncPolicy:
@@ -1276,7 +1276,7 @@ spec:
     server: https://kubernetes.default.svc
     namespace: argocd
   source:
-    repoURL: https://github.com/archistrate/archistrate-platform.git
+    repoURL: https://github.com/karchistrate/karchistrate-platform.git
     targetRevision: main
     path: infrastructure/releases
     directory:
@@ -1360,7 +1360,7 @@ scripts/staging/validate-helm.sh kind dev prod     # helm lint + template all ch
 
 Also sanity-check new YAML: `yq -e '.' <file>` and `bash -n <script>`.
 
-Which suites test the product is one line per path in archistrate-workloads, `scripts/live-verify/platform.map`. Add them for
+Which suites test the product is one line per path in karchistrate-workloads, `scripts/live-verify/platform.map`. Add them for
 its folders under `charts/`, `images/`, `products/` and `environments/kind/`, and a suite in `scripts/suites/` if no existing
 one covers it. Until then `/live-verify` runs every suite and reports the paths.
 
@@ -1474,11 +1474,11 @@ product — e.g. [`environments/dev/keycloak`](environments/dev/keycloak) — an
 
 | Concern | kind | dev / prod (EKS) |
 | --- | --- | --- |
-| **Image registry** | GHCR mirror `ghcr.io/karchistrate/images/<img>` | ECR mirror `<acct>.dkr.ecr.<region>.amazonaws.com/<prefix>/<img>` (placeholder acct `111122223333`, region `us-east-1`, prefix `archistrate-dev`) |
+| **Image registry** | GHCR mirror `ghcr.io/karchistrate/images/<img>` | ECR mirror `<acct>.dkr.ecr.<region>.amazonaws.com/<prefix>/<img>` (placeholder acct `111122223333`, region `us-east-1`, prefix `karchistrate-dev`) |
 | **Image pull auth** | node kubelet `config.json` (GHCR) | **node IAM role** `AmazonEC2ContainerRegistryReadOnly` — so **drop `imagePullSecrets`** entirely |
 | **Storage** | static local PVs + `no-provisioner` StorageClass pinned to kind workers | **dynamic gp3** via the AWS EBS CSI addon — a dedicated `<product>-gp3-retain` StorageClass (`provisioner: ebs.csi.aws.com`, `reclaimPolicy: Retain`, `encrypted: "true"`), **no static PVs** |
-| **Secrets (ESO)** | per-namespace `kubernetes`-provider `SecretStore` over an in-cluster mock vault, seeded by a `deploy-<product>.sh` script | the **shared `aws-secrets-manager` `ClusterSecretStore`** (AWS Secrets Manager via **EKS Pod Identity**). `ExternalSecret`s reference it **directly** — **no per-namespace `ServiceAccount` / reader `Role` / `SecretStore`**. Store one JSON secret `archistrate-dev/<product>` and address keys with `remoteRef.property` |
-| **Hostnames** | `*.kind.archistrate.dev` (Cloudflare DNS only → LAN IP, or `/etc/hosts`) + Let's Encrypt kgateway cert (local-CA fallback); OIDC clients verify it | real `*.dev.example.com` (Route53) + CA-signed ACM/cert-manager TLS. Keep the **same kgateway** `HTTPRoute`/`TLSRoute` shape; only the `hostnames` change |
+| **Secrets (ESO)** | per-namespace `kubernetes`-provider `SecretStore` over an in-cluster mock vault, seeded by a `deploy-<product>.sh` script | the **shared `aws-secrets-manager` `ClusterSecretStore`** (AWS Secrets Manager via **EKS Pod Identity**). `ExternalSecret`s reference it **directly** — **no per-namespace `ServiceAccount` / reader `Role` / `SecretStore`**. Store one JSON secret `karchistrate-dev/<product>` and address keys with `remoteRef.property` |
+| **Hostnames** | `*.kind.karchistrate.dev` (Cloudflare DNS only → LAN IP, or `/etc/hosts`) + Let's Encrypt kgateway cert (local-CA fallback); OIDC clients verify it | real `*.dev.example.com` (Route53) + CA-signed ACM/cert-manager TLS. Keep the **same kgateway** `HTTPRoute`/`TLSRoute` shape; only the `hostnames` change |
 | **Replicas / resources** | single-node footprint | HA counts + real requests/limits (multi-node/multi-AZ anti-affinity) |
 | **AWS API access** | n/a | if the product's controller calls an AWS API (Secrets Manager, S3, Route53…), add a **Pod Identity role** for its ServiceAccount in Terraform — see below |
 | **Dedicated nodes** (optional) | kind workers | memory/IO-heavy stateful tiers get their own Terraform node group with `labels` + `taints` (`modules/eks` `node_groups`); the workload adds the matching `nodeSelector` + `tolerations` and a zone `topologySpreadConstraints` (e.g. OpenSearch: `workload=opensearch`, `dedicated=opensearch:NoSchedule`) |
@@ -1509,8 +1509,8 @@ assumes a least-privilege IAM role — no static keys:
    using the reusable [`pod-identity-role`](terraform/modules/pod-identity-role)
    module (namespace + ServiceAccount + scoped IAM policy JSON). Mirror the
    `external_secrets` role already there (it grants `secretsmanager:GetSecretValue`
-   on `arn:aws:secretsmanager:*:*:secret:archistrate-<env>/*`).
-2. Scope the policy to the product's resources only (e.g. its `archistrate-<env>/<product>`
+   on `arn:aws:secretsmanager:*:*:secret:karchistrate-<env>/*`).
+2. Scope the policy to the product's resources only (e.g. its `karchistrate-<env>/<product>`
    secret ARN, its S3 bucket).
 3. `terraform fmt` + `terraform validate` under `environments/dev` (and `prod`);
    CI (`terraform-validate.yml`) re-checks on PR. No chart/manifest change is
@@ -1535,14 +1535,14 @@ assumes a least-privilege IAM role — no static keys:
 
 > ESO itself already has its Pod Identity role (`external-secrets`) wired in the
 > platform module, so **secret-only** products need **no** Terraform change —
-> just the `ExternalSecret` + the `archistrate-<env>/<product>` AWS SM entry.
+> just the `ExternalSecret` + the `karchistrate-<env>/<product>` AWS SM entry.
 
 ### dev/prod checklist delta
 
 - [ ] image refs point at the **ECR** mirror; `imagePullSecrets` removed
 - [ ] storage uses a **gp3** StorageClass (dynamic), not static local PVs
 - [ ] secrets come from the shared **`aws-secrets-manager` ClusterSecretStore**
-      (one `archistrate-<env>/<product>` AWS SM entry); no per-namespace ESO plumbing
+      (one `karchistrate-<env>/<product>` AWS SM entry); no per-namespace ESO plumbing
 - [ ] hostnames are real `*.dev.example.com`; insecure-skip-verify flags dropped
 - [ ] `dev-<product>.yaml` ApplicationSet added (copy `kind-<product>.yaml`,
       `s/kind/dev/` on name, labels, element names, `project`, and paths)
@@ -1627,7 +1627,7 @@ Legacy app-of-apps path (only if you use it):
 | Operator is Healthy but no workload exists | Operator chart only installs controller/CRDs | Add the product's wave-`1` custom-resource component (toggle) |
 | Operator upgrade breaks CRs | CRD upgrade assumed to be a normal Helm sync | Review/apply CRDs using the upstream documented procedure |
 | Later wave starts while the workload is still bootstrapping | Workload CRD has no Argo CD health check (Healthy on creation) | Add a Lua health check (see "Argo CD health checks for new CRDs") |
-| `x509: certificate signed by unknown authority` between platform components | Client does not trust the platform CA | Label the namespace `platform.archistrate.dev/trust-bundle: "true"` and mount ConfigMap `platform-ca-bundle` |
+| `x509: certificate signed by unknown authority` between platform components | Client does not trust the platform CA | Label the namespace `platform.karchistrate.dev/trust-bundle: "true"` and mount ConfigMap `platform-ca-bundle` |
 | Webhook "connection refused" on first sync of a CR | The operator's webhook cert/pod is not ready yet | Transient — Argo CD sync retry absorbs it; keep CRs at a later wave than their operator |
 | Config Job reports "update" on every run | Server adds defaults the payload omits | Declare the defaults in the payload (e.g. ISM action `retry`) |
 | Workflow node `Error` "artifact storage is not configured" (main step succeeded) | `archiveLogs: true` without a working artifact repository | Check `artifactRepository` (kind: RustFS web identity: ServiceAccount opted in to `rustfs-web-identity` + `sa:` grant, CA `platform-ca-bundle`) |

@@ -47,7 +47,7 @@ they use real S3 buckets (Terraform `modules/platform`) with EKS Pod Identity.
 >   `grants.txt` lists one principal per line (`sa:<ns>:<sa>` or `user:<name>`)
 >   with its bucket, optional key prefixes, and `rw` or `rd` access. A
 >   PostSync Job generates and applies the policies.
-> - **Console = Keycloak SSO** at `https://rustfs.kind.archistrate.dev`. Realm roles
+> - **Console = Keycloak SSO** at `https://rustfs.kind.karchistrate.dev`. Realm roles
 >   `rustfs-admin` and `rustfs-viewer` map to RustFS policies of the same name
 >   through the `microprofile-jwt` `groups` claim
 >   ([platforms/keycloak](../keycloak/README.md#rustfs-console-sso-product-owned-client-kind-only)).
@@ -59,24 +59,24 @@ they use real S3 buckets (Terraform `modules/platform`) with EKS Pod Identity.
 | | |
 |---|---|
 | S3 API (in-cluster only) | `https://rustfs-svc.rustfs.svc.cluster.local:9000` |
-| CA | `platform-ca-bundle` (`ca.crt`) in namespaces labelled `platform.archistrate.dev/trust-bundle: "true"` |
+| CA | `platform-ca-bundle` (`ca.crt`) in namespaces labelled `platform.karchistrate.dev/trust-bundle: "true"` |
 | Addressing | path-style |
 | Region | `us-east-1` |
-| Console | `https://rustfs.kind.archistrate.dev` (Keycloak SSO) |
+| Console | `https://rustfs.kind.karchistrate.dev` (Keycloak SSO) |
 
 ## Consumers
 
 | Principal | Bucket (prefixes) | Consumer | dev/prod equivalent |
 |---|---|---|---|
 | `sa:<ns>:<cluster>` ×6 | `cnpg-<cluster>` | CNPG Barman Cloud backups of `keycloak-db`, `kagent-db`, `grafana-db`, `polaris-db`, `substrate-db`, `agentregistry-db` (injected by the policy into the Barman Cloud sidecar) | (not wired yet: S3 bucket + Pod Identity per cluster) |
-| `sa:ate-system:ate-api-server`, `sa:ate-system:atelet` | `ate-snapshots` | Agent Substrate snapshots (injected by the policy) | `archistrate-<env>-substrate-snapshots`, Pod Identity |
-| `sa:opensearch:opensearch` | `opensearch-snapshots` | OpenSearch repository `platform-s3` (repository-s3 IRSA settings) | `archistrate-<env>-opensearch-snapshots`, Pod Identity |
-| `sa:spark:spark` | `lakehouse` | Spark drivers + executors: Delta, event logs, checkpoints (S3A) | `archistrate-<env>-spark-lakehouse`, Pod Identity |
+| `sa:ate-system:ate-api-server`, `sa:ate-system:atelet` | `ate-snapshots` | Agent Substrate snapshots (injected by the policy) | `karchistrate-<env>-substrate-snapshots`, Pod Identity |
+| `sa:opensearch:opensearch` | `opensearch-snapshots` | OpenSearch repository `platform-s3` (repository-s3 IRSA settings) | `karchistrate-<env>-opensearch-snapshots`, Pod Identity |
+| `sa:spark:spark` | `lakehouse` | Spark drivers + executors: Delta, event logs, checkpoints (S3A) | `karchistrate-<env>-spark-lakehouse`, Pod Identity |
 | `sa:spark:spark-history-server` | `lakehouse` (`spark-events/`, read + delete) | Spark History Server | same, Pod Identity |
 | `user:polaris` | `lakehouse` | Polaris: Iceberg metadata + vended table-scoped credentials (`AssumeRole` + session policy) | Polaris pod role → catalog role |
-| `user:clickhouse-backup` | `clickhouse-backups` | ClickHouse servers (native backups) and the CronJob that expires them ([platforms/clickhouse §10](../clickhouse/README.md#10-backups-and-restore)) | `archistrate-<env>-clickhouse-backups`, Pod Identity |
-| `user:clickhouse-lake` | `lakehouse` (`delta/`, read-only) | ClickHouse `s3()` ([platforms/clickhouse §13](../clickhouse/README.md#13-query-the-data-lake)). Iceberg tables aren't included: they go through Polaris | `archistrate-<env>-spark-lakehouse`, a role that the servers' Pod Identity role assumes |
-| `sa:argo-workflows-system:argo-workflows` | `argo-workflows-artifacts` | Argo Workflows pods (`init`/`wait` executors): artifacts + archived logs | `archistrate-<env>-argo-workflows-artifacts`, Pod Identity (workflow role) |
+| `user:clickhouse-backup` | `clickhouse-backups` | ClickHouse servers (native backups) and the CronJob that expires them ([platforms/clickhouse §10](../clickhouse/README.md#10-backups-and-restore)) | `karchistrate-<env>-clickhouse-backups`, Pod Identity |
+| `user:clickhouse-lake` | `lakehouse` (`delta/`, read-only) | ClickHouse `s3()` ([platforms/clickhouse §13](../clickhouse/README.md#13-query-the-data-lake)). Iceberg tables aren't included: they go through Polaris | `karchistrate-<env>-spark-lakehouse`, a role that the servers' Pod Identity role assumes |
+| `sa:argo-workflows-system:argo-workflows` | `argo-workflows-artifacts` | Argo Workflows pods (`init`/`wait` executors): artifacts + archived logs | `karchistrate-<env>-argo-workflows-artifacts`, Pod Identity (workflow role) |
 | `sa:argo-workflows-system:argo-workflows-server` | `argo-workflows-artifacts` (read-only) | Argo Server: UI artifact + archived-log reads | same, Pod Identity (server role, read-only) |
 | `sa:ex-11-kafka-markets:{lake-sink,spark,kafka-console}` | `ex-11-kafka-markets` | Application namespace ([ADR 0010](../../docs/adr/0010-data-plane-grants-for-application-namespaces.md)): the workloads Kafka lab. The opt-in and allow-list are here; the bucket and policies are created and deleted by the example (`examples/_lib/rustfs.sh`), not `grants.txt` | (examples are kind-only) |
 
@@ -105,7 +105,7 @@ Prefer web identity:
    - `AWS_ROLE_ARN` (any value satisfies the SDK; RustFS authorizes by `sub`)
    - `AWS_ENDPOINT_URL_STS`, `AWS_REGION`, `AWS_DEFAULT_REGION`
    - `AWS_CA_BUNDLE=/etc/rustfs-ca/ca.crt`
-3. Label the namespace `platform.archistrate.dev/trust-bundle: "true"` (the CA). Java
+3. Label the namespace `platform.karchistrate.dev/trust-bundle: "true"` (the CA). Java
    clients ignore `AWS_CA_BUNDLE`: point `-Djavax.net.ssl.trustStore` at
    `/etc/rustfs-ca/truststore.jks` (password `changeit`) or your own mount of
    it. Configure the S3 client exactly as for AWS, plus the endpoint and
@@ -163,5 +163,5 @@ Check on the first deploy:
   `AWS_ENDPOINT_URL_STS` / `AWS_CA_BUNDLE`;
 - the Barman sidecar in CNPG instance and recovery pods;
 - Polaris vending end to end with Spark;
-- console SSO: RustFS trust for `https://iam.kind.archistrate.dev`, the OIDC round trip and
+- console SSO: RustFS trust for `https://iam.kind.karchistrate.dev`, the OIDC round trip and
   the kgateway `BackendTLSPolicy`.

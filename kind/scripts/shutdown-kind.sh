@@ -3,7 +3,7 @@
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 export NAMESPACE=distributed
-export CLUSTER_NAME="archistrate"
+export CLUSTER_NAME="karchistrate"
 KINDCONFIG_PATH="$(cd "$SCRIPT_DIR/../../kind" && pwd)/kind-config.yaml"
 echo "$KINDCONFIG_PATH"
 export KINDCONFIG="$KINDCONFIG_PATH"

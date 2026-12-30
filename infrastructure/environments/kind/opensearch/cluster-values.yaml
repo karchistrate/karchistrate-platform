@@ -267,7 +267,7 @@ cluster:
           secretKeyRef:
             name: opensearch-dashboards-oidc
             key: COOKIE_PASSWORD
-      # Server-side OIDC discovery/token calls to iam.kind.archistrate.dev verify its
+      # Server-side OIDC discovery/token calls to iam.kind.karchistrate.dev verify its
       # Let's Encrypt certificate against Node's bundled roots (Node's default, made
       # explicit), or its local-CA certificate against the local kind CA that
       # NODE_EXTRA_CA_CERTS adds. The Dashboards -> OpenSearch client sets
@@ -295,12 +295,12 @@ cluster:
       opensearch.requestHeadersAllowlist: '["securitytenant","Authorization"]'
       # Keycloak SSO (native OIDC; client opensearch-dashboards).
       opensearch_security.auth.type: "openid"
-      opensearch_security.openid.connect_url: "https://iam.kind.archistrate.dev/realms/platform/.well-known/openid-configuration"
+      opensearch_security.openid.connect_url: "https://iam.kind.karchistrate.dev/realms/platform/.well-known/openid-configuration"
       opensearch_security.openid.client_id: "opensearch-dashboards"
       opensearch_security.openid.client_secret: "${OPENID_CLIENT_SECRET}"
       opensearch_security.openid.scope: "openid profile email microprofile-jwt"
-      opensearch_security.openid.base_redirect_url: "https://opensearch.kind.archistrate.dev"
-      opensearch_security.openid.logout_url: "https://iam.kind.archistrate.dev/realms/platform/protocol/openid-connect/logout"
+      opensearch_security.openid.base_redirect_url: "https://opensearch.kind.karchistrate.dev"
+      opensearch_security.openid.logout_url: "https://iam.kind.karchistrate.dev/realms/platform/protocol/openid-connect/logout"
       opensearch_security.cookie.secure: "true"
       opensearch_security.cookie.password: "${COOKIE_PASSWORD}"
       # Dashboards multi-tenancy is out of scope (deferred; see README).

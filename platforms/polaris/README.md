@@ -73,10 +73,10 @@ environment's realm import (scope-mapped into `microprofile-jwt`, so clients
 must request that scope). Polaris registers no Keycloak client of its own.
 
 **Issuer**: kind relaxes the issuer check (`quarkus.oidc.token.issuer=any`)
-because in-cluster tokens carry `http://iam.kind.archistrate.dev:8080/…` (Keycloak derives it
-from the request) while browser/CLI tokens carry `https://iam.kind.archistrate.dev/…`;
+because in-cluster tokens carry `http://iam.kind.karchistrate.dev:8080/…` (Keycloak derives it
+from the request) while browser/CLI tokens carry `https://iam.kind.karchistrate.dev/…`;
 signature (realm JWKS from the in-cluster Service — discovery is off because
-in-cluster discovery advertises unreachable `iam.kind.archistrate.dev:8080` URLs), expiry and
+in-cluster discovery advertises unreachable `iam.kind.karchistrate.dev:8080` URLs), expiry and
 principal existence are still enforced. dev/prod pin the public issuer.
 
 ### Storage (credential vending on EKS)
@@ -114,12 +114,12 @@ version with the fix (26.11, 26.12, or a later 26.8 patch).
 ## 2. Operations
 
 - **Add an engine / team**: Keycloak client (SERVICE_ACCOUNT) + realm role grant
-  (`platform.archistrate.dev/service-account-realm-roles`), then a principal named
+  (`platform.karchistrate.dev/service-account-realm-roles`), then a principal named
   `service-account-<clientId>` with its principal roles in `polaris.json`.
 - **Add a human admin/reader**: principal named after their Keycloak username +
   membership in `lakehouse-admins` / `spark-users`.
 - **Break-glass**: `root` credentials in `polaris-root-credentials` (kind vault
-  `polaris-local-vault`, AWS SM `archistrate-<env>/polaris`); internal token:
+  `polaris-local-vault`, AWS SM `karchistrate-<env>/polaris`); internal token:
   `curl -u root:<secret> -H 'Polaris-Realm: POLARIS' -d grant_type=client_credentials -d scope=PRINCIPAL_ROLE:ALL https://polaris.<host>/api/catalog/v1/oauth/tokens`.
 - **Revocations** are manual (the config Job is additive).
 - **Backups**: `polaris-db` holds the catalog (pointers to metadata files);

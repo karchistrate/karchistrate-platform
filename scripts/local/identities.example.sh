@@ -58,7 +58,7 @@
 #   REALM               default platform
 #   READY_TIMEOUT       seconds to wait for Keycloak + realm (default 300)
 #   RESET_PASSWORDS=1   also reset the password of users that already exist
-#   POLARIS_URL         default https://polaris.kind.archistrate.dev (kind)
+#   POLARIS_URL         default https://polaris.kind.karchistrate.dev (kind)
 #   POLARIS_NAMESPACE   default polaris (Secret polaris-root-credentials)
 #   POLARIS_ROOT_CLIENT_ID/POLARIS_ROOT_CLIENT_SECRET  root credentials
 #                       (default: read from that Secret)
@@ -73,12 +73,12 @@ REALM="${REALM:-platform}"
 NS="${KC_NAMESPACE:-keycloak}"
 READY_TIMEOUT="${READY_TIMEOUT:-300}"
 RESET_PASSWORDS="${RESET_PASSWORDS:-0}"
-POLARIS_URL="${POLARIS_URL:-https://polaris.kind.archistrate.dev}"
+POLARIS_URL="${POLARIS_URL:-https://polaris.kind.karchistrate.dev}"
 POLARIS_NAMESPACE="${POLARIS_NAMESPACE:-polaris}"
 KAFKA_NAMESPACE="${KAFKA_NAMESPACE:-kafka}"
 KAFKA_CLUSTER="${KAFKA_CLUSTER:-kafka}"
 KC_CONFIG="/tmp/kcadm-local-identities.config"
-MANAGED_ATTR="platform.archistrate.dev/managed-by"
+MANAGED_ATTR="platform.karchistrate.dev/managed-by"
 MANAGED_BY="local-identities"
 
 die() { echo "Error: $*" >&2; exit 1; }
@@ -221,7 +221,7 @@ m2m_client() {
 POLARIS_TOKEN=""
 polaris_curl() {
   local curl=(curl -fsS -H "Polaris-Realm: POLARIS")
-  [[ "$POLARIS_URL" == https://*.kind.archistrate.dev* ]] && curl+=(-k)
+  [[ "$POLARIS_URL" == https://*.kind.karchistrate.dev* ]] && curl+=(-k)
   "${curl[@]}" "$@"
 }
 polaris() {  # polaris <METHOD> <management path> [json body]
@@ -295,7 +295,7 @@ kafka_user() {
 # DECLARATIONS — edit in your untracked copy (scripts/local/identities.sh).
 # Group → access map: infrastructure/IDENTITIES.md §3. Prefer reading secrets
 # from your password manager or the environment over inlining them, e.g.
-#   "$(pass show archistrate/kind/jdoe)"   or   "${JDOE_PASSWORD:?export JDOE_PASSWORD}"
+#   "$(pass show karchistrate/kind/jdoe)"   or   "${JDOE_PASSWORD:?export JDOE_PASSWORD}"
 # =============================================================================
 
 # Yourself: SSO into every product.
@@ -319,7 +319,7 @@ kafka_user() {
 # Agent Substrate (kubectl ate) for yourself: owner or viewer, global.
 # substrate_grant jdoe owner
 
-# Kafka ACLs for an m2m client (external listener kafka-oauth.kind.archistrate.dev:443).
+# Kafka ACLs for an m2m client (external listener kafka-oauth.kind.karchistrate.dev:443).
 # kafka_user rag-ingest topic:rag-documents:Write,Describe group:rag-ingest*:Read,Describe
 
 echo "==> Done. New group/role memberships apply at the user's next login."

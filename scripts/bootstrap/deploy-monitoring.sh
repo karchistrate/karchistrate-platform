@@ -16,7 +16,7 @@
 #   grafana-admin-password      break-glass local Grafana `admin`
 #
 # dev/prod do NOT use this script (it exits as a no-op there): the same keys
-# live in the AWS Secrets Manager entry archistrate-<env>/monitoring (shared
+# live in the AWS Secrets Manager entry karchistrate-<env>/monitoring (shared
 # ClusterSecretStore).
 #
 # Usage:
@@ -30,7 +30,7 @@ VAULT="monitoring-local-vault"
 
 if [[ "$ENVIRONMENT" != "kind" ]]; then
   echo "==> monitoring [$ENVIRONMENT]: nothing to seed — secrets come from AWS Secrets Manager"
-  echo "    entry archistrate-${ENVIRONMENT}/monitoring (keys: environments/${ENVIRONMENT}/monitoring/manifests/external-secrets.yaml)."
+  echo "    entry karchistrate-${ENVIRONMENT}/monitoring (keys: environments/${ENVIRONMENT}/monitoring/manifests/external-secrets.yaml)."
   exit 0
 fi
 
@@ -72,6 +72,6 @@ seed_if_absent grafana-oidc-client-secret "$(openssl rand -hex 32)"
 seed_if_absent grafana-admin-password "$(openssl rand -base64 24 | tr -d '\n')"
 
 echo "Done. Argo CD manages monitoring; ExternalSecrets now materialise from $VAULT."
-echo "Grafana: https://grafana.kind.archistrate.dev (Keycloak SSO; realm roles grafana-admin/-editor/-viewer)."
-echo "Break-glass local admin (https://grafana.kind.archistrate.dev/login?disableAutoLogin=true, user 'admin'):"
+echo "Grafana: https://grafana.kind.karchistrate.dev (Keycloak SSO; realm roles grafana-admin/-editor/-viewer)."
+echo "Break-glass local admin (https://grafana.kind.karchistrate.dev/login?disableAutoLogin=true, user 'admin'):"
 echo "  kubectl -n $NAMESPACE get secret $VAULT -o jsonpath='{.data.grafana-admin-password}' | base64 -d; echo"

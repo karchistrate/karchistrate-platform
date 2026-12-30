@@ -45,7 +45,7 @@ spec:
             - key: kubernetes.io/hostname
               operator: In
               values:
-                - archistrate-worker
+                - karchistrate-worker
 ---
 apiVersion: v1
 kind: PersistentVolume
@@ -71,4 +71,4 @@ spec:
             - key: kubernetes.io/hostname
               operator: In
               values:
-                - archistrate-worker2
+                - karchistrate-worker2

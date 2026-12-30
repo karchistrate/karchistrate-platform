@@ -24,7 +24,7 @@
 #     for HA (gossip over the headless Service).
 #   - Break-glass: the local `admin` (grafana-admin-credentials, ESO-fed).
 #     auto_login sends users straight to Keycloak; the local form stays at
-#     https://grafana.kind.archistrate.dev/login?disableAutoLogin=true.
+#     https://grafana.kind.karchistrate.dev/login?disableAutoLogin=true.
 #   - Dashboards: the sidecar loads ConfigMaps labelled grafana_dashboard: "1"
 #     from ALL namespaces (spark, polaris, ...), plus the chart defaults.
 #
@@ -188,11 +188,11 @@ grafana:
   # tls_client_ca: that replaces the system roots.
   extraConfigmapMounts:
     - name: gateway-ca
-      mountPath: /etc/archistrate/gateway-ca
+      mountPath: /etc/karchistrate/gateway-ca
       configMap: kind-gateway-ca
       readOnly: true
   env:
-    SSL_CERT_DIR: /etc/ssl/certs:/etc/archistrate/gateway-ca
+    SSL_CERT_DIR: /etc/ssl/certs:/etc/karchistrate/gateway-ca
   resources:
     requests:
       cpu: 50m
@@ -201,8 +201,8 @@ grafana:
       memory: 512Mi
   grafana.ini:
     server:
-      domain: grafana.kind.archistrate.dev
-      root_url: https://grafana.kind.archistrate.dev
+      domain: grafana.kind.karchistrate.dev
+      root_url: https://grafana.kind.karchistrate.dev
     analytics:
       check_for_updates: false
       reporting_enabled: false
@@ -228,10 +228,10 @@ grafana:
       icon: signin
       client_id: grafana
       scopes: openid profile email microprofile-jwt
-      auth_url: https://iam.kind.archistrate.dev/realms/platform/protocol/openid-connect/auth
-      token_url: https://iam.kind.archistrate.dev/realms/platform/protocol/openid-connect/token
-      api_url: https://iam.kind.archistrate.dev/realms/platform/protocol/openid-connect/userinfo
-      signout_redirect_url: https://iam.kind.archistrate.dev/realms/platform/protocol/openid-connect/logout?client_id=grafana&post_logout_redirect_uri=https%3A%2F%2Fgrafana.kind.archistrate.dev%2Flogin
+      auth_url: https://iam.kind.karchistrate.dev/realms/platform/protocol/openid-connect/auth
+      token_url: https://iam.kind.karchistrate.dev/realms/platform/protocol/openid-connect/token
+      api_url: https://iam.kind.karchistrate.dev/realms/platform/protocol/openid-connect/userinfo
+      signout_redirect_url: https://iam.kind.karchistrate.dev/realms/platform/protocol/openid-connect/logout?client_id=grafana&post_logout_redirect_uri=https%3A%2F%2Fgrafana.kind.karchistrate.dev%2Flogin
       login_attribute_path: preferred_username
       name_attribute_path: name
       email_attribute_path: email
@@ -258,7 +258,7 @@ grafana:
       auto_login: true
       use_pkce: true
       use_refresh_token: true
-      # iam.kind.archistrate.dev serves a Let's Encrypt or local-CA certificate; verified against
+      # iam.kind.karchistrate.dev serves a Let's Encrypt or local-CA certificate; verified against
       # the system roots plus the local CA (SSL_CERT_DIR above).
       tls_skip_verify_insecure: false
     unified_alerting:

@@ -56,7 +56,7 @@ spec:
           - name: kind-kafka-prereq
             namespace: kafka
             wave: "-2"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -66,7 +66,7 @@ spec:
           - name: kind-kafka-operator
             namespace: strimzi-system
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -80,7 +80,7 @@ spec:
           - name: kind-kafka-keycloak-client
             namespace: keycloak
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -91,7 +91,7 @@ spec:
           - name: kind-kafka-cluster
             namespace: kafka
             wave: "1"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -101,7 +101,7 @@ spec:
           - name: kind-kafka-monitoring
             namespace: kafka
             wave: "2"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -111,7 +111,7 @@ spec:
           - name: kind-kafka-podmonitors
             namespace: kafka
             wave: "2"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc

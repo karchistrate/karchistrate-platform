@@ -4,7 +4,7 @@
 # This is the in-cluster AI fabric entry point — the enforcement point that
 # governs East/West traffic between agents, MCP tool servers, and LLM upstreams.
 # It is DELIBERATELY separate from the North/South edge: kgateway's
-# `archistrate-gateway` (kgateway-system) still owns ingress from outside the
+# `platform-gateway` (kgateway-system) still owns ingress from outside the
 # cluster (TLS termination, perimeter auth, edge routing). Internal Kagent
 # workloads send agent/MCP/LLM calls to THIS gateway instead.
 #
@@ -21,7 +21,7 @@
 #     AgentgatewayPolicy (keycloak-jwt-policy.yaml).
 #   * infrastructure.parametersRef -> agentgateway-proxy (below): binds the
 #     proxy's admin/UI server (:15000) on the pod IP instead of localhost so the
-#     read-only UI can be published at https://agentgateway.kind.archistrate.dev (ui.yaml).
+#     read-only UI can be published at https://agentgateway.kind.karchistrate.dev (ui.yaml).
 # ---------------------------------------------------------------------------
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayParameters

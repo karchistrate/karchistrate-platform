@@ -41,9 +41,9 @@ metadata:
   name: ex-11-kafka-markets
   labels:
     kubernetes.io/metadata.name: ex-11-kafka-markets
-    platform.archistrate.dev/app-namespace: "true"
+    platform.karchistrate.dev/app-namespace: "true"
     # platform-ca-bundle (RustFS S3 CA, ClickHouse) from trust-manager.
-    platform.archistrate.dev/trust-bundle: "true"
+    platform.karchistrate.dev/trust-bundle: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
     # Everything of the application is inside: no change in Git may delete it.

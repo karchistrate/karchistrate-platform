@@ -21,7 +21,7 @@
 #                  from the annotation below by
 #                  scripts/bootstrap/sync-keycloak-realm.sh <env>.
 #   spark-history  STANDARD — oauth2-proxy in front of the Spark History Server
-#                  (https://spark.kind.archistrate.dev); sign-in restricted to the
+#                  (https://spark.kind.karchistrate.dev); sign-in restricted to the
 #                  `spark-history-viewer` realm role (group spark-users).
 #   spark-connect  PUBLIC, DEVICE flow — CLI/notebook users obtain a Keycloak
 #                  access token (scope microprofile-jwt) to call Spark Connect
@@ -85,7 +85,7 @@ metadata:
   name: spark
   namespace: keycloak
   annotations:
-    platform.archistrate.dev/service-account-realm-roles: "polaris-lakehouse-writer"
+    platform.karchistrate.dev/service-account-realm-roles: "polaris-lakehouse-writer"
 spec:
   keycloakCRName: keycloak
   realm: platform
@@ -142,9 +142,9 @@ spec:
     loginFlows:
       - STANDARD
     redirectUris:
-      - "https://spark.kind.archistrate.dev/oauth2/callback"
+      - "https://spark.kind.karchistrate.dev/oauth2/callback"
     webOrigins:
-      - "https://spark.kind.archistrate.dev"
+      - "https://spark.kind.karchistrate.dev"
 ---
 apiVersion: k8s.keycloak.org/v2alpha1
 kind: KeycloakOIDCClient

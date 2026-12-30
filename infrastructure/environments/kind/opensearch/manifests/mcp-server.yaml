@@ -101,7 +101,7 @@ spec:
             - { name: tmp, mountPath: /tmp }
       volumes:
         # trust-manager Bundle platform-ca-bundle (namespace opts in via the
-        # platform.archistrate.dev/trust-bundle label).
+        # platform.karchistrate.dev/trust-bundle label).
         - name: platform-ca
           configMap:
             name: platform-ca-bundle

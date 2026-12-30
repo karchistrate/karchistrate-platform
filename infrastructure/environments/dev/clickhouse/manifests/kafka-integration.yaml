@@ -103,14 +103,14 @@ spec:
         conversionStrategy: Default
         decodingStrategy: None
         metadataPolicy: None
-        key: archistrate-dev/clickhouse
+        key: karchistrate-dev/clickhouse
         property: oidc-client-secret
     - secretKey: salt
       remoteRef:
         conversionStrategy: Default
         decodingStrategy: None
         metadataPolicy: None
-        key: archistrate-dev/clickhouse
+        key: karchistrate-dev/clickhouse
         property: collection-name-salt
     - secretKey: clusterCa
       sourceRef:

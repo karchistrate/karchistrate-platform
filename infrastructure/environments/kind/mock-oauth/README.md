@@ -8,7 +8,7 @@ provider.
 ## What it is
 
 - A **JWKS endpoint served directly by kgateway** — a `DirectResponse` + an
-  `HTTPRoute` on the shared `archistrate-gateway`. **No pod, no nginx, no image.**
+  `HTTPRoute` on the shared `platform-gateway`. **No pod, no nginx, no image.**
   Envoy returns the JSON inline the instant the gateway is programmed.
 - A throwaway RSA keypair (`signing.key` / `signing.pub`) and a `mint-token.sh`
   helper that signs RS256 test tokens with it.
@@ -22,7 +22,7 @@ consumer ──GET /oauth/jwks──▶ kgateway (Envoy) ──inline──▶ {
 ## In-cluster endpoint
 
 ```
-http://archistrate-gateway.kgateway-system.svc.cluster.local/oauth/jwks
+http://platform-gateway.kgateway-system.svc.cluster.local/oauth/jwks
 ```
 
 The `HTTPRoute` has no hostname (matches on path for any Host), so consumers can
@@ -32,7 +32,7 @@ fetch it via the gateway ClusterIP Service directly.
 
 | Field | Value |
 | --- | --- |
-| issuer (`iss`) | `https://mock-oauth.kind.archistrate.dev` |
+| issuer (`iss`) | `https://mock-oauth.kind.karchistrate.dev` |
 | audience (`aud`) | the consumer's `clientId` (Kafka uses `kafka-broker`) |
 | username claim | `preferred_username` |
 | `kid` / `alg` | `mock-oauth-key` / `RS256` |

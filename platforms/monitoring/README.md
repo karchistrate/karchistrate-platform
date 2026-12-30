@@ -79,12 +79,12 @@ dashboard ConfigMaps are inert without Grafana. See §2 "Switching modes". The r
 
 | | kind | dev / prod |
 | --- | --- | --- |
-| Images | GHCR mirror | ECR mirror (`archistrate-<env>/...`) |
+| Images | GHCR mirror | ECR mirror (`karchistrate-<env>/...`) |
 | Prometheus | 1 replica, 7d, emptyDir | HA pair (2 replicas, hard anti-affinity), gp3 PVCs (dev 15d/50Gi, prod 30d/100Gi), `cluster` external label |
-| Alertmanager | 1 replica, default (null) receiver | 2 / 3 replicas, gp3, routes to the KMS-encrypted SNS topic `archistrate-<env>-alerts` (SigV4 via EKS Pod Identity role `archistrate-<env>-alertmanager`) |
-| Grafana DB | 1 instance, local PV on `archistrate-worker` | 1 instance, gp3 (raise `instances` + `enablePDB` for HA) |
+| Alertmanager | 1 replica, default (null) receiver | 2 / 3 replicas, gp3, routes to the KMS-encrypted SNS topic `karchistrate-<env>-alerts` (SigV4 via EKS Pod Identity role `karchistrate-<env>-alertmanager`) |
+| Grafana DB | 1 instance, local PV on `karchistrate-worker` | 1 instance, gp3 (raise `instances` + `enablePDB` for HA) |
 | Keycloak TLS | verified (Let's Encrypt gateway cert) | verified (CA-signed) |
-| Secrets | `monitoring-local-vault` (seeded by `scripts/bootstrap/deploy-monitoring.sh`) | AWS SM `archistrate-<env>/monitoring` |
+| Secrets | `monitoring-local-vault` (seeded by `scripts/bootstrap/deploy-monitoring.sh`) | AWS SM `karchistrate-<env>/monitoring` |
 | Not scraped | etcd, controller-manager, scheduler, kube-proxy (bound to 127.0.0.1 on kind; EKS control plane is managed) | same |
 
 Terraform (`enable_managed_prometheus = false`, `enable_managed_grafana =
@@ -112,7 +112,7 @@ ships its own). The SNS topic and its KMS key stay.
   svc/kube-prometheus-stack-prometheus 9090` / `svc/kube-prometheus-stack-alertmanager 9093`.
 - **Break-glass**: kind `kubectl -n monitoring get secret monitoring-local-vault
   -o jsonpath='{.data.grafana-admin-password}' | base64 -d`; dev/prod AWS SM
-  `archistrate-<env>/monitoring` key `grafana-admin-password`.
+  `karchistrate-<env>/monitoring` key `grafana-admin-password`.
 - **Fallback without Argo CD** (kind only): `kind/scripts/deploy-prometheus.sh`
   installs upstream defaults (no SSO, port-forward). Never run it next to this
   tier — same release name and namespace.

@@ -90,7 +90,7 @@ spec:
       # Browser SSO for the UI (oauth2-proxy).
       - STANDARD
     redirectUris:
-      - "https://kagent.kind.archistrate.dev/oauth2/callback"
-      - "http://kagent.kind.archistrate.dev/oauth2/callback"
+      - "https://kagent.kind.karchistrate.dev/oauth2/callback"
+      - "http://kagent.kind.karchistrate.dev/oauth2/callback"
     webOrigins:
-      - "https://kagent.kind.archistrate.dev"
+      - "https://kagent.kind.karchistrate.dev"

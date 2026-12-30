@@ -33,7 +33,7 @@ keeper:
 clickhouse:
   enabled: true
   image:
-    repository: 111122223333.dkr.ecr.us-east-1.amazonaws.com/archistrate-dev/clickhouse-server
+    repository: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-dev/clickhouse-server
   meta:
     name: clickhouse
   spec:
@@ -145,9 +145,9 @@ clickhouse:
           # Both names of S3: Iceberg tables have s3:// addresses, which ClickHouse
           # turns into the global one.
           s3_bucket:
-            - s3.us-east-1.amazonaws.com/archistrate-dev-spark-lakehouse
-            - s3.amazonaws.com/archistrate-dev-spark-lakehouse
-            - s3.us-east-1.amazonaws.com/archistrate-dev-clickhouse-backups
+            - s3.us-east-1.amazonaws.com/karchistrate-dev-spark-lakehouse
+            - s3.amazonaws.com/karchistrate-dev-spark-lakehouse
+            - s3.us-east-1.amazonaws.com/karchistrate-dev-clickhouse-backups
         # Sized for the 4Gi limit; Phase D measures and corrects it.
         max_server_memory_usage_to_ram_ratio: 0.8
         # Default 16: a backup would take the whole memory (backup-job/).

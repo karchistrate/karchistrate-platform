@@ -87,7 +87,7 @@ spec:
           - name: kind-clickhouse-prereq
             namespace: clickhouse
             wave: "-2"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -97,7 +97,7 @@ spec:
           - name: kind-clickhouse-operator
             namespace: clickhouse-system
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -109,7 +109,7 @@ spec:
           - name: kind-clickhouse-certificates
             namespace: clickhouse
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -120,7 +120,7 @@ spec:
           - name: kind-clickhouse-secrets
             namespace: clickhouse
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -131,7 +131,7 @@ spec:
           - name: kind-clickhouse-networking
             namespace: clickhouse
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -142,7 +142,7 @@ spec:
           - name: kind-clickhouse-keeper
             namespace: clickhouse
             wave: "1"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -154,7 +154,7 @@ spec:
           - name: kind-clickhouse-cluster
             namespace: clickhouse
             wave: "2"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -167,7 +167,7 @@ spec:
           - name: kind-clickhouse-access
             namespace: clickhouse
             wave: "3"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -178,7 +178,7 @@ spec:
           - name: kind-clickhouse-backups
             namespace: clickhouse
             wave: "4"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -188,7 +188,7 @@ spec:
           - name: kind-clickhouse-monitors
             namespace: clickhouse
             wave: "4"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -199,7 +199,7 @@ spec:
           - name: kind-clickhouse-monitoring
             namespace: clickhouse
             wave: "4"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -209,7 +209,7 @@ spec:
           - name: kind-clickhouse-grafana
             namespace: monitoring
             wave: "4"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -220,7 +220,7 @@ spec:
           - name: kind-clickhouse-keycloak-client
             namespace: keycloak
             wave: "5"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -231,7 +231,7 @@ spec:
           - name: kind-clickhouse-kafka
             namespace: clickhouse
             wave: "5"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -243,7 +243,7 @@ spec:
           - name: kind-clickhouse-lake
             namespace: clickhouse
             wave: "5"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -253,7 +253,7 @@ spec:
           - name: kind-clickhouse-routes
             namespace: clickhouse
             wave: "5"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc

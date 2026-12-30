@@ -22,7 +22,7 @@ clickhouse:
 keeper:
   enabled: true
   image:
-    repository: 111122223333.dkr.ecr.us-east-1.amazonaws.com/archistrate-dev/clickhouse-keeper
+    repository: 111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-dev/clickhouse-keeper
   meta:
     name: clickhouse
   spec:

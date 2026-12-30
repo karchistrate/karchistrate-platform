@@ -15,7 +15,7 @@
 # argo-server runs with --namespaced, so the UI's list doesn't show these workflows. Their
 # own page does, and so does resuming: /argo-workflows/workflows/<namespace>/<name>.
 # ---------------------------------------------------------------------------
-# archistrate-workloads examples/08-approval-gate (Phase E): publish-notice.
+# karchistrate-workloads examples/08-approval-gate (Phase E): publish-notice.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -23,7 +23,7 @@ metadata:
   labels:
     kubernetes.io/metadata.name: ex-08-approval-gate-workflows
     # The example's tool server is behind agentgateway, for actors (kagent README §3).
-    platform.archistrate.dev/substrate-trust-bundle: "true"
+    platform.karchistrate.dev/substrate-trust-bundle: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 ---
@@ -167,7 +167,7 @@ spec:
     - expression: >-
         !has(object.metadata.labels) && !has(object.metadata.finalizers) && !has(object.metadata.ownerReferences)
         && (!has(object.metadata.annotations)
-        || object.metadata.annotations.all(k, k == 'examples.platform.archistrate.dev/requested-by'))
+        || object.metadata.annotations.all(k, k == 'examples.platform.karchistrate.dev/requested-by'))
       message: "labels, finalizers, owners and other annotations are not allowed"
 ---
 apiVersion: admissionregistration.k8s.io/v1
