@@ -48,14 +48,14 @@ usage() { sed -n '3,27p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 # --- Products ----------------------------------------------------------------
 # One ApplicationSet each (infrastructure/environments/kind/appsets/), which also says what it needs.
-# Memory: observed working set on the owner's cluster, MiB.
-BASE_MIB=9400 # always there: Kubernetes, kgateway, Argo CD, and Keycloak with what it needs (the products with 0)
+# Memory: observed working set on the owner's cluster, MiB (2026-12-30, after a full run of all suites).
+BASE_MIB=8300 # always there: Kubernetes, kgateway, Argo CD, and Keycloak with what it needs (the products with 0)
 product_mib() {
     case "$1" in
         shared-infra | cert-manager | postgres | rustfs | keycloak) echo 0 ;;
-        kafka) echo 4600 ;; opensearch) echo 4100 ;; monitoring) echo 2000 ;;
-        substrate) echo 600 ;; spark) echo 500 ;; polaris) echo 400 ;;
-        clickhouse) echo 1100 ;; argo-workflows | kagent) echo 300 ;; *) echo 100 ;;
+        kafka) echo 3400 ;; opensearch) echo 3700 ;; monitoring) echo 2300 ;;
+        substrate) echo 700 ;; spark) echo 600 ;; polaris) echo 500 ;;
+        clickhouse) echo 1600 ;; argo-workflows | kagent) echo 400 ;; *) echo 100 ;;
     esac
 }
 product_desc() {

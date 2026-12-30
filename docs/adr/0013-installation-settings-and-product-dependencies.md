@@ -174,8 +174,9 @@ recovered only with one Keycloak instance instead of two. So the rest of the pro
 
 ### Where to test another domain
 1.0b is done when all 18 products run under another domain and name prefix. They use about 26 GiB on the Mac mini, and the workstation has 15 GiB: it holds
-kagent and its seven dependencies, but not OpenSearch and Kafka with theirs. **Decided** (owner, 2026-12-30): all 18 on the Mac mini. Docker has 39 GiB there, which
-is not enough for two such clusters, and both need the same ports. **Proposed for that:** stop the owner's cluster for that time, without deleting it.
+kagent and its seven dependencies, but not OpenSearch and Kafka with theirs. **Decided** (owner, 2026-12-30): one deployment on the Mac mini for
+1.0a to 1.0c. It has the owner's domain, because the suites name it. So another domain is tested with kagent's selection on the workstation, and with the
+rendered manifests of every product (CI). **Open:** the other nine products on a cluster under another domain, sign-in above all.
 
 ## References
 * `infrastructure/environments/Chart.yaml` and `templates/`: the chart. `scripts/staging/render-apps.sh` renders an environment as Argo CD does.

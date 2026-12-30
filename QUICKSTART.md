@@ -10,9 +10,9 @@ project owner. It runs on macOS (Docker Desktop) and Linux, on arm64 and amd64.
 
   | Products | In use | Docker memory (minimum / recommended) | CPUs |
   | --- | --- | --- | --- |
-  | all (default) | ~24 GiB | 31 / 42 GiB | 12+ |
-  | `light` (without Kafka and OpenSearch) | ~13 GiB | 17 / 24 GiB | 8+ |
-  | `kagent` (and what it needs) | ~11 GiB | 14 / 19 GiB | 8+ |
+  | all (default) | ~22 GiB | 29 / 40 GiB | 12+ |
+  | `light` (without Kafka and OpenSearch) | ~13 GiB | 17 / 23 GiB | 8+ |
+  | `kagent` (and what it needs) | ~10 GiB | 13 / 17 GiB | 8+ |
 
   Plus 200+ GB of free disk for images and data (less with fewer products). On Docker Desktop: *Settings → Resources*.
 * The CLIs `kind`, `kubectl`, `helm`, [`yq` v4 (mikefarah)](https://github.com/mikefarah/yq), `jq`, `openssl`,
