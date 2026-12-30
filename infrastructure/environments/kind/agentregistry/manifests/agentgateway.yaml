@@ -7,7 +7,7 @@
 # Recipe: infrastructure/IDENTITIES.md §7.5 (steps 1-8).
 #
 # 1. REST API (/v0) — who may read and who may change the catalog.
-#      agentregistry-api           Host agentregistry.kind.archistrate.dev, /v0/...  (edge:
+#      agentregistry-api           Host agentregistry.kind.karchistrate.dev, /v0/...  (edge:
 #                                  agentregistry-oauth2-proxy forwards the
 #                                  user's token, oauth2-proxy.yaml)
 #      agentregistry-api-internal  /agentregistry/v0/... -> /v0/...  (in-cluster
@@ -51,7 +51,7 @@ spec:
       sectionName: http
   # oauth2-proxy passes the edge Host header through (pass-host-header).
   hostnames:
-    - agentregistry.kind.archistrate.dev
+    - agentregistry.kind.karchistrate.dev
   rules:
     - matches:
         - path:
@@ -221,7 +221,7 @@ spec:
 ---
 # JWKS of substrate's actor-identity issuer, verified with the
 # substrate-ca-bundle ConfigMap trust-manager copies into this namespace
-# (label platform.archistrate.dev/substrate-trust-bundle, prereq/namespaces.yaml).
+# (label platform.karchistrate.dev/substrate-trust-bundle, prereq/namespaces.yaml).
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayBackend
 metadata:
@@ -309,5 +309,5 @@ spec:
         # An agent namespace (ADR 0008) that reads the catalog gets one line here.
         matchExpressions:
           - "jwt.sub.startsWith('actor/kagent/')"
-          # archistrate-workloads examples/04-registry (Phase E)
+          # karchistrate-workloads examples/04-registry (Phase E)
           - "jwt.sub.startsWith('actor/ex-04-registry/')"

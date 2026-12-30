@@ -4,10 +4,10 @@
 #
 # | Client            | Address                                    | TLS             |
 # |-------------------|--------------------------------------------|-----------------|
-# | DBeaver, JDBC     | https://clickhouse.kind.archistrate.dev    | ends at the     |
+# | DBeaver, JDBC     | https://clickhouse.kind.karchistrate.dev    | ends at the     |
 # |                   |                                            | gateway, then a |
 # |                   |                                            | new one to 8443 |
-# | clickhouse-client | clickhouse-native.kind.archistrate.dev:443 | passthrough to  |
+# | clickhouse-client | clickhouse-native.kind.karchistrate.dev:443 | passthrough to  |
 # |                   |                                            | 9440: verify it |
 # |                   |                                            | with the        |
 # |                   |                                            | platform CA     |
@@ -18,7 +18,7 @@
 #
 # An element of its own at the last wave: the TLSRoute needs the listener
 # `clickhouse-native`, which the kind bootstrap applies
-# (kind/scripts/archistrate-gateway.yaml), not Argo CD.
+# (kind/scripts/platform-gateway.yaml), not Argo CD.
 # ---------------------------------------------------------------------------
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -29,11 +29,11 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - clickhouse.kind.archistrate.dev
+    - clickhouse.kind.karchistrate.dev
   rules:
     - matches:
         - path:
@@ -94,11 +94,11 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: clickhouse-native
   hostnames:
-    - clickhouse-native.kind.archistrate.dev
+    - clickhouse-native.kind.karchistrate.dev
   rules:
     - backendRefs:
         - group: ""

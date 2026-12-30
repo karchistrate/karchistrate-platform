@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------
 # jaeger networking (kind) — UI route + NetworkPolicies.
 #
-# EXPOSURE: https://jaeger.kind.archistrate.dev (shared kgateway, TLS terminated at the
+# EXPOSURE: https://jaeger.kind.karchistrate.dev (shared kgateway, TLS terminated at the
 # gateway; hostname in the gateway cert SANs, kind/scripts/deploy-kgateway.sh)
 # -> jaeger-oauth2-proxy (Keycloak SSO) -> jaeger-query. OTLP ingest is
 # in-cluster only and NEVER published at the edge.
@@ -35,11 +35,11 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - jaeger.kind.archistrate.dev
+    - jaeger.kind.karchistrate.dev
   rules:
     - matches:
         - path:
@@ -61,11 +61,11 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: http
   hostnames:
-    - jaeger.kind.archistrate.dev
+    - jaeger.kind.karchistrate.dev
   rules:
     # Explicit default match — the CRD defaults it when omitted, causing a permanent Argo CD diff.
     - matches:

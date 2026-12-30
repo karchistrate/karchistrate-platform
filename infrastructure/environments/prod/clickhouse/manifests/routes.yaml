@@ -19,7 +19,7 @@
 #
 # An element of its own at the last wave: the TLSRoute needs the listener
 # `clickhouse-native` (TLS passthrough), which comes with the gateway, not with Argo CD:
-# kind/scripts/archistrate-gateway.yaml shows it.
+# kind/scripts/platform-gateway.yaml shows it.
 # ---------------------------------------------------------------------------
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -30,7 +30,7 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: https
   hostnames:
@@ -95,7 +95,7 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: clickhouse-native
   hostnames:

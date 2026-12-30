@@ -105,7 +105,7 @@ spec:
         # Platform Jobs in this namespace (access and backup Jobs, checks).
         - podSelector:
             matchLabels:
-              platform.archistrate.dev/clickhouse-client: "true"
+              platform.karchistrate.dev/clickhouse-client: "true"
       ports:
         - protocol: TCP
           port: 8443

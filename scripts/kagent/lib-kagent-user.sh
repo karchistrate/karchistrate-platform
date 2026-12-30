@@ -16,13 +16,13 @@
 # KAGENT_PF_PID and removes the dir. The port-forward bypasses agentgateway's
 # `kagent-user` check on the UI path; the controller and every downstream check
 # still apply.
-# Env: KUBECONFIG (honoured), ISSUER (default https://iam.kind.archistrate.dev/realms/platform),
-#      REDIRECT_URI (default https://kagent.kind.archistrate.dev/oauth2/callback)
+# Env: KUBECONFIG (honoured), ISSUER (default https://iam.kind.karchistrate.dev/realms/platform),
+#      REDIRECT_URI (default https://kagent.kind.karchistrate.dev/oauth2/callback)
 # ---------------------------------------------------------------------------
 
-ISSUER="${ISSUER:-https://iam.kind.archistrate.dev/realms/platform}"
-REDIRECT_URI="${REDIRECT_URI:-https://kagent.kind.archistrate.dev/oauth2/callback}"
-KAGENT_CURL=(curl -sS); [[ "$ISSUER" == https://*.kind.archistrate.dev/* ]] && KAGENT_CURL+=(-k)
+ISSUER="${ISSUER:-https://iam.kind.karchistrate.dev/realms/platform}"
+REDIRECT_URI="${REDIRECT_URI:-https://kagent.kind.karchistrate.dev/oauth2/callback}"
+KAGENT_CURL=(curl -sS); [[ "$ISSUER" == https://*.kind.karchistrate.dev/* ]] && KAGENT_CURL+=(-k)
 KAGENT_TOKEN=""; KAGENT_URL=""; KAGENT_PF_PID=""
 
 kagent_user_preflight() {

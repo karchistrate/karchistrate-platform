@@ -17,7 +17,7 @@
 #   wave  0  consumer-access  per-consumer ESO grants on their IAM user's
 #                             vault Secret (resourceNames)
 #   wave  1  server           RustFS (chart) — https://rustfs-svc.rustfs.svc:9000
-#   wave  1  networking       console route https://rustfs.kind.archistrate.dev (kgateway,
+#   wave  1  networking       console route https://rustfs.kind.karchistrate.dev (kgateway,
 #                             BackendTLSPolicy) + default-deny NetworkPolicies
 #                             with the S3 consumer allow-list
 #   wave  2  iam              buckets / IAM policies / least-privilege users
@@ -33,7 +33,7 @@
 #   - kind-keycloak.yaml +     realm `platform` (rustfs-admin / rustfs-viewer)
 #     kind-integrations.yaml   and the console SSO client; the S3 API never
 #                              needs them
-# kgateway is out-of-band (kind/scripts/deploy-kgateway.sh, rustfs.kind.archistrate.dev SAN).
+# kgateway is out-of-band (kind/scripts/deploy-kgateway.sh, rustfs.kind.karchistrate.dev SAN).
 # Local secrets: scripts/bootstrap/deploy-rustfs.sh (auto-run by
 # scripts/argocd/deploy-applicationsets.sh).
 #
@@ -72,7 +72,7 @@ spec:
           - name: kind-rustfs-prereq
             namespace: rustfs
             wave: "-2"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -82,7 +82,7 @@ spec:
           - name: kind-rustfs-secrets
             namespace: rustfs
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -93,7 +93,7 @@ spec:
           - name: kind-rustfs-certificates
             namespace: rustfs
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -104,7 +104,7 @@ spec:
           - name: kind-rustfs-consumer-access
             namespace: rustfs
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -115,7 +115,7 @@ spec:
           - name: kind-rustfs-server
             namespace: rustfs
             wave: "1"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -127,7 +127,7 @@ spec:
           - name: kind-rustfs-networking
             namespace: rustfs
             wave: "1"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -138,7 +138,7 @@ spec:
           - name: kind-rustfs-iam
             namespace: rustfs
             wave: "2"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc

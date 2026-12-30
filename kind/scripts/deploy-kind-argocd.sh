@@ -12,7 +12,7 @@ if [[ -z "${ARGOCD_REPO_TOKEN:-}" && "${ARGOCD_REPO_PUBLIC:-0}" != "1" ]]; then
 fi
 
 # Gateway TLS: with CLOUDFLARE_API_TOKEN the cert-manager seeder issues a Let's
-# Encrypt certificate (archistrate.dev owner only; KIND_PUBLIC_TLS=1 makes it
+# Encrypt certificate (karchistrate.dev owner only; KIND_PUBLIC_TLS=1 makes it
 # mandatory). Without it the per-machine local CA signs the gateway cert, and
 # every OIDC client trusts that CA too. Check a given token before deleting anything.
 if [[ -n "${CLOUDFLARE_API_TOKEN:-}" || "${KIND_PUBLIC_TLS:-0}" == "1" ]]; then
@@ -79,7 +79,7 @@ add_api_sans() {
 #export KUBECONFIG=~/.kube/config_kind
 export KUBECONFIG="$HOME/.kube/config_kind"
 
-# Persistent data lives inside the repo at archistrate-platform/local_mount (2 dirs up from
+# Persistent data lives inside the repo at karchistrate-platform/local_mount (2 dirs up from
 # kind/scripts), bind-mounted into the worker node.
 # Created on first use (a fresh clone has no local_mount yet).
 mkdir -p "$SCRIPT_DIR/../../local_mount"
@@ -154,7 +154,7 @@ echo "$LOCAL_MOUNT"
 export LOCAL_MOUNT="$LOCAL_MOUNT"
 
 #export namespace=distributed
-export CLUSTER=archistrate
+export CLUSTER=karchistrate
 
 "$SCRIPT_DIR/shutdown-kind.sh" #cluster
 kind delete cluster --name "$CLUSTER"
@@ -264,7 +264,7 @@ reset_mounts
 "$SCRIPT_DIR/deploy-metrics-server.sh"
 # Prometheus/Alertmanager/Grafana now come from GitOps: the monitoring tier
 # (infrastructure/environments/kind/applicationsets/kind-monitoring.yaml) —
-# kube-prometheus-stack with Grafana behind Keycloak SSO at https://grafana.kind.archistrate.dev.
+# kube-prometheus-stack with Grafana behind Keycloak SSO at https://grafana.kind.karchistrate.dev.
 # It is optional: drop kind-monitoring.yaml from applicationSets.include in
 # infrastructure/environments/kind/bootstrap/values.yaml to run without it.
 # Fallback WITHOUT Argo CD (imperative helm install, no SSO, port-forward only):

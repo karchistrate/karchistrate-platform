@@ -17,7 +17,7 @@
 #
 # The OpenSearch client identities are NOT seeded: cert-manager issues them.
 # dev/prod do NOT use this script (it exits as a no-op there): the same keys
-# live in the AWS Secrets Manager entry archistrate-<env>/jaeger (shared
+# live in the AWS Secrets Manager entry karchistrate-<env>/jaeger (shared
 # ClusterSecretStore).
 #
 # Usage:
@@ -31,7 +31,7 @@ VAULT="jaeger-local-vault"
 
 if [[ "$ENVIRONMENT" != "kind" ]]; then
   echo "==> jaeger [$ENVIRONMENT]: nothing to seed — secrets come from AWS Secrets Manager"
-  echo "    entry archistrate-${ENVIRONMENT}/jaeger (keys: environments/${ENVIRONMENT}/jaeger/manifests/external-secrets.yaml)."
+  echo "    entry karchistrate-${ENVIRONMENT}/jaeger (keys: environments/${ENVIRONMENT}/jaeger/manifests/external-secrets.yaml)."
   exit 0
 fi
 
@@ -74,5 +74,5 @@ seed_if_absent jaeger-oidc-client-secret "$(openssl rand -hex 32)"
 seed_if_absent jaeger-cookie-secret "$(openssl rand -hex 16)"
 
 echo "Done. Argo CD manages jaeger; ExternalSecrets now materialise from $VAULT."
-echo "Jaeger UI: https://jaeger.kind.archistrate.dev (Keycloak SSO; realm role jaeger-viewer via group jaeger-users)."
+echo "Jaeger UI: https://jaeger.kind.karchistrate.dev (Keycloak SSO; realm role jaeger-viewer via group jaeger-users)."
 echo "OTLP ingest (in-cluster only): jaeger-collector.jaeger.svc.cluster.local:4317 (gRPC) / :4318 (HTTP)."

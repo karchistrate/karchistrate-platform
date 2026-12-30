@@ -27,7 +27,7 @@ GATEWAY_API_VERSION="${GATEWAY_API_VERSION:-v1.4.1}"
 # clone. Override the directory with TLS_DIR.
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-TLS_DIR="${TLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/archistrate/tls}"
+TLS_DIR="${TLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/karchistrate/tls}"
 mkdir -p "$TLS_DIR"
 chmod 700 "$TLS_DIR"
 TLS_KEY="$TLS_DIR/tls.key"
@@ -37,9 +37,9 @@ CA_CERT="$TLS_DIR/ca.crt"
 
 # Every hostname the gateway serves. An existing cert missing ANY of them (e.g.
 # a product added after it was generated) is regenerated.
-KIND_DOMAIN="kind.archistrate.dev"
+KIND_DOMAIN="kind.karchistrate.dev"
 TLS_DNS_NAMES=(
-    "archistrate.$KIND_DOMAIN" "kagent.$KIND_DOMAIN" "iam.$KIND_DOMAIN" "*.argo.$KIND_DOMAIN"
+    "karchistrate.$KIND_DOMAIN" "kagent.$KIND_DOMAIN" "iam.$KIND_DOMAIN" "*.argo.$KIND_DOMAIN"
     "cd.argo.$KIND_DOMAIN" "workflows.argo.$KIND_DOMAIN" "events.argo.$KIND_DOMAIN"
     "agentgateway.$KIND_DOMAIN" "opensearch.$KIND_DOMAIN" "polaris.$KIND_DOMAIN" "spark.$KIND_DOMAIN"
     "spark-connect.$KIND_DOMAIN" "grafana.$KIND_DOMAIN" "jaeger.$KIND_DOMAIN" "rustfs.$KIND_DOMAIN"
@@ -52,14 +52,14 @@ TLS_SAN="${TLS_SAN%,}"
 # .dev is HSTS-preloaded, so browsers refuse to click through an untrusted cert.
 # A local CA, kept across rebuilds, signs the fallback gateway cert; trust ca.crt once per
 # machine (kind/scripts/use-cluster.sh trust-ca). The name constraint limits the
-# CA to *.kind.archistrate.dev. The bootstrap replaces it with the Let's Encrypt
+# CA to *.kind.karchistrate.dev. The bootstrap replaces it with the Let's Encrypt
 # certificate (scripts/bootstrap/deploy-cert-manager.sh), or restores a saved one below.
 if [[ ! -f "$CA_KEY" || ! -f "$CA_CERT" ]]; then
     echo "Creating the local kind CA (3650 days, constrained to .$KIND_DOMAIN)..."
     rm -f "$TLS_KEY" "$TLS_CERT"
     openssl req -x509 -newkey rsa:4096 -nodes -sha256 -days 3650 \
         -keyout "$CA_KEY" -out "$CA_CERT" \
-        -subj "/O=Archistrate/CN=Archistrate kind dev CA ($(hostname -s))" \
+        -subj "/O=Karchistrate/CN=Karchistrate kind dev CA ($(hostname -s))" \
         -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
         -addext "keyUsage=critical,keyCertSign,cRLSign" \
         -addext "nameConstraints=critical,permitted;DNS:$KIND_DOMAIN"
@@ -92,7 +92,7 @@ if [[ ! -f "$TLS_KEY" ]] || [[ ! -f "$TLS_CERT" ]]; then
         "extendedKeyUsage=serverAuth" \
         "subjectAltName=${TLS_SAN}" > "$TLS_EXT"
     openssl req -new -newkey rsa:2048 -nodes -sha256 \
-        -keyout "$TLS_KEY" -subj "/CN=archistrate.$KIND_DOMAIN" |
+        -keyout "$TLS_KEY" -subj "/CN=karchistrate.$KIND_DOMAIN" |
         openssl x509 -req -sha256 -days 397 \
             -CA "$CA_CERT" -CAkey "$CA_KEY" -set_serial "0x$(openssl rand -hex 16)" \
             -extfile "$TLS_EXT" -out "$TLS_CERT"
@@ -165,7 +165,7 @@ echo "Creating GatewayClass..."
 kubectl apply --server-side --force-conflicts -f "$SCRIPT_DIR/gatewayclass-kgateway.yaml"
 
 # --- Create, restore or preserve the TLS secret ---
-# cert-manager owns archistrate-tls once the public certificate is issued
+# cert-manager owns platform-tls once the public certificate is issued
 # (scripts/bootstrap/deploy-cert-manager.sh): keep it. On a rebuild, restore the
 # copy deploy-cloudflare-dns-tls.sh saved, so SSO verifies from the start and
 # cert-manager adopts it instead of ordering a new one. The local-CA cert is the
@@ -176,19 +176,19 @@ public_snapshot_is_current() {
     jq -r '.data["tls.crt"]' "$PUBLIC_SNAPSHOT" | base64 -d 2>/dev/null \
         | openssl x509 -noout -checkend $((7 * 86400)) >/dev/null 2>&1
 }
-if [[ "$(kubectl get secret archistrate-tls -n "$KGATEWAY_NAMESPACE" \
-    -o jsonpath='{.metadata.annotations.cert-manager\.io/certificate-name}' 2>/dev/null)" == "archistrate-tls" ]]; then
+if [[ "$(kubectl get secret platform-tls -n "$KGATEWAY_NAMESPACE" \
+    -o jsonpath='{.metadata.annotations.cert-manager\.io/certificate-name}' 2>/dev/null)" == "platform-tls" ]]; then
     echo "Preserving cert-manager TLS secret in $KGATEWAY_NAMESPACE..."
 elif command -v jq >/dev/null 2>&1 && public_snapshot_is_current; then
     echo "Restoring the saved Let's Encrypt certificate ($PUBLIC_SNAPSHOT)..."
     # Name and certificate-name are forced so a snapshot saved before the 0.8b2
-    # rename (Secret distributed-tls) is still adopted by Certificate archistrate-tls.
-    jq '.metadata.namespace = "'"$KGATEWAY_NAMESPACE"'" | .metadata.name = "archistrate-tls"
-        | .metadata.annotations["cert-manager.io/certificate-name"] = "archistrate-tls"' "$PUBLIC_SNAPSHOT" \
+    # rename (Secret distributed-tls) is still adopted by Certificate platform-tls.
+    jq '.metadata.namespace = "'"$KGATEWAY_NAMESPACE"'" | .metadata.name = "platform-tls"
+        | .metadata.annotations["cert-manager.io/certificate-name"] = "platform-tls"' "$PUBLIC_SNAPSHOT" \
         | kubectl apply --server-side --force-conflicts -f -
 else
     echo "Creating the local-CA TLS secret in $KGATEWAY_NAMESPACE (with CLOUDFLARE_API_TOKEN, Let's Encrypt replaces it)..."
-    kubectl create secret tls archistrate-tls \
+    kubectl create secret tls platform-tls \
         --cert="$TLS_CERT" \
         --key="$TLS_KEY" \
         --namespace "$KGATEWAY_NAMESPACE" \
@@ -207,41 +207,41 @@ kubectl -n cert-manager create secret generic kind-gateway-ca \
     --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f - >/dev/null
 
 # --- Create Gateway ---
-echo "Creating Gateway archistrate-gateway..."
-kubectl apply -f "$SCRIPT_DIR/archistrate-gateway.yaml"
+echo "Creating Gateway platform-gateway..."
+kubectl apply -f "$SCRIPT_DIR/platform-gateway.yaml"
 
 # --- Wait for proxy deployment to be created by kgateway controller ---
 echo "Waiting for proxy deployment to be provisioned..."
-until kubectl get deployment archistrate-gateway -n "$KGATEWAY_NAMESPACE" >/dev/null 2>&1; do
-    echo "  waiting for archistrate-gateway deployment..."
+until kubectl get deployment platform-gateway -n "$KGATEWAY_NAMESPACE" >/dev/null 2>&1; do
+    echo "  waiting for platform-gateway deployment..."
     sleep 3
 done
 
 # --- Patch: Recreate strategy to avoid rolling update deadlock with hostPort on a single-node cluster ---
-echo "Patching archistrate-gateway: setting Recreate rollout strategy..."
-kubectl patch deployment archistrate-gateway \
+echo "Patching platform-gateway: setting Recreate rollout strategy..."
+kubectl patch deployment platform-gateway \
     -n "$KGATEWAY_NAMESPACE" \
     --type=merge \
-    --patch-file "$SCRIPT_DIR/archistrate-gateway-strategy.patch.yaml"
+    --patch-file "$SCRIPT_DIR/platform-gateway-strategy.patch.yaml"
 
 # --- Patch: nodeSelector + tolerations + hostPorts for Kind ---
 # Schedules the proxy on the control-plane node (which owns the extraPortMappings 80/443)
 # and binds host ports so traffic from the host reaches the proxy.
-echo "Patching archistrate-gateway for Kind (nodeSelector, tolerations, hostPorts)..."
+echo "Patching platform-gateway for Kind (nodeSelector, tolerations, hostPorts)..."
 # Alternative nodeSelector for pinning to a specific node by name:
-#   "kubernetes.io/hostname": "archistrate-control-plane"
-kubectl patch deployment archistrate-gateway \
+#   "kubernetes.io/hostname": "karchistrate-control-plane"
+kubectl patch deployment platform-gateway \
     -n "$KGATEWAY_NAMESPACE" \
     --type=strategic \
-    --patch-file "$SCRIPT_DIR/archistrate-gateway-kind.patch.yaml"
+    --patch-file "$SCRIPT_DIR/platform-gateway-kind.patch.yaml"
 
 # --- Rollout status ---
 echo "Waiting for rollout to complete..."
-kubectl rollout status deployment/archistrate-gateway -n "$KGATEWAY_NAMESPACE" --timeout=180s
+kubectl rollout status deployment/platform-gateway -n "$KGATEWAY_NAMESPACE" --timeout=180s
 
 # --- Shared mock OAuth JWKS endpoint (kgateway DirectResponse, no pod) ---
 # Reusable across products: any consumer (Kafka type: oauth, app JWT middleware)
-# points its jwksEndpointUri at http://archistrate-gateway.kgateway-system.svc/oauth/jwks.
+# points its jwksEndpointUri at http://platform-gateway.kgateway-system.svc/oauth/jwks.
 # Applied here (with the gateway) so it is live BEFORE any product starts and
 # fetches it — Strimzi fails fast if the JWKS endpoint is unreachable at boot.
 echo "Applying shared mock-oauth JWKS endpoint (DirectResponse + HTTPRoute)..."
@@ -254,7 +254,7 @@ kubectl apply -k "$REPO_ROOT/infrastructure/environments/kind/mock-oauth/manifes
 # 127.0.0.1 (the pod itself). A CoreDNS `rewrite` sends the name to the kgateway
 # proxy Service so the OIDC handshake completes in-cluster. See
 # platforms/keycloak/README.md "Known limitation — split-horizon DNS".
-GATEWAY_FQDN="archistrate-gateway.${KGATEWAY_NAMESPACE}.svc.cluster.local"
+GATEWAY_FQDN="platform-gateway.${KGATEWAY_NAMESPACE}.svc.cluster.local"
 REWRITE="rewrite name iam.$KIND_DOMAIN $GATEWAY_FQDN"
 echo "Ensuring CoreDNS rewrite: iam.$KIND_DOMAIN -> ${GATEWAY_FQDN}..."
 COREFILE="$(kubectl -n kube-system get configmap coredns -o jsonpath='{.data.Corefile}')"
@@ -282,7 +282,7 @@ echo "=== kgateway deployed successfully ==="
 echo "Namespace:    $KGATEWAY_NAMESPACE"
 echo "Version:      $KGATEWAY_VERSION"
 echo "GatewayClass: kgateway  (controllerName: kgateway.dev/kgateway)"
-echo "Gateway:      archistrate-gateway"
+echo "Gateway:      platform-gateway"
 echo "TLS Cert:     $TLS_CERT"
 echo "TLS Key:      $TLS_KEY"
 echo ""
@@ -290,7 +290,7 @@ echo "=== GatewayClass ==="
 kubectl get gatewayclass kgateway
 echo ""
 echo "=== Gateway ==="
-kubectl get gateway archistrate-gateway -n "$KGATEWAY_NAMESPACE"
+kubectl get gateway platform-gateway -n "$KGATEWAY_NAMESPACE"
 echo ""
 echo "=== Pods ==="
 kubectl get pods -n "$KGATEWAY_NAMESPACE"

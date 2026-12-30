@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------
 # Polaris networking (kind) — North/South catalog route + NetworkPolicies.
 #
-# EXPOSURE: https://polaris.kind.archistrate.dev (shared kgateway, TLS terminated at the
+# EXPOSURE: https://polaris.kind.karchistrate.dev (shared kgateway, TLS terminated at the
 # gateway; hostname in the gateway cert SANs, kind/scripts/deploy-kgateway.sh)
 # publishes ONLY the REST APIs (/api/catalog = Iceberg REST + Polaris generic
 # tables, /api/management = management API) for engines/tools outside the
@@ -28,11 +28,11 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - polaris.kind.archistrate.dev
+    - polaris.kind.karchistrate.dev
   rules:
     - matches:
         - path:
@@ -57,11 +57,11 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: http
   hostnames:
-    - polaris.kind.archistrate.dev
+    - polaris.kind.karchistrate.dev
   rules:
     - matches:
         - path:

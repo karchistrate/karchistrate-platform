@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------
 # rustfs routing + NetworkPolicies (kind).
 #
-# Console: https://rustfs.kind.archistrate.dev via the shared kgateway (TLS terminates there
+# Console: https://rustfs.kind.karchistrate.dev via the shared kgateway (TLS terminates there
 # with the kgateway dev cert), re-encrypted to the console port :9001 — kgateway
 # verifies the RustFS certificate against the platform CA (BackendTLSPolicy).
 # Sign-in is Keycloak SSO (keycloak-client.yaml). The S3 API is NOT exposed
@@ -21,11 +21,11 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - rustfs.kind.archistrate.dev
+    - rustfs.kind.karchistrate.dev
   rules:
     - matches:
         - path:
@@ -47,11 +47,11 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: archistrate-gateway
+      name: platform-gateway
       namespace: kgateway-system
       sectionName: http
   hostnames:
-    - rustfs.kind.archistrate.dev
+    - rustfs.kind.karchistrate.dev
   rules:
     - matches:
         - path:

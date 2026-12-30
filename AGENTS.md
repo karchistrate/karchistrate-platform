@@ -1,6 +1,6 @@
 # AGENTS.md: guide for coding agents
 
-Archistrate Platform is a GitOps-managed Kubernetes platform for autonomous agents: identity, data, messaging,
+Karchistrate Platform is a GitOps-managed Kubernetes platform for autonomous agents: identity, data, messaging,
 observability and agent runtimes. Argo CD delivers it from this repo to `kind` (local), `dev` and `prod` (EKS).
 Read [README.md](README.md) for the overview. This file is the operating manual.
 
@@ -27,7 +27,7 @@ Read [README.md](README.md) for the overview. This file is the operating manual.
 1. **Never commit, push or merge unless the user asks.** Work on a branch named `se3/<step-or-topic>-<slug>`. `main`
    only changes through a PR, and must pass the `ci-ok` check ([.github/rulesets/](.github/rulesets/README.md)).
 2. **Never write a secret into the repo**, including TLS keys, tokens or kubeconfigs. Real secrets come from ESO or
-   gitignored local vaults. Generated keys live outside the clone (`${XDG_STATE_HOME:-~/.local/state}/archistrate/`).
+   gitignored local vaults. Generated keys live outside the clone (`${XDG_STATE_HOME:-~/.local/state}/karchistrate/`).
 3. **Environment-first.** A change for one environment goes under that environment only
    ([ADR 0001](docs/adr/0001-environment-first-layout.md)). Say so explicitly when a change should be mirrored to
    `dev`/`prod`.

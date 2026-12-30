@@ -65,7 +65,7 @@ under two AppProjects** — the control plane and the data plane.
      ┌───────────────────────────────┐           ┌───────────────────────────────────────────┐
      │ Keycloak Operator             │  watches  │ Keycloak CR ─▶ StatefulSet (2 replicas)     │
      │  • CRDs (keycloaks, …)        │ ────────▶ │ Service (keycloak-service:8080)             │
-     │  • ServiceAccount             │           │ HTTPRoute (iam.kind.archistrate.dev)               │
+     │  • ServiceAccount             │           │ HTTPRoute (iam.kind.karchistrate.dev)               │
      │  • Cluster{Role,RoleBinding}  │           │                                             │
      │  • Deployment (controller)    │           │ CloudNativePG Cluster `keycloak-db` (2)     │
      └───────────────────────────────┘           │  • PVCs → dedicated Retain PVs              │
@@ -98,7 +98,7 @@ cluster-wide/global resources live here.
 - **Keycloak CR** — declares the identity engine; the operator reconciles it.
 - **StatefulSet** — 2 running Keycloak pods (Web UI + token endpoints).
 - **Service** — `keycloak-service:8080`.
-- **HTTPRoute** — external gate via kgateway (`iam.kind.archistrate.dev`).
+- **HTTPRoute** — external gate via kgateway (`iam.kind.karchistrate.dev`).
 
 ### 3. Storage layer — CloudNativePG
 
@@ -263,14 +263,14 @@ default role) and the client secret live in
 
 ### Split-horizon DNS (resolved)
 
-The OIDC `issuer` is Keycloak's **public** URL `https://iam.kind.archistrate.dev/realms/platform`,
+The OIDC `issuer` is Keycloak's **public** URL `https://iam.kind.karchistrate.dev/realms/platform`,
 and it must be identical for the browser redirect and the in-cluster discovery /
 token exchange — so `argocd-server` cannot substitute an internal
-`keycloak-service.keycloak.svc` name. On kind, `/etc/hosts` maps `iam.kind.archistrate.dev` only
+`keycloak-service.keycloak.svc` name. On kind, `/etc/hosts` maps `iam.kind.karchistrate.dev` only
 on the host, so in-cluster resolution is provided by a **CoreDNS `rewrite`**
 (wired in [deploy-kgateway.sh](../../kind/scripts/deploy-kgateway.sh)) that points
-`iam.kind.archistrate.dev` at the kgateway Service
-(`archistrate-gateway.kgateway-system.svc.cluster.local`). Two related kind-only
+`iam.kind.karchistrate.dev` at the kgateway Service
+(`platform-gateway.kgateway-system.svc.cluster.local`). Two related kind-only
 settings complete the loop:
 
 - **TLS trust:** the gateway serves a Let's Encrypt certificate
@@ -325,7 +325,7 @@ only). The seeded `platform-admin` is in the group too.
 OpenSearch owns the `opensearch-dashboards` `KeycloakOIDCClient` (STANDARD)
 ([environments/kind/opensearch/manifests/keycloak-client.yaml](../../infrastructure/environments/kind/opensearch/manifests/keycloak-client.yaml)).
 Its secret comes through ESO from the same vault key Dashboards reads
-(`opensearch-local-vault` → AWS SM `archistrate-<env>/opensearch`). Dashboards uses
+(`opensearch-local-vault` → AWS SM `karchistrate-<env>/opensearch`). Dashboards uses
 native OIDC and requests `microprofile-jwt`. The OpenSearch security plugin then
 reads the `groups` claim as backend roles, both for Dashboards users and for any
 Keycloak JWT sent to the REST API, which includes client-credentials agents.
@@ -353,7 +353,7 @@ The realm import adds the five roles, the three groups (`opensearch-admins`,
 | `clickhouse` (clickhouse tier) | SERVICE_ACCOUNT | `polaris-lakehouse-reader` | Polaris catalog principal `service-account-clickhouse` + Kafka principal `clickhouse` |
 
 Roles are declared on the product-owned client with the annotation
-`platform.archistrate.dev/service-account-realm-roles` and applied by the realm-sync
+`platform.karchistrate.dev/service-account-realm-roles` and applied by the realm-sync
 script (next section). **Run that script again after every change to such a client,
 a rotated secret included:** when the operator updates a client, Keycloak 26.7
 removes the realm roles of its service account (seen with `clickhouse`). Wait until
@@ -394,7 +394,7 @@ KC=(kubectl -n keycloak exec "$POD" -- /opt/keycloak/bin/kcadm.sh)
 The spark tier owns three `KeycloakOIDCClient`s
 ([environments/kind/spark/manifests/keycloak-client.yaml](../../infrastructure/environments/kind/spark/manifests/keycloak-client.yaml));
 their secrets come through ESO from `spark-local-vault` (AWS SM
-`archistrate-<env>/spark` in dev/prod), shared with the in-cluster consumers:
+`karchistrate-<env>/spark` in dev/prod), shared with the in-cluster consumers:
 
 | Client | Flows | Used for |
 | --- | --- | --- |
@@ -425,7 +425,7 @@ The substrate tier ([platforms/substrate](../substrate/README.md)) owns the
 `scripts/substrate/substrate-token.sh` to obtain an **ID token** (aud
 `substrate`) for `kubectl ate --token-file=-`. ate-api-server trusts this realm
 as its `keycloak` JWT provider (`substrate/manifests/bootstrap/providers.json`).
-On kind it verifies the `https://iam.kind.archistrate.dev` issuer with the per-machine gateway
+On kind it verifies the `https://iam.kind.karchistrate.dev` issuer with the per-machine gateway
 certificate, which `scripts/bootstrap/deploy-substrate.sh` seeds.
 
 - **No secret.** It is a public client.
@@ -442,7 +442,7 @@ The monitoring tier ([platforms/monitoring](../monitoring/README.md)) owns the
 `grafana` `KeycloakOIDCClient` (STANDARD)
 ([environments/kind/monitoring/manifests/keycloak-client.yaml](../../infrastructure/environments/kind/monitoring/manifests/keycloak-client.yaml)).
 Its secret comes through ESO from the same vault key Grafana reads
-(`monitoring-local-vault` → AWS SM `archistrate-<env>/monitoring`,
+(`monitoring-local-vault` → AWS SM `karchistrate-<env>/monitoring`,
 `grafana-oidc-client-secret`). Grafana uses native OIDC (`auth.generic_oauth`,
 PKCE, `auto_login`) and requests `microprofile-jwt`; its `role_attribute_path`
 maps the realm roles in `groups`, re-evaluated at every login:
@@ -474,7 +474,7 @@ The jaeger tier ([platforms/jaeger](../jaeger/README.md)) owns the `jaeger`
 ([environments/kind/jaeger/manifests/keycloak-client.yaml](../../infrastructure/environments/kind/jaeger/manifests/keycloak-client.yaml)).
 Its secret comes through ESO from the same vault key `jaeger-oauth2-proxy`
 reads (`jaeger-local-vault` `jaeger-oidc-client-secret` → AWS SM
-`archistrate-<env>/jaeger` `oidc-client-secret`). The Jaeger UI has no
+`karchistrate-<env>/jaeger` `oidc-client-secret`). The Jaeger UI has no
 authentication of its own, so oauth2-proxy (PKCE, scope `microprofile-jwt`)
 completes the flow and admits only the realm role in `groups`:
 
@@ -497,7 +497,7 @@ owns two `KeycloakOIDCClient`s
 - `agentregistry` — confidential, STANDARD flow, for
   `agentregistry-oauth2-proxy` in front of the UI. Its secret comes through ESO
   from the same vault key the proxy reads (`agentregistry-local-vault`
-  `agentregistry-oidc-client-secret` → AWS SM `archistrate-<env>/agentregistry`
+  `agentregistry-oidc-client-secret` → AWS SM `karchistrate-<env>/agentregistry`
   `oidc-client-secret`). Redirect URI:
   `https://agentregistry.<host>/oauth2/callback`.
 - `agentregistry-cli` — public, DEVICE flow, for `arctl`
@@ -540,7 +540,7 @@ each `groups` value verbatim as a RustFS IAM policy name:
 
 The kind realm import adds the roles, groups and `scopeMappings` and puts the
 seeded `platform-admin` in `rustfs-admins`. Redirect URI:
-`https://rustfs.kind.archistrate.dev/rustfs/admin/v3/oidc/callback/default`. Workloads never
+`https://rustfs.kind.karchistrate.dev/rustfs/admin/v3/oidc/callback/default`. Workloads never
 use SSO. They get 1h STS credentials for their Kubernetes ServiceAccount
 (web identity against the cluster issuer, the kind analog of IRSA / Pod
 Identity). Only Polaris and Argo Workflows keep a least-privilege static IAM
@@ -567,7 +567,7 @@ scripts/bootstrap/sync-keycloak-realm.sh kind             # apply (dev | prod fo
 | `groups[]` (+ `realmRoles`) | create missing groups; grant their realm roles |
 | `scopeMappings[]` (`clientScope`) | map realm roles into client scopes (e.g. `microprofile-jwt` — operator-created clients have `fullScopeAllowed=false`, so without it the `groups` claim is empty) |
 | `users[]` | **kind only** (or `--with-users`): create missing users (password only on create) and add group memberships; dev/prod users come from a federated IdP |
-| client **service accounts** (from `environments/<env>/*/manifests/**/keycloak-client*.yaml`) | for each `KeycloakOIDCClient` whose `loginFlows` contain `SERVICE_ACCOUNT`: grant the realm roles in its `platform.archistrate.dev/service-account-realm-roles` annotation to its service account (and enable the service account if it isn't). Needed because Keycloak 26.7's client admin API v2 (used by the operator) exposes `serviceAccountRoles` **read-only**. Clients not created yet are skipped (re-run later); unknown roles are reported |
+| client **service accounts** (from `environments/<env>/*/manifests/**/keycloak-client*.yaml`) | for each `KeycloakOIDCClient` whose `loginFlows` contain `SERVICE_ACCOUNT`: grant the realm roles in its `platform.karchistrate.dev/service-account-realm-roles` annotation to its service account (and enable the service account if it isn't). Needed because Keycloak 26.7's client admin API v2 (used by the operator) exposes `serviceAccountRoles` **read-only**. Clients not created yet are skipped (re-run later); unknown roles are reported |
 | client registration, realm settings, deletions | **not managed** — clients are product-owned `KeycloakOIDCClient`s (plus the bootstrap `argocd` client); remove stale roles/groups/grants by hand |
 
 `scripts/argocd/deploy-applicationsets.sh` (and therefore `deploy-argo-cd.sh`)
@@ -580,7 +580,7 @@ The service-account section is verified on the full kind cluster (Keycloak
 26.7.3): the operator had enabled every `SERVICE_ACCOUNT` client, the script
 granted the declared service-account roles (re-run: 0 changes), and a
 client-credentials token (scope `microprofile-jwt`) carried
-`iss=https://iam.kind.archistrate.dev/realms/platform` and the role in `groups` — accepted by
+`iss=https://iam.kind.karchistrate.dev/realms/platform` and the role in `groups` — accepted by
 OpenSearch (verified with the since-retired `kagent` service account).
 Verified against Keycloak 26.7.3: on a partial realm it applies the delta, a
 re-run reports 0 changes, and a `fullScopeAllowed=false` client's token carries
@@ -621,16 +621,16 @@ idempotent, untracked `scripts/local/identities.sh` described in
 Add hosts entries (the keycloak secret-seeder / bootstrap does this):
 
 ```
-127.0.0.1   iam.kind.archistrate.dev
-127.0.0.1   cd.argo.kind.archistrate.dev
+127.0.0.1   iam.kind.karchistrate.dev
+127.0.0.1   cd.argo.kind.karchistrate.dev
 ```
 
-- Keycloak console: `https://iam.kind.archistrate.dev` (admin from `keycloak-bootstrap-admin`).
+- Keycloak console: `https://iam.kind.karchistrate.dev` (admin from `keycloak-bootstrap-admin`).
 - Apps: kind seeds `platform-admin` (admin in every product) and
   `limited-user` (least privilege) with generated passwords (keys
   `<user>-password` of Secret `keycloak/keycloak-local-vault`). Your own users and M2M clients:
   [infrastructure/IDENTITIES.md](../../infrastructure/IDENTITIES.md).
-- Argo CD: `https://cd.argo.kind.archistrate.dev` — "LOG IN VIA KEYCLOAK" **or** the local admin.
+- Argo CD: `https://cd.argo.kind.karchistrate.dev` — "LOG IN VIA KEYCLOAK" **or** the local admin.
 
 ### Rotating the kind credentials
 
@@ -662,7 +662,7 @@ infrastructure/
 │       ├── db-secrets.yaml                               # ESO SecretStore + credentials
 │       ├── db-network-policy.yaml                        # default-deny :5432
 │       ├── keycloak-instance.yaml                        # Keycloak CR (2 replicas)
-│       ├── networking.yaml                               # HTTPRoute iam.kind.archistrate.dev
+│       ├── networking.yaml                               # HTTPRoute iam.kind.karchistrate.dev
 │       └── realm-import.yaml                             # argocd OIDC client + argocd-admins; argo-workflows-admin role/group
 ├── environments/kind/applicationsets/kind-keycloak.yaml  # the isolated tier
 └── bootstrap/

@@ -7,12 +7,12 @@
 # DNS-01 via Cloudflare): once the cert-manager namespace exists this runs
 # kind/scripts/deploy-cloudflare-dns-tls.sh, which waits for cert-manager, stores
 # the Cloudflare token, applies the issuer and Certificate, and saves the result
-# for the next rebuild. Without it (anyone but the archistrate.dev owner), the
+# for the next rebuild. Without it (anyone but the karchistrate.dev owner), the
 # gateway keeps the per-machine local-CA certificate, which every OIDC client
 # also trusts (trust-manager Bundle kind-gateway-ca).
 #
 # Env:
-#   CLOUDFLARE_API_TOKEN   optional (Zone / DNS / Edit + Zone / Zone / Read on archistrate.dev)
+#   CLOUDFLARE_API_TOKEN   optional (Zone / DNS / Edit + Zone / Zone / Read on karchistrate.dev)
 #   KIND_PUBLIC_TLS=1      require it (the owner profile sets this)
 # dev/prod: no-op (ACM or cert-manager with Route 53).
 #

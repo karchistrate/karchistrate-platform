@@ -153,14 +153,14 @@ server:
   # there is no Let's Encrypt one (trust-manager Bundle kind-gateway-ca).
   extraEnv:
     - name: SSL_CERT_DIR
-      value: /etc/ssl/certs:/etc/archistrate/gateway-ca
+      value: /etc/ssl/certs:/etc/karchistrate/gateway-ca
   volumes:
     - name: gateway-ca
       configMap:
         name: kind-gateway-ca
   volumeMounts:
     - name: gateway-ca
-      mountPath: /etc/archistrate/gateway-ca
+      mountPath: /etc/karchistrate/gateway-ca
       readOnly: true
   resources:
     requests:
@@ -187,7 +187,7 @@ server:
     enabled: true
     # Keycloak's PUBLIC frontend URL; in-cluster it resolves via the CoreDNS
     # rewrite wired by kind/scripts/deploy-kgateway.sh (same as Argo CD).
-    issuer: https://iam.kind.archistrate.dev/realms/platform
+    issuer: https://iam.kind.karchistrate.dev/realms/platform
     clientId:
       name: argo-server-sso
       key: client-id
@@ -195,7 +195,7 @@ server:
       name: argo-server-sso
       key: client-secret
     # baseHref path + /oauth2/callback; the HTTPRoute strips /argo-workflows.
-    redirectUrl: https://workflows.argo.kind.archistrate.dev/argo-workflows/oauth2/callback
+    redirectUrl: https://workflows.argo.kind.karchistrate.dev/argo-workflows/oauth2/callback
     rbac:
       # Map users to ServiceAccounts via rbac-rule annotations (manifests/sso.yaml).
       enabled: true
@@ -210,7 +210,7 @@ server:
     issuerAlias: ""
     customGroupClaimName: groups
     userInfoPath: ""
-    # iam.kind.archistrate.dev serves a Let's Encrypt or local-CA certificate; verified against
+    # iam.kind.karchistrate.dev serves a Let's Encrypt or local-CA certificate; verified against
     # the system roots plus the local CA (SSL_CERT_DIR above).
     insecureSkipVerify: false
     filterGroupsRegex: []

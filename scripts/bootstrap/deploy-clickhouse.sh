@@ -33,7 +33,7 @@
 #                              in Keeper (32 hex characters)
 #
 # dev/prod do NOT use this script (it exits as a no-op there): the same keys
-# live in the AWS Secrets Manager entry archistrate-<env>/clickhouse (shared
+# live in the AWS Secrets Manager entry karchistrate-<env>/clickhouse (shared
 # ClusterSecretStore).
 #
 # Usage:
@@ -47,7 +47,7 @@ VAULT="clickhouse-local-vault"
 
 if [[ "$ENVIRONMENT" != "kind" ]]; then
   echo "==> clickhouse [$ENVIRONMENT]: nothing to seed — secrets come from AWS Secrets Manager"
-  echo "    entry archistrate-${ENVIRONMENT}/clickhouse (keys: environments/${ENVIRONMENT}/clickhouse/manifests/external-secrets.yaml)."
+  echo "    entry karchistrate-${ENVIRONMENT}/clickhouse (keys: environments/${ENVIRONMENT}/clickhouse/manifests/external-secrets.yaml)."
   exit 0
 fi
 

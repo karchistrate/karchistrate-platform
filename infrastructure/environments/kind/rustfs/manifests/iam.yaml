@@ -55,7 +55,7 @@ data:
     sa:ate-system:atelet             ate-snapshots             *  rw
     # OpenSearch snapshot repository platform-s3.
     sa:opensearch:opensearch         opensearch-snapshots      *  rw
-    # Lakehouse (dev/prod: archistrate-<env>-spark-lakehouse). Spark drivers +
+    # Lakehouse (dev/prod: karchistrate-<env>-spark-lakehouse). Spark drivers +
     # executors: Delta, event logs, checkpoints directly; Iceberg data with
     # credentials VENDED by Polaris. History Server: event logs only.
     sa:spark:spark                   lakehouse                 *  rw
@@ -65,7 +65,7 @@ data:
     # executors) write; the server only reads (UI), as in dev/prod.
     sa:argo-workflows-system:argo-workflows        argo-workflows-artifacts  *  rw
     sa:argo-workflows-system:argo-workflows-server argo-workflows-artifacts  *  ro
-    # ClickHouse native backups (dev/prod: archistrate-<env>-clickhouse-backups).
+    # ClickHouse native backups (dev/prod: karchistrate-<env>-clickhouse-backups).
     # The servers write and read them; the CronJob lists and expires them.
     user:clickhouse-backup           clickhouse-backups        *  rw
     # ClickHouse s3() (named collection `lake`). Iceberg tables

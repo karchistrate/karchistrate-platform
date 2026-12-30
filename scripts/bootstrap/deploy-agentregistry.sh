@@ -21,7 +21,7 @@
 #
 # The database credentials are NOT seeded: CNPG generates agentregistry-db-app.
 # dev/prod do NOT use this script (it exits as a no-op there): the same keys
-# live in the AWS Secrets Manager entry archistrate-<env>/agentregistry (shared
+# live in the AWS Secrets Manager entry karchistrate-<env>/agentregistry (shared
 # ClusterSecretStore).
 #
 # Usage:
@@ -35,7 +35,7 @@ VAULT="agentregistry-local-vault"
 
 if [[ "$ENVIRONMENT" != "kind" ]]; then
   echo "==> agentregistry [$ENVIRONMENT]: nothing to seed — secrets come from AWS Secrets Manager"
-  echo "    entry archistrate-${ENVIRONMENT}/agentregistry (keys: environments/${ENVIRONMENT}/agentregistry/manifests/external-secrets.yaml)."
+  echo "    entry karchistrate-${ENVIRONMENT}/agentregistry (keys: environments/${ENVIRONMENT}/agentregistry/manifests/external-secrets.yaml)."
   exit 0
 fi
 
@@ -78,7 +78,7 @@ seed_if_absent agentregistry-oidc-client-secret "$(openssl rand -hex 32)"
 seed_if_absent agentregistry-cookie-secret "$(openssl rand -hex 16)"
 
 echo "Done. Argo CD manages agentregistry; ExternalSecrets now materialise from $VAULT."
-echo "Agent Registry UI: https://agentregistry.kind.archistrate.dev (Keycloak SSO; realm role agentregistry-user via"
+echo "Agent Registry UI: https://agentregistry.kind.karchistrate.dev (Keycloak SSO; realm role agentregistry-user via"
 echo "group agentregistry-users, publishing needs agentregistry-publisher via agentregistry-admins)."
 echo "arctl: export ARCTL_API_TOKEN=\$(scripts/agentregistry/agentregistry-token.sh)"
-echo "       arctl --registry-url https://agentregistry.kind.archistrate.dev ..."
+echo "       arctl --registry-url https://agentregistry.kind.karchistrate.dev ..."

@@ -31,5 +31,5 @@ FROM docker.io/library/busybox:1.37.0
 COPY --from=fetch /plugin /plugin
 USER 472:472
 CMD ["cp", "-r", "/plugin/.", "/var/lib/grafana/plugins/"]
-LABEL org.opencontainers.image.source="https://github.com/archistrate/archistrate-platform" \
-      org.opencontainers.image.description="Grafana ClickHouse data source plugin for an init container (archistrate-platform build)"
+LABEL org.opencontainers.image.source="https://github.com/karchistrate/karchistrate-platform" \
+      org.opencontainers.image.description="Grafana ClickHouse data source plugin for an init container (karchistrate-platform build)"

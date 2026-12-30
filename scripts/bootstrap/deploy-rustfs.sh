@@ -17,7 +17,7 @@
 #   rustfs-iam-<user>-local-vault  secret-key of each least-privilege IAM user
 #                                  in manifests/iam.yaml grants.txt (one Secret
 #                                  per user so consumers get only their own)
-# plus Secret rustfs-oidc-ca, RustFS's outbound trust for https://iam.kind.archistrate.dev:
+# plus Secret rustfs-oidc-ca, RustFS's outbound trust for https://iam.kind.karchistrate.dev:
 # the local kind CA that signs the fallback kgateway cert (ca.crt) + the Let's Encrypt
 # roots (Step 0.7's public gateway cert) + this cluster's CA (the Kubernetes
 # API server = the ServiceAccount issuer for workload STS). Re-run after a
@@ -53,7 +53,7 @@ command -v kubectl >/dev/null 2>&1 || { echo "Error: kubectl is required."; exit
 command -v openssl >/dev/null 2>&1 || { echo "Error: openssl is required."; exit 1; }
 
 # Written by kind/scripts/deploy-kgateway.sh (same TLS_DIR default).
-TLS_DIR="${TLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/archistrate/tls}"
+TLS_DIR="${TLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/karchistrate/tls}"
 GATEWAY_CA="${GATEWAY_CA:-$TLS_DIR/ca.crt}"
 PUBLIC_ROOTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/kind/certs/letsencrypt-roots.pem"
 
@@ -102,7 +102,7 @@ TRUST="$(grep -v '^#' "$PUBLIC_ROOTS")"$'\n'"$(kubectl -n "$NAMESPACE" get confi
 if [[ -s "$GATEWAY_CA" ]]; then
   TRUST="$(cat "$GATEWAY_CA")"$'\n'"$TRUST"
 else
-  echo "    $GATEWAY_CA not found (run kind/scripts/deploy-kgateway.sh): console SSO cannot reach https://iam.kind.archistrate.dev until re-seeded."
+  echo "    $GATEWAY_CA not found (run kind/scripts/deploy-kgateway.sh): console SSO cannot reach https://iam.kind.karchistrate.dev until re-seeded."
 fi
 OLD_TRUST="$(kubectl -n "$NAMESPACE" get secret rustfs-oidc-ca -o jsonpath='{.data.ca\.crt}' 2>/dev/null | base64 -d 2>/dev/null || true)"
 if [[ "$OLD_TRUST" != "$TRUST" ]]; then
@@ -141,4 +141,4 @@ fi
 echo "Done. Argo CD manages rustfs; ExternalSecrets now materialise from the rustfs vault Secrets."
 echo "Workload STS: projected ServiceAccount token (audience rustfs-sts) -> AssumeRoleWithWebIdentity on the S3 endpoint."
 echo "S3 endpoint (in-cluster only): https://rustfs-svc.rustfs.svc.cluster.local:9000 (path-style, us-east-1, platform CA)."
-echo "Console: https://rustfs.kind.archistrate.dev (Keycloak SSO; realm role rustfs-admin via group rustfs-admins)."
+echo "Console: https://rustfs.kind.karchistrate.dev (Keycloak SSO; realm role rustfs-admin via group rustfs-admins)."

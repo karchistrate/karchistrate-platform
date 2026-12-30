@@ -43,7 +43,7 @@ add_api_sans() {
 #export KUBECONFIG=~/.kube/config_kind
 export KUBECONFIG="$HOME/.kube/config_kind"
 
-# Persistent data lives inside the repo at archistrate-platform/local_mount (2 dirs up from
+# Persistent data lives inside the repo at karchistrate-platform/local_mount (2 dirs up from
 # kind/scripts), bind-mounted into the worker node.
 # Created on first use (a fresh clone has no local_mount yet).
 mkdir -p "$SCRIPT_DIR/../../local_mount"
@@ -88,7 +88,7 @@ echo "$LOCAL_MOUNT"
 export LOCAL_MOUNT="$LOCAL_MOUNT"
 
 #export namespace=distributed
-export CLUSTER=archistrate
+export CLUSTER=karchistrate
 
 "$SCRIPT_DIR/shutdown-kind.sh" #cluster
 kind delete cluster --name "$CLUSTER"

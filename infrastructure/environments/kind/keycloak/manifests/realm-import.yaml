@@ -58,10 +58,10 @@ spec:
         directAccessGrantsEnabled: false
         secret: ${ARGOCD_OIDC_CLIENT_SECRET}
         redirectUris:
-          - "https://cd.argo.kind.archistrate.dev/auth/callback"
-          - "http://cd.argo.kind.archistrate.dev/auth/callback"
+          - "https://cd.argo.kind.karchistrate.dev/auth/callback"
+          - "http://cd.argo.kind.karchistrate.dev/auth/callback"
         webOrigins:
-          - "https://cd.argo.kind.archistrate.dev"
+          - "https://cd.argo.kind.karchistrate.dev"
         # No defaultClientScopes override — the client inherits the realm's
         # built-in default scopes (profile, email, roles, web-origins, basic…),
         # so `openid profile email` requested by Argo CD all validate. The groups

@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Please **do not open a public issue** for a security problem. Report it privately through GitHub's
-[private vulnerability reporting](https://github.com/archistrate/archistrate-platform/security/advisories/new)
+[private vulnerability reporting](https://github.com/karchistrate/karchistrate-platform/security/advisories/new)
 (**Security → Report a vulnerability**). Include what is affected (file, chart, image or environment), how to
 reproduce it, and the impact you expect.
 

@@ -3,8 +3,8 @@
 # Switch this workstation between the LOCAL kind cluster (deploy-kind*.sh on
 # this machine) and the REMOTE kind cluster (same scripts run on the server).
 #
-#   use-cluster.sh local          kubectl -> ~/.kube/config_kind,   *.kind.archistrate.dev -> 127.0.0.1
-#   use-cluster.sh remote         kubectl -> ~/.kube/config-remote, *.kind.archistrate.dev -> $KIND_REMOTE_IP
+#   use-cluster.sh local          kubectl -> ~/.kube/config_kind,   *.kind.karchistrate.dev -> 127.0.0.1
+#   use-cluster.sh remote         kubectl -> ~/.kube/config-remote, *.kind.karchistrate.dev -> $KIND_REMOTE_IP
 #   use-cluster.sh fetch-remote   copy the server's kubeconfig into ~/.kube/config-remote
 #                                 (run after every re-bootstrap of the remote cluster)
 #   use-cluster.sh trust-ca [local|remote]
@@ -17,7 +17,7 @@
 #     using the default path (KUBECONFIG=~/.kube/config in .profile and the VS
 #     Code workspace, k9s, ...) follows without re-sourcing a shell. Refuses to
 #     replace a real (non-symlink) ~/.kube/config that defines clusters.
-#   * The managed "# BEGIN/END archistrate" block in /etc/hosts (kind/scripts/
+#   * The managed "# BEGIN/END karchistrate" block in /etc/hosts (kind/scripts/
 #     lib-hosts.sh, shared with quickstart.sh) and, on WSL, in the Windows hosts
 #     file (for Windows browsers; one UAC prompt per change). Unchanged files
 #     are not rewritten. On macOS the DNS cache is flushed after a change.
@@ -33,7 +33,7 @@
 #                           `remote` falls back to the IP in ~/.kube/config-remote)
 #   KIND_REMOTE_SSH         scp source for fetch-remote               [$USER@$KIND_REMOTE_IP]
 #   KIND_REMOTE_KUBECONFIG  kubeconfig path on the server, relative to its home [.kube/config_kind]
-#   KIND_REMOTE_CA          kind CA path on the server, relative to its home [.local/state/archistrate/tls/ca.crt]
+#   KIND_REMOTE_CA          kind CA path on the server, relative to its home [.local/state/karchistrate/tls/ca.crt]
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -44,10 +44,10 @@ source "$SCRIPT_DIR/lib-hosts.sh"
 REMOTE_IP="${KIND_REMOTE_IP:-}"
 REMOTE_SSH="${KIND_REMOTE_SSH:-${USER:-$(id -un)}@${REMOTE_IP}}"
 REMOTE_KUBECONFIG_PATH="${KIND_REMOTE_KUBECONFIG:-.kube/config_kind}"
-REMOTE_CA_PATH="${KIND_REMOTE_CA:-.local/state/archistrate/tls/ca.crt}"
+REMOTE_CA_PATH="${KIND_REMOTE_CA:-.local/state/karchistrate/tls/ca.crt}"
 
 # Written by kind/scripts/deploy-kgateway.sh (same TLS_DIR default).
-TLS_DIR="${TLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/archistrate/tls}"
+TLS_DIR="${TLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/karchistrate/tls}"
 LOCAL_CA="$TLS_DIR/ca.crt"
 REMOTE_CA="$TLS_DIR/remote-ca.crt"
 
@@ -90,13 +90,13 @@ update_windows_hosts() {
     # Stage the new file where an elevated Windows process can read it, then
     # overwrite the hosts file in place (keeps its ACL) and flush the DNS cache.
     tmp_w="$("$POWERSHELL" -NoProfile -Command '[IO.Path]::GetTempPath()' | tr -d '\r\n')"
-    staged="$(wslpath -u "$tmp_w")/archistrate-kind-hosts.$$"
+    staged="$(wslpath -u "$tmp_w")/karchistrate-kind-hosts.$$"
     cp "$new" "$staged"
     staged_w="$(wslpath -w "$staged")"
     inner="\$ErrorActionPreference = 'Stop'
 \$f = Get-Item -LiteralPath '$WIN_HOSTS_W' -Force
 \$ro = \$f.IsReadOnly
-Copy-Item -LiteralPath '$WIN_HOSTS_W' -Destination '$WIN_HOSTS_W.archistrate.bak' -Force
+Copy-Item -LiteralPath '$WIN_HOSTS_W' -Destination '$WIN_HOSTS_W.karchistrate.bak' -Force
 if (\$ro) { \$f.IsReadOnly = \$false }
 [IO.File]::WriteAllBytes('$WIN_HOSTS_W', [IO.File]::ReadAllBytes('$staged_w'))
 if (\$ro) { \$f.IsReadOnly = \$true }
@@ -110,7 +110,7 @@ ipconfig /flushdns | Out-Null"
     rm -f "$staged"
 
     if cmp -s "$new" "$WIN_HOSTS"; then
-        echo "  Windows hosts updated (backup: $WIN_HOSTS_W.archistrate.bak; DNS cache flushed)."
+        echo "  Windows hosts updated (backup: $WIN_HOSTS_W.karchistrate.bak; DNS cache flushed)."
     else
         rm -f "$new"
         die "Windows hosts was not updated (check $WIN_HOSTS_W manually)."
@@ -212,7 +212,7 @@ trust_ca() {
     esac
     [[ -f "$ca" ]] || die "$ca not found (local: run deploy-kgateway.sh; remote: run '$0 fetch-remote')."
     openssl x509 -noout -subject -enddate -in "$ca"
-    name="archistrate-kind-$which-ca"
+    name="karchistrate-kind-$which-ca"
     if [[ "$OSTYPE" == "darwin"* ]]; then
         echo "  Adding to the macOS System keychain (sudo, then approve the trust-settings dialog on the"
         echo "  Mac's screen; macOS requires it even under sudo, so this waits until it is answered)..."
@@ -255,10 +255,10 @@ status() {
     local active="(not a symlink)" hosts_ip
     [[ -L "$DEFAULT_KUBECONFIG" ]] && active="$(readlink "$DEFAULT_KUBECONFIG")"
     echo "kubeconfig : $DEFAULT_KUBECONFIG -> $active (KUBECONFIG in this shell: ${KUBECONFIG:-<unset>})"
-    hosts_ip="$(awk -v b="$HOSTS_BEGIN_MARK" '$0 == b {f = 1} f && $2 == "iam.kind.archistrate.dev" {print $1; exit}' /etc/hosts)"
+    hosts_ip="$(awk -v b="$HOSTS_BEGIN_MARK" '$0 == b {f = 1} f && $2 == "iam.kind.karchistrate.dev" {print $1; exit}' /etc/hosts)"
     echo "/etc/hosts : ${hosts_ip:-no managed block}"
     if is_wsl; then
-        hosts_ip="$(tr -d '\r' < "$WIN_HOSTS" | awk -v b="$HOSTS_BEGIN_MARK" '$0 == b {f = 1} f && $2 == "iam.kind.archistrate.dev" {print $1; exit}')"
+        hosts_ip="$(tr -d '\r' < "$WIN_HOSTS" | awk -v b="$HOSTS_BEGIN_MARK" '$0 == b {f = 1} f && $2 == "iam.kind.karchistrate.dev" {print $1; exit}')"
         echo "Windows    : ${hosts_ip:-no managed block}"
     fi
     [[ -L "$DEFAULT_KUBECONFIG" ]] && check_api "$DEFAULT_KUBECONFIG"

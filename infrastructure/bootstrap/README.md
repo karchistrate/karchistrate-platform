@@ -70,7 +70,7 @@ each Application's **sources** — `helm` (chart + `$values`) or `path`
   files, last wins) is layered on `values.yaml` by `deploy-argo-cd.sh` and
   `deploy-applicationsets.sh` alike, so the seeders follow the same subset.
   `kind/scripts/quickstart.sh up --without <tiers>` writes its opt-outs to
-  `~/.local/state/archistrate/quickstart-values.yaml` this way
+  `~/.local/state/karchistrate/quickstart-values.yaml` this way
   ([QUICKSTART.md](../../QUICKSTART.md)). Re-run with the same variable: an
   upgrade without it drops the overlay.
 - **Pick a branch:** each element's `targetRevision` (default `main`), or

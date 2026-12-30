@@ -17,7 +17,7 @@
 # The limits count requests (also retries and duplicates, which start no run), per
 # gateway replica, in memory: a restart of the gateway resets them.
 # ---------------------------------------------------------------------------
-# archistrate-workloads examples/07-ambient-agent (Phase E): the waker, called for
+# karchistrate-workloads examples/07-ambient-agent (Phase E): the waker, called for
 # every event by an Argo Events Sensor.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

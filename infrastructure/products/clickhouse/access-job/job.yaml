@@ -30,7 +30,7 @@ spec:
       labels:
         app.kubernetes.io/name: clickhouse-access
         app.kubernetes.io/part-of: clickhouse-platform
-        platform.archistrate.dev/clickhouse-client: "true"
+        platform.karchistrate.dev/clickhouse-client: "true"
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false

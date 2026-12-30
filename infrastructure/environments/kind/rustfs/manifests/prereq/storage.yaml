@@ -52,7 +52,7 @@ spec:
             - key: kubernetes.io/hostname
               operator: In
               values:
-                - archistrate-worker3
+                - karchistrate-worker3
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

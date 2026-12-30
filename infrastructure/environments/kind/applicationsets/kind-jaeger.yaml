@@ -3,7 +3,7 @@
 #
 # Jaeger v2 distributed tracing: the vendored jaeger chart rendered TWICE in
 # namespace `jaeger` (no operator, no CRDs), storing traces in the
-# platform-SHARED OpenSearch cluster, UI behind Keycloak at https://jaeger.kind.archistrate.dev.
+# platform-SHARED OpenSearch cluster, UI behind Keycloak at https://jaeger.kind.karchistrate.dev.
 #
 #   wave -2  prereq            namespace jaeger (trust-bundle label), Argo CD
 #                              RBAC (jaeger; ListenerPolicies in kgateway-system)
@@ -17,7 +17,7 @@
 #   wave  1  query             jaeger-query: UI/API (OpenSearch read, Prometheus
 #                              for the Monitor tab)
 #   wave  1  oauth2-proxy      Keycloak sign-in (realm role jaeger-viewer)
-#   wave  2  networking        https://jaeger.kind.archistrate.dev route + NetworkPolicies
+#   wave  2  networking        https://jaeger.kind.karchistrate.dev route + NetworkPolicies
 #                              (OTLP producer allow-list)
 #   wave  3  monitoring        ServiceMonitors + alerts + Prometheus ingress
 #                              (only if the monitoring tier's CRDs exist)
@@ -40,7 +40,7 @@
 #   - kind-shared-infra.yaml   External Secrets Operator
 #   - kind-keycloak.yaml       realm `platform` (jaeger-viewer role, jaeger-users)
 # Optional: kind-monitoring.yaml, kind-agentgateway.yaml (wave-3 elements);
-# kgateway is out-of-band (kind/scripts/deploy-kgateway.sh, jaeger.kind.archistrate.dev SAN).
+# kgateway is out-of-band (kind/scripts/deploy-kgateway.sh, jaeger.kind.karchistrate.dev SAN).
 # Local secrets + /etc/hosts: scripts/bootstrap/deploy-jaeger.sh (auto-run by
 # scripts/argocd/deploy-applicationsets.sh). Realm role/group reach an EXISTING
 # realm via scripts/bootstrap/sync-keycloak-realm.sh kind.
@@ -81,7 +81,7 @@ spec:
           - name: kind-jaeger-prereq
             namespace: jaeger
             wave: "-2"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -91,7 +91,7 @@ spec:
           - name: kind-jaeger-certificates
             namespace: jaeger
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -102,7 +102,7 @@ spec:
           - name: kind-jaeger-secrets
             namespace: jaeger
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -113,7 +113,7 @@ spec:
           - name: kind-jaeger-keycloak-client
             namespace: keycloak
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -124,7 +124,7 @@ spec:
           - name: kind-jaeger-collector
             namespace: jaeger
             wave: "1"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -136,7 +136,7 @@ spec:
           - name: kind-jaeger-query
             namespace: jaeger
             wave: "1"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -148,7 +148,7 @@ spec:
           - name: kind-jaeger-oauth2-proxy
             namespace: jaeger
             wave: "1"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -160,7 +160,7 @@ spec:
           - name: kind-jaeger-networking
             namespace: jaeger
             wave: "2"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -175,7 +175,7 @@ spec:
           - name: kind-jaeger-monitoring
             namespace: jaeger
             wave: "3"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -187,7 +187,7 @@ spec:
           - name: kind-jaeger-agentgateway
             namespace: jaeger
             wave: "3"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -199,7 +199,7 @@ spec:
           - name: kind-jaeger-kgateway
             namespace: jaeger
             wave: "3"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc

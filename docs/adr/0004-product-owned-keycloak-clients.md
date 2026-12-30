@@ -24,7 +24,7 @@ Each product **owns its client registration**:
   inline in Git.
 * What the CR can't express (realm roles for service accounts, group/scope mappings on existing realms) is applied
   idempotently by `scripts/bootstrap/sync-keycloak-realm.sh`, driven by `realm-import.yaml` and the
-  `platform.archistrate.dev/service-account-realm-roles` annotation.
+  `platform.karchistrate.dev/service-account-realm-roles` annotation.
 
 ## Consequences
 * Toggling or removing a product adds or removes its client with zero edits to the Keycloak tier.

@@ -42,7 +42,7 @@ An **agent namespace** is an application namespace that kagent watches. On kind,
 tenant grants:
 
 1. **The platform owns agent namespaces.** The kagent tier's `prereq/namespaces.yaml` creates each one, labelled
-   `platform.archistrate.dev/agent-namespace=true`, so the chart can render kagent's Roles in it. One list in the
+   `platform.karchistrate.dev/agent-namespace=true`, so the chart can render kagent's Roles in it. One list in the
    kind kagent values (`global.watchNamespaces`) names them, and a matching `credentialProvider.namespacePolicies`
    entry in the Substrate values (`atespace: <ns>`, `allowedNamespaces: [kagent]`) goes with it. The examples
    catalog registers its agent examples there **once, as a batch**: `ex-01-hello-agent` now, and the others when they

@@ -35,24 +35,24 @@ Two facts shape the choice more than the table does:
   can license any *future* code differently (a commercial edition, a source-available product, a dual license). Only
   already-published versions stay Apache-2.0. Outside contributions are the only thing that can dilute that
   ownership.
-* **A copyright license grants no trademark rights.** Apache-2.0 §6 says so explicitly. The "Archistrate" name, the
-  `archistrate.*` domains and the GitHub org are protected by trademark use (and, if filed, registration), not by
+* **A copyright license grants no trademark rights.** Apache-2.0 §6 says so explicitly. The "Karchistrate" name, the
+  `karchistrate.*` domains and the GitHub org are protected by trademark use (and, if filed, registration), not by
   the code license. Public, dated use of the name in this repository strengthens the owner's priority evidence.
 
 ## Decision
-* **`archistrate-platform`: Apache-2.0** for all code and configuration, including docs inside this repository.
+* **`karchistrate-platform`: Apache-2.0** for all code and configuration, including docs inside this repository.
   Copyright: Steven Englehardt. Kept as a single license so no file is ambiguous; a separate docs site may use
   CC-BY-4.0 later.
-* **`archistrate-workloads` and future product repositories** (e.g. Archistrate workflows): **decided separately**,
+* **`karchistrate-workloads` and future product repositories** (e.g. Karchistrate workflows): **decided separately**,
   when each repository is created (E.0 for workloads: Apache-2.0 + DCO, decided 2026-12-19 in
-  [archistrate-workloads ADR 0001](https://github.com/archistrate/archistrate-workloads/blob/main/docs/adr/0001-license.md)).
+  [karchistrate-workloads ADR 0001](https://github.com/karchistrate/karchistrate-workloads/blob/main/docs/adr/0001-license.md)).
   This repository's license does not bind them. Differentiating
   product code is kept out of this repository until its license is chosen.
 * **Contributions: DCO** (`Signed-off-by:`), inbound = outbound Apache-2.0. Because Apache-2.0 contributions may be
   included in closed or differently licensed products, no CLA is needed while this repository stays Apache-2.0. A
   CLA becomes necessary only for a repository under a copyleft or source-available license that the owner wants to
   dual-license.
-* **Trademark policy** (withdrawn 2026-12-24, see "Amendment"): `TRADEMARKS.md` reserves "Archistrate" and the logo. Forks and redistributions keep the
+* **Trademark policy** (withdrawn 2026-12-24, see "Amendment"): `TRADEMARKS.md` reserves "Karchistrate" and the logo. Forks and redistributions keep the
   license but must not use the name for their own products or imply endorsement.
 * **Third-party notices:** a top-level `NOTICE` and `THIRD_PARTY_NOTICES.md` list everything this repository
   redistributes (vendored charts, chart patches, vendored manifests, mirrored and platform-built images) and its
@@ -72,7 +72,7 @@ Two facts shape the choice more than the table does:
   quickstart pulls it from upstream (`ghcr.io/kagent-dev`) instead. Any future image that contains non-open-source software gets the same treatment.
 * Every new vendored chart, manifest or mirrored image adds a row to `THIRD_PARTY_NOTICES.md`. If it is not
   Apache-2.0/MIT/BSD-compatible, the change needs an explicit review.
-* The owner should consider a USPTO trademark filing for "Archistrate" (class 9 downloadable software, class 42
+* The owner should consider a USPTO trademark filing for "Karchistrate" (class 9 downloadable software, class 42
   SaaS). This is outside the repository, and this ADR does not depend on it.
 
 ## Amendment (2026-12-24): no trademark policy for now

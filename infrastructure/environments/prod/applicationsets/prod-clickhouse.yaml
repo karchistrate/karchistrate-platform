@@ -40,7 +40,7 @@
 #   - prod-cert-manager.yaml: ClusterIssuer platform-internal-ca (every
 #     certificate of the tier)
 #   - prod-shared-infra.yaml: External Secrets with ClusterSecretStore
-#     aws-secrets-manager (entry archistrate-prod/clickhouse)
+#     aws-secrets-manager (entry karchistrate-prod/clickhouse)
 #   - prod-monitoring.yaml: Grafana (organization, data source) and Prometheus
 #   - prod-keycloak.yaml: realm roles clickhouse-* (Grafana SSO), wave 5
 #   - prod-kafka.yaml: the wave-5 element kafka only
@@ -85,7 +85,7 @@ spec:
           - name: prod-clickhouse-prereq
             namespace: clickhouse
             wave: "-2"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -95,7 +95,7 @@ spec:
           - name: prod-clickhouse-operator
             namespace: clickhouse-system
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -107,7 +107,7 @@ spec:
           - name: prod-clickhouse-certificates
             namespace: clickhouse
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -118,7 +118,7 @@ spec:
           - name: prod-clickhouse-secrets
             namespace: clickhouse
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -129,7 +129,7 @@ spec:
           - name: prod-clickhouse-networking
             namespace: clickhouse
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -140,7 +140,7 @@ spec:
           - name: prod-clickhouse-keeper
             namespace: clickhouse
             wave: "1"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -152,7 +152,7 @@ spec:
           - name: prod-clickhouse-cluster
             namespace: clickhouse
             wave: "2"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -165,7 +165,7 @@ spec:
           - name: prod-clickhouse-access
             namespace: clickhouse
             wave: "3"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -176,7 +176,7 @@ spec:
           - name: prod-clickhouse-backups
             namespace: clickhouse
             wave: "4"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -186,7 +186,7 @@ spec:
           - name: prod-clickhouse-monitors
             namespace: clickhouse
             wave: "4"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -197,7 +197,7 @@ spec:
           - name: prod-clickhouse-monitoring
             namespace: clickhouse
             wave: "4"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -207,7 +207,7 @@ spec:
           - name: prod-clickhouse-grafana
             namespace: monitoring
             wave: "4"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -218,7 +218,7 @@ spec:
           - name: prod-clickhouse-keycloak-client
             namespace: keycloak
             wave: "5"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -229,7 +229,7 @@ spec:
           - name: prod-clickhouse-kafka
             namespace: clickhouse
             wave: "5"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -241,7 +241,7 @@ spec:
           - name: prod-clickhouse-lake
             namespace: clickhouse
             wave: "5"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc
@@ -251,7 +251,7 @@ spec:
           - name: prod-clickhouse-routes
             namespace: clickhouse
             wave: "5"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: prod
             server: https://kubernetes.default.svc

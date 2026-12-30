@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Name prefix for the VPC and its subnets (e.g. archistrate-dev)."
+  description = "Name prefix for the VPC and its subnets (e.g. karchistrate-dev)."
   type        = string
 }
 

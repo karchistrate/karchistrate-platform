@@ -1,9 +1,9 @@
-# Archistrate Platform
+# Karchistrate Platform
 
 **A GitOps-managed data platform that runs autonomous workloads, including AI agents, securely and as first-class
 citizens. Identity, data, messaging, streaming and observability are built in.**
 
-Archistrate brings the foundations of an enterprise data platform together: databases, a lakehouse, streaming, search,
+Karchistrate brings the foundations of an enterprise data platform together: databases, a lakehouse, streaming, search,
 single sign-on, secrets and observability. It scales out, you extend it with your own products and workloads, and it
 runs on open-source software, from one machine to the cloud. Agents get what a production service gets: an identity,
 least-privilege access to tools and data, an audit trail, and a platform it can be rebuilt on from Git. It assembles
@@ -16,7 +16,7 @@ OpenSearch and more) into one cluster that Argo CD reconciles from this reposito
 
 ## Why
 
-Most agent demos run on a laptop, with a shared API key and no record of who did what. Archistrate's goal is the
+Most agent demos run on a laptop, with a shared API key and no record of who did what. Karchistrate's goal is the
 opposite: agents as **first-class, governed workloads**.
 
 * **Agents have identities, not secrets.** Each agent calls MCP tools with a short-lived, per-actor JWT that Agent
@@ -88,7 +88,7 @@ Where it's going (an event backbone, governance and human-in-the-loop, an agenti
 
 | Environment | State |
 |---|---|
-| `kind` | Running: every tier Synced/Healthy on a 4-node arm64 cluster, with SSO, continuous database backups and a RAG agent. `*.kind.archistrate.dev` resolves on the LAN and the gateway serves a publicly trusted Let's Encrypt certificate; a Cloudflare Tunnel publishes selected hostnames for inbound webhooks |
+| `kind` | Running: every tier Synced/Healthy on a 4-node arm64 cluster, with SSO, continuous database backups and a RAG agent. `*.kind.karchistrate.dev` resolves on the LAN and the gateway serves a publicly trusted Let's Encrypt certificate; a Cloudflare Tunnel publishes selected hostnames for inbound webhooks |
 | `dev` (EKS) | Manifests and Terraform written and validated in CI. First cloud bring-up is roadmap Phase D |
 | `prod` (EKS) | Placeholder, migrated to the `dev` shape when needed |
 
@@ -104,7 +104,7 @@ kind/scripts/quickstart.sh up [--without <tiers>]  # create kind, bootstrap Argo
 No owner tokens are needed: the gateway uses a certificate from a CA generated on your machine, and databases start
 empty. See **[QUICKSTART.md](QUICKSTART.md)** for prerequisites, opting out of tiers, troubleshooting and teardown.
 
-### Owner setup (`archistrate.dev`)
+### Owner setup (`karchistrate.dev`)
 
 The project owner's rebuilds add a Let's Encrypt gateway certificate, the LAN DNS record and webhooks. The owner
 profile in `senglehardt/devenv` sets the non-secret settings (`KIND_PUBLIC_TLS=1`, `KIND_API_SANS`,
@@ -124,8 +124,8 @@ scripts/local/identities.sh            # your users and clients in Keycloak; re-
 ```
 
 With `KIND_PUBLIC_TLS=1` the bootstrap checks the Cloudflare token before it deletes anything, then issues the
-gateway's Let's Encrypt certificate and publishes the `*.kind.archistrate.dev` DNS record once cert-manager is up.
-The issued certificate is saved under `~/.local/state/archistrate/tls/` and restored on the next rebuild, so
+gateway's Let's Encrypt certificate and publishes the `*.kind.karchistrate.dev` DNS record once cert-manager is up.
+The issued certificate is saved under `~/.local/state/karchistrate/tls/` and restored on the next rebuild, so
 rebuilds don't order a new one (Let's Encrypt allows 5 identical certificates a week). Until it's issued, the
 gateway serves the local-CA certificate, which every SSO client also trusts. For inbound webhooks, also run
 `CLOUDFLARE_TUNNEL_TOKEN=<token> kind/scripts/deploy-cloudflare-tunnel.sh`.

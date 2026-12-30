@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# Step 0.7: public DNS + Let's Encrypt TLS for *.kind.archistrate.dev.
+# Step 0.7: public DNS + Let's Encrypt TLS for *.kind.karchistrate.dev.
 #
-#   1. Upserts the DNS-only (not proxied) A record *.kind.archistrate.dev -> the
+#   1. Upserts the DNS-only (not proxied) A record *.kind.karchistrate.dev -> the
 #      kind host's LAN IP in Cloudflare.
 #   2. Stores the token as Secret cert-manager/cloudflare-dns-api-token.
 #   3. Applies public-tls.yaml (ClusterIssuer letsencrypt-dns01-cloudflare + the
@@ -16,23 +16,23 @@
 #
 # Cloudflare API token (My Profile > API Tokens > Create Custom Token):
 #   Permissions:    Zone / DNS / Edit  and  Zone / Zone / Read
-#   Zone Resources: Include / Specific zone / archistrate.dev
+#   Zone Resources: Include / Specific zone / karchistrate.dev
 #
 # Usage:
 #   CLOUDFLARE_API_TOKEN=... kind/scripts/deploy-cloudflare-dns-tls.sh
 #   CLOUDFLARE_API_TOKEN=... kind/scripts/deploy-cloudflare-dns-tls.sh --check   # token only, no cluster
 #   KIND_REMOTE_IP         LAN IP the wildcard points at (required; set by the owner profile)
-#   TLS_DIR                where the Secret snapshot is saved [~/.local/state/archistrate/tls]
+#   TLS_DIR                where the Secret snapshot is saved [~/.local/state/karchistrate/tls]
 #   CERT_MANAGER_TIMEOUT   seconds to wait for cert-manager's webhook [900]
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LAN_IP="${KIND_REMOTE_IP:-}"
-ZONE_NAME="archistrate.dev"
+ZONE_NAME="karchistrate.dev"
 DNS_NAME="*.kind.${ZONE_NAME}"
 CF_API="https://api.cloudflare.com/client/v4"
-TLS_DIR="${TLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/archistrate/tls}"
+TLS_DIR="${TLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/karchistrate/tls}"
 SNAPSHOT="$TLS_DIR/public-tls-secret.json"
 CHECK_ONLY=""
 [[ "${1:-}" == "--check" ]] && CHECK_ONLY=1
@@ -106,16 +106,16 @@ for attempt in 1 2 3 4 5 6; do
     [[ $attempt == 6 ]] && exit 1
     sleep 10
 done
-echo "Waiting for Certificate kgateway-system/archistrate-tls (a new order takes 1-3 minutes)..."
-if ! kubectl wait certificate/archistrate-tls -n kgateway-system --for=condition=Ready --timeout=600s; then
+echo "Waiting for Certificate kgateway-system/platform-tls (a new order takes 1-3 minutes)..."
+if ! kubectl wait certificate/platform-tls -n kgateway-system --for=condition=Ready --timeout=600s; then
     kubectl get challenges -n kgateway-system -o wide >&2 || true
     exit 1
 fi
-kubectl get secret archistrate-tls -n kgateway-system -o jsonpath='{.data.tls\.crt}' | base64 -d \
+kubectl get secret platform-tls -n kgateway-system -o jsonpath='{.data.tls\.crt}' | base64 -d \
     | openssl x509 -noout -issuer -enddate
 
 mkdir -p "$TLS_DIR" && chmod 700 "$TLS_DIR"
-(umask 077 && kubectl get secret archistrate-tls -n kgateway-system -o json | jq '
+(umask 077 && kubectl get secret platform-tls -n kgateway-system -o json | jq '
     del(.metadata.uid, .metadata.resourceVersion, .metadata.creationTimestamp, .metadata.managedFields,
         .metadata.ownerReferences, .metadata.annotations["kubectl.kubernetes.io/last-applied-configuration"])' \
     > "$SNAPSHOT")

@@ -134,10 +134,10 @@ ARGOCD_TARGET_REVISION=<branch> scripts/argocd/deploy-applicationsets.sh kind
 ## F. Verify → promote
 
 10. Verify on kind: `kubectl -n argocd get applications` (Synced / Healthy), and **run the suites of what you changed**. An
-    upgrade isn't done without them. They are in archistrate-workloads, which also knows which ones:
+    upgrade isn't done without them. They are in karchistrate-workloads, which also knows which ones:
 
     ```bash
-    scripts/live-verify.sh suites platform    # there; ARCHISTRATE_PLATFORM_DIR=<this checkout>
+    scripts/live-verify.sh suites platform    # there; KARCHISTRATE_PLATFORM_DIR=<this checkout>
     ```
 
     * **It can be undone** (no data involved: agentgateway, cert-manager, External Secrets, Argo Workflows, Spark, …): before the
@@ -147,7 +147,7 @@ ARGOCD_TARGET_REVISION=<branch> scripts/argocd/deploy-applicationsets.sh kind
       RustFS, monitoring, kagent, Substrate, Agent Registry): going back to `main` would be a downgrade, so it is not tested on
       the live cluster before the merge. Back up (`scripts/bootstrap/cnpg-backups.sh backup all`,
       `scripts/clickhouse/restore.sh backup`), merge, wait until everything is Synced / Healthy, then run
-      `scripts/verify-all.sh --only <suites>` from archistrate-workloads.
+      `scripts/verify-all.sh --only <suites>` from karchistrate-workloads.
     * **Argo CD itself, kgateway, the realm, the kind cluster:** deploy them by hand first, then the same command.
 
     Put the suites and their result into the pull request, and into the handoff of a roadmap step.

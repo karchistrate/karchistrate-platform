@@ -99,7 +99,7 @@ functional gain. **`substrate-db` lives in `ate-system`** with the control plane
 | 0 | `rustfs-credentials` | **kind only**: ESO keys of the RustFS IAM users `substrate` (snapshots) and `cnpg-substrate-db` (DB backups) |
 | 0 | `bootstrap` | **Sync-hook Job** (`products/substrate/bootstrap`). Creates the CA pools, actor JWT pool and `actor-id-ca-certs`, reconciles `ate-api-authentication`, and publishes the service-DNS CA roots to `cert-manager/substrate-servicedns-ca`. Also creates the break-glass ServiceAccount |
 | 0 | `keycloak-client` | Product-owned `KeycloakOIDCClient substrate` (public, DEVICE) |
-| 1 | `trust-bundle` | trust-manager `Bundle substrate-ca-bundle`: service-DNS CA → namespaces labelled `platform.archistrate.dev/substrate-trust-bundle=true` (relying parties that verify actor JWTs) |
+| 1 | `trust-bundle` | trust-manager `Bundle substrate-ca-bundle`: service-DNS CA → namespaces labelled `platform.karchistrate.dev/substrate-trust-bundle=true` (relying parties that verify actor JWTs) |
 | 1 | `podcert` | `substrate-podcert`: the cluster-wide pod certificate signer |
 | 1 | `db` | `cloudnative-pg-cluster` → app-owned `substrate-db` (shared CNPG operator) |
 | 1 | `networking` | Ingress policies for our pods in the default-deny `ate-system` |
@@ -140,9 +140,9 @@ re-publishes it on every sync, so a CA added to the pool reaches them.
 | | kind | dev / prod (EKS) |
 | --- | --- | --- |
 | Database | `substrate-db` (CNPG, 2 instances) on static local PVs (`local_mount/substrate-db-data`) | `substrate-db` (CNPG, 2 dev / 3 prod, zone anti-affinity) on `substrate-db-gp3-retain` |
-| Snapshots | the platform-shared **RustFS** ([platforms/rustfs](../rustfs/README.md)), HTTPS S3 API, bucket `ate-snapshots`, web identity for `ate-system/ate-api-server` + `ate-system/atelet` (projected token → RustFS STS; chart patches `0004`/`0002-objectstore-web-identity`) | **S3** `archistrate-<env>-substrate-snapshots` (Terraform), **EKS Pod Identity** with no static keys |
-| Sandbox assets (gVisor) | upstream public `gs://gvisor` (anonymous read over the internet) | **S3 mirror** `archistrate-<env>-substrate-assets` (Terraform, versioned). atelet has read-only access. Filled by `scripts/staging/mirror-substrate-assets.sh <env>` |
-| Credentials | ESO from `substrate-local-vault` (seeded by `scripts/bootstrap/deploy-substrate.sh`) | ESO from AWS SM `archistrate-<env>/substrate` (`SUBSTRATE_DB_OWNER_PASSWORD`, `SUBSTRATE_DB_READWRITE_PASSWORD`) |
+| Snapshots | the platform-shared **RustFS** ([platforms/rustfs](../rustfs/README.md)), HTTPS S3 API, bucket `ate-snapshots`, web identity for `ate-system/ate-api-server` + `ate-system/atelet` (projected token → RustFS STS; chart patches `0004`/`0002-objectstore-web-identity`) | **S3** `karchistrate-<env>-substrate-snapshots` (Terraform), **EKS Pod Identity** with no static keys |
+| Sandbox assets (gVisor) | upstream public `gs://gvisor` (anonymous read over the internet) | **S3 mirror** `karchistrate-<env>-substrate-assets` (Terraform, versioned). atelet has read-only access. Filled by `scripts/staging/mirror-substrate-assets.sh <env>` |
+| Credentials | ESO from `substrate-local-vault` (seeded by `scripts/bootstrap/deploy-substrate.sh`) | ESO from AWS SM `karchistrate-<env>/substrate` (`SUBSTRATE_DB_OWNER_PASSWORD`, `SUBSTRATE_DB_READWRITE_PASSWORD`) |
 
 **Local storage for kind: the platform-shared RustFS.** It is the same store
 upstream's own kind install bundles (Apache-2.0, S3 API), deployed once for the
@@ -192,9 +192,9 @@ asset is not fetched from the internet as a fallback (only `gs://` URLs are).
 | **kagent agents (actors)** | Actor JWT minted per actor by ate-idp-server keys; injected by the egress gateway (`RemoteMCPServer.spec.actorJwt`) | `actor/<atespace>/<actor>` (iss `https://idp.ate-system.svc`) | Relying parties: agentgateway `/mcp/actors/*` (opensearch, agentregistry) + OpenSearch (§4.1) |
 
 - **Keycloak integration.** ate-api-server trusts the `platform` realm as the
-  JWT provider `keycloak`. On kind, the issuer `https://iam.kind.archistrate.dev` uses the
+  JWT provider `keycloak`. On kind, the issuer `https://iam.kind.karchistrate.dev` uses the
   per-machine gateway certificate, which `deploy-substrate.sh` publishes as
-  ConfigMap `substrate-oidc-ca`. Inside the cluster, `iam.kind.archistrate.dev` resolves to
+  ConfigMap `substrate-oidc-ca`. Inside the cluster, `iam.kind.karchistrate.dev` resolves to
   kgateway through the CoreDNS rewrite, exactly like Argo CD SSO. dev/prod use
   the system roots.
 - **Authorization stays in substrate.** Access policies name individual

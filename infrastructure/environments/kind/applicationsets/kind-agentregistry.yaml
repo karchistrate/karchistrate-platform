@@ -24,7 +24,7 @@
 #                             API access, no RBAC)
 #   wave  1  oauth2-proxy     Keycloak sign-in (realm role agentregistry-user);
 #                             /v0 -> agentgateway
-#   wave  2  networking       https://agentregistry.kind.archistrate.dev route + NetworkPolicies
+#   wave  2  networking       https://agentregistry.kind.karchistrate.dev route + NetworkPolicies
 #   wave  3  agentgateway     /v0 API (GET: agentregistry-user, else
 #                             agentregistry-publisher), /mcp/agentregistry
 #                             (Keycloak) and /mcp/actors/agentregistry
@@ -46,7 +46,7 @@
 #                             every API call fails)
 # Optional: kind-kagent.yaml + kind-substrate.yaml (wave-3 kagent element and
 # the actor route's substrate-ca-bundle), kind-monitoring.yaml. kgateway is
-# out-of-band (kind/scripts/deploy-kgateway.sh, agentregistry.kind.archistrate.dev SAN).
+# out-of-band (kind/scripts/deploy-kgateway.sh, agentregistry.kind.karchistrate.dev SAN).
 # Host prerequisite: /opt/agentregistry-db-data/instance-1 (kind/kind-config.yaml,
 # filled by kind/scripts/deploy-kind-argocd.sh — requires a kind (re)create).
 # Local secrets + /etc/hosts: scripts/bootstrap/deploy-agentregistry.sh
@@ -97,7 +97,7 @@ spec:
           - name: kind-agentregistry-prereq
             namespace: agentregistry
             wave: "-2"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -107,7 +107,7 @@ spec:
           - name: kind-agentregistry-secrets
             namespace: agentregistry
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -120,7 +120,7 @@ spec:
           - name: kind-agentregistry-keycloak-client
             namespace: keycloak
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -131,7 +131,7 @@ spec:
           - name: kind-agentregistry-db
             namespace: agentregistry
             wave: "0"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -143,7 +143,7 @@ spec:
           - name: kind-agentregistry-server
             namespace: agentregistry
             wave: "1"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -155,7 +155,7 @@ spec:
           - name: kind-agentregistry-oauth2-proxy
             namespace: agentregistry
             wave: "1"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -167,7 +167,7 @@ spec:
           - name: kind-agentregistry-networking
             namespace: agentregistry
             wave: "2"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -182,7 +182,7 @@ spec:
           - name: kind-agentregistry-agentgateway
             namespace: agentregistry
             wave: "3"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -194,7 +194,7 @@ spec:
           - name: kind-agentregistry-kagent
             namespace: kagent
             wave: "3"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
@@ -207,7 +207,7 @@ spec:
           - name: kind-agentregistry-monitoring
             namespace: agentregistry
             wave: "3"
-            repoURL: https://github.com/archistrate/archistrate-platform.git
+            repoURL: https://github.com/karchistrate/karchistrate-platform.git
             targetRevision: main
             project: kind
             server: https://kubernetes.default.svc
