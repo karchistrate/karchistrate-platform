@@ -2,7 +2,7 @@
 # OpenSearch networking (prod / EKS) — North/South Dashboards route + NetworkPolicies.
 #
 # EXPOSURE: only OpenSearch Dashboards is published
-# (https://opensearch.example.com via the shared kgateway, TLS terminated at
+# (https://opensearch.${settings.domain} via the shared kgateway, TLS terminated at
 # the gateway — add the hostname to the gateway's CA-signed/ACM certificate and
 # a Route53 record, e.g. via ExternalDNS). The REST API (9200) is
 # deliberately IN-CLUSTER ONLY (no route) — external REST exposure is deferred
@@ -41,7 +41,7 @@ spec:
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - opensearch.example.com
+    - opensearch.${settings.domain}
   rules:
     - matches:
         - path:
@@ -71,7 +71,7 @@ spec:
       namespace: kgateway-system
       sectionName: http
   hostnames:
-    - opensearch.example.com
+    - opensearch.${settings.domain}
   rules:
     - matches:
         - path:

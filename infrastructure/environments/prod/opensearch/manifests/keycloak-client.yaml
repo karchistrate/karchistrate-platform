@@ -9,7 +9,7 @@
 #
 # prod differs from kind: the client secrets are materialised by ESO from the
 # SAME AWS Secrets Manager entry Dashboards / Data Prepper read
-# (`karchistrate-prod/opensearch`) through the shared `aws-secrets-manager`
+# (`${settings.namePrefix}/opensearch`) through the shared `aws-secrets-manager`
 # ClusterSecretStore — one source of truth, both sides match, and no
 # keycloak-namespace SA/SecretStore/RoleBinding plumbing.
 #
@@ -49,7 +49,7 @@ spec:
         conversionStrategy: Default
         decodingStrategy: None
         metadataPolicy: None
-        key: karchistrate-prod/opensearch
+        key: ${settings.namePrefix}/opensearch
         property: dashboards-oidc-client-secret
 ---
 apiVersion: k8s.keycloak.org/v2alpha1
@@ -73,10 +73,10 @@ spec:
       - STANDARD
     redirectUris:
       # Dashboards security plugin OIDC callback (+ post-logout landing page).
-      - "https://opensearch.example.com/auth/openid/login"
-      - "https://opensearch.example.com/app/home"
+      - "https://opensearch.${settings.domain}/auth/openid/login"
+      - "https://opensearch.${settings.domain}/app/home"
     webOrigins:
-      - "https://opensearch.example.com"
+      - "https://opensearch.${settings.domain}"
 ---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
@@ -98,7 +98,7 @@ spec:
         conversionStrategy: Default
         decodingStrategy: None
         metadataPolicy: None
-        key: karchistrate-prod/opensearch
+        key: ${settings.namePrefix}/opensearch
         property: data-prepper-oidc-client-secret
 ---
 apiVersion: k8s.keycloak.org/v2alpha1
