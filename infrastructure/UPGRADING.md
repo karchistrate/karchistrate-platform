@@ -143,17 +143,18 @@ with the reproducible vendoring script (read steps 1 and 2 completely):
    (`github.com/keycloak/keycloak-k8s-resources//kubernetes/cluster-wide?ref=<x.y.z>`)
    and applies this repo's conventions as **kustomize transforms** (so re-runs
    never drift): namespace `keycloak-system`; `WATCH_NAMESPACE=keycloak`;
-   operator image + `RELATED_IMAGE_KEYCLOAK` → GHCR mirror;
    `imagePullPolicy: IfNotPresent`; and a fix for the OpenShift-only binding's SA
    subject namespace. The **cluster-wide** base is required so the operator in
    `keycloak-system` can watch the *separate* `keycloak` namespace — the
    single-namespace base only grants RBAC in its own namespace.
+   The images keep their upstream names there. Each environment replaces them with its registry's in
+   `environments/<env>/keycloak/manifests/operator/kustomization.yaml`, and the script sets the new version in all three.
 2. **Image track (B):** bump the tag in
    `infrastructure/images/keycloak-operator/images.yaml` **and**
    `infrastructure/images/keycloak/images.yaml` **first** (the script reads the
    operator tag as its default version and mirrors both images), then re-run the
    script. Also align the Keycloak CR `spec.image` in
-   `environments/kind/keycloak/manifests/keycloak-instance.yaml`. Keep operator
+   `environments/<env>/keycloak/manifests/keycloak-instance.yaml`. Keep operator
    and server tags on the same version.
 3. **Review the CRD diff** (`keycloaks`, `keycloakrealmimports`, …) in the
    regenerated file. CRDs sync at wave `0`; follow Keycloak's upstream
@@ -664,7 +665,8 @@ build` will refuse to run against a stale lock.
    # B. Render-and-verify — confirm each override actually MATERIALISED in the
    #    merged release (catches silent no-ops the schema diff might miss):
    helm template argocd infrastructure/bootstrap \
-     -f infrastructure/environments/kind/bootstrap/values.yaml \
+     -f infrastructure/environments/kind/settings.yaml \
+     -f <(scripts/lib/settings.sh fill infrastructure/environments/kind/bootstrap/values.yaml) \
      > /tmp/bootstrap-rendered.yaml
    # server.insecure + progressive syncs land in argocd-cmd-params-cm:
    grep -E 'server\.insecure|applicationsetcontroller\.enable\.progressive\.syncs' \

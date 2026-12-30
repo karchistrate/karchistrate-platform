@@ -2626,6 +2626,9 @@ deps: 1.0a · **required before 1.0d**
 * CI fails on a hard-coded domain, account ID, registry or repo URL outside the settings files, and renders everything once with
   a made-up installation. It also compares each `requires` with the CRDs, namespaces and Services that the product's manifests use.
 * Docs: ADDING-A-PRODUCT.md, the bootstrap README, and QUICKSTART.md (how to use your own domain).
+* **Less memory on kind** (owner, 2026-12-30; measured on the Mac: the pods use 26 of 39 GiB): a heap of 512 MiB for each Kafka broker, small heaps for
+  Kafka's entity operator, one Redis for Argo CD instead of three and three proxies, one Keycloak instance instead of two. About 2.2 GiB, estimated.
+  OpenSearch stays at three nodes, the databases keep their standbys, and what votes by majority stays at three. dev and prod don't change.
 * *Done when:* a fresh kind cluster under a different domain and name prefix, changed only in the settings file, reaches all
   apps Synced/Healthy with sign-in working, and the 0.9a suite passes on the owner's cluster.
 * **Where the other domain is tested** (owner, 2026-12-30): on the Mac mini, with all 18 products. The workstation (15 GiB) holds kagent's selection only.
