@@ -30,16 +30,16 @@ workflow:
 crds:
   upgradeJob:
     image:
-      registry: ghcr.io
-      repository: karchistrate/images/argo-workflows-crdinstaller
+      registry: ${settings.registry}
+      repository: argo-workflows-crdinstaller
       tag: "v4.1.0"
 
 singleNamespace: false
 
 controller:
   image:
-    registry: ghcr.io
-    repository: karchistrate/images/workflow-controller
+    registry: ${settings.registry}
+    repository: workflow-controller
     tag: "v4.1.0"
   metricsConfig:
       # -- Enables prometheus metrics server
@@ -135,14 +135,14 @@ controller:
 
 executor:
   image:
-    registry: ghcr.io
-    repository: karchistrate/images/argoexec
+    registry: ${settings.registry}
+    repository: argoexec
     tag: "v4.1.0"
 
 server:
   image:
-    registry: ghcr.io
-    repository: karchistrate/images/argocli
+    registry: ${settings.registry}
+    repository: argocli
     tag: "v4.1.0"
   baseHref: /argo-workflows/
   # Scope the UI/API to argo-workflows-system (the only workflowNamespace); the SSO
@@ -187,7 +187,7 @@ server:
     enabled: true
     # Keycloak's PUBLIC frontend URL; in-cluster it resolves via the CoreDNS
     # rewrite wired by kind/scripts/deploy-kgateway.sh (same as Argo CD).
-    issuer: https://iam.kind.karchistrate.dev/realms/platform
+    issuer: https://iam.${settings.domain}/realms/platform
     clientId:
       name: argo-server-sso
       key: client-id
@@ -195,7 +195,7 @@ server:
       name: argo-server-sso
       key: client-secret
     # baseHref path + /oauth2/callback; the HTTPRoute strips /argo-workflows.
-    redirectUrl: https://workflows.argo.kind.karchistrate.dev/argo-workflows/oauth2/callback
+    redirectUrl: https://workflows.argo.${settings.domain}/argo-workflows/oauth2/callback
     rbac:
       # Map users to ServiceAccounts via rbac-rule annotations (manifests/sso.yaml).
       enabled: true
@@ -210,7 +210,7 @@ server:
     issuerAlias: ""
     customGroupClaimName: groups
     userInfoPath: ""
-    # iam.kind.karchistrate.dev serves a Let's Encrypt or local-CA certificate; verified against
+    # iam.${settings.domain} serves a Let's Encrypt or local-CA certificate; verified against
     # the system roots plus the local CA (SSL_CERT_DIR above).
     insecureSkipVerify: false
     filterGroupsRegex: []

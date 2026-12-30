@@ -25,6 +25,7 @@ metadata:
     # <env>-applicationsets app creates this ApplicationSet only after every
     # lower wave's rollout finished. Wave 3: needs keycloak, rustfs, monitoring.
     argocd.argoproj.io/sync-wave: "3"
+    platform.karchistrate.dev/requires: "keycloak,postgres,shared-infra"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: dev
@@ -47,21 +48,11 @@ spec:
           - name: dev-argo-workflows-prereq
             namespace: argo-workflows-system
             wave: "-2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: dev
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/dev/argo-workflows/manifests/prereq
           - name: dev-argo-workflows-argo-workflows
             namespace: argo-workflows-system
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: dev
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/argo-workflows
             releaseName: argo-workflows
@@ -69,11 +60,6 @@ spec:
           - name: dev-argo-workflows-argo-events
             namespace: argo-workflows-system
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: dev
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/argo-events
             releaseName: argo-events
@@ -81,11 +67,6 @@ spec:
           - name: dev-argo-workflows-postgres-cluster
             namespace: argo-workflows-system
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: dev
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/cloudnative-pg-cluster
             releaseName: argo-workflows-db
@@ -93,11 +74,6 @@ spec:
           - name: dev-argo-workflows-storage
             namespace: argo-workflows-system
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: dev
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/dev/argo-workflows/manifests
             directoryInclude: storage.yaml
@@ -107,33 +83,18 @@ spec:
           - name: dev-argo-workflows-keycloak-client
             namespace: keycloak
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: dev
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/dev/argo-workflows/manifests
             directoryInclude: keycloak-client.yaml
           - name: dev-argo-workflows-sso
             namespace: argo-workflows-system
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: dev
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/dev/argo-workflows/manifests
             directoryInclude: sso.yaml
           - name: dev-argo-workflows-eventbus
             namespace: argo-workflows-system
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: dev
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/dev/argo-workflows/manifests
             directoryInclude: eventbus.yaml
@@ -141,11 +102,6 @@ spec:
           - name: dev-argo-workflows-webhook-eventsource
             namespace: argo-workflows-system
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: dev
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/dev/argo-workflows/manifests
             directoryInclude: webhook-eventsource.yaml
@@ -153,11 +109,6 @@ spec:
           - name: dev-argo-workflows-networking
             namespace: argo-workflows-system
             wave: "3"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: dev
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/dev/argo-workflows/manifests
             directoryInclude: networking.yaml
@@ -178,39 +129,3 @@ spec:
         automated: { enabled: true, prune: true, selfHeal: true }
         syncOptions: [CreateNamespace=true, ServerSideApply=true]
         retry: { limit: 100, backoff: { duration: 5s, factor: 2, maxDuration: 30s } }
-  templatePatch: |
-    metadata:
-      name: {{ .name }}
-      labels:
-        bootstrap.wave: "w{{ .wave }}"
-      annotations:
-        argocd.argoproj.io/sync-wave: "{{ .wave }}"
-    spec:
-      destination:
-        namespace: {{ .namespace }}
-      sources:
-        {{- if eq .type "helm" }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .chart }}
-          helm:
-            releaseName: {{ .releaseName }}
-            {{- if .valuesFile }}
-            valueFiles:
-              - $values/{{ .valuesFile }}
-            {{- end }}
-        {{- if .valuesFile }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          ref: {{ .valuesRef }}
-        {{- end }}
-        {{- else }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .path }}
-          {{- if .directoryInclude }}
-          directory:
-            recurse: false
-            include: {{ .directoryInclude }}
-          {{- end }}
-        {{- end }}

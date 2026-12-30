@@ -3,12 +3,12 @@
 #
 # All routes attach to the shared gateway (platform-gateway in kgateway-
 # system). Backends are same-namespace (argo-workflows-system). Hostnames
-# workflows.dev.example.com / events.dev.example.com are real DNS records
+# workflows.${settings.domain} / events.${settings.domain} are real DNS records
 # (Route53) pointing at the gateway load balancer; TLS terminates at the gateway
 # with a CA-signed cert.
 # ---------------------------------------------------------------------------
 ---
-# 1) Webhook EventSource ingress. events.dev.example.com -> webhook EventSource
+# 1) Webhook EventSource ingress. events.${settings.domain} -> webhook EventSource
 #    Service on :12000 (created by argo-events when a webhook EventSource is applied).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -23,7 +23,7 @@ spec:
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - events.dev.example.com
+    - events.${settings.domain}
   rules:
     - matches:
         - path:
@@ -36,7 +36,7 @@ spec:
           port: 12000
           weight: 1
 ---
-# 2) Argo Workflows server (UI/API). workflows.dev.example.com/argo-workflows -> :2746.
+# 2) Argo Workflows server (UI/API). workflows.${settings.domain}/argo-workflows -> :2746.
 #    Matches the chart's server.baseHref (/argo-workflows/).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -51,7 +51,7 @@ spec:
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - workflows.dev.example.com
+    - workflows.${settings.domain}
   rules:
     - matches:
         - path:
@@ -72,7 +72,7 @@ spec:
           port: 2746
           weight: 1
 ---
-# 3) Root redirect. workflows.dev.example.com/ -> /argo-workflows (301). Exact
+# 3) Root redirect. workflows.${settings.domain}/ -> /argo-workflows (301). Exact
 #    match on `/` so it does not shadow the /argo-workflows prefix route above.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -87,7 +87,7 @@ spec:
       namespace: kgateway-system
       sectionName: https
   hostnames:
-    - workflows.dev.example.com
+    - workflows.${settings.domain}
   rules:
     - matches:
         - path:
@@ -116,8 +116,8 @@ spec:
       namespace: kgateway-system
       sectionName: http
   hostnames:
-    - workflows.dev.example.com
-    - events.dev.example.com
+    - workflows.${settings.domain}
+    - events.${settings.domain}
   rules:
     # Explicit default match — the CRD defaults it when omitted, causing a permanent Argo CD diff.
     - matches:
