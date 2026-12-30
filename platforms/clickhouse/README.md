@@ -143,7 +143,8 @@ a timestamp.
 
 **Batch the inserts.** Every insert into a replicated table writes to Keeper and leaves entries there for 8 minutes, one
 row or a million. Send batches, or leave `async_insert` on (the default of the owner roles), which batches on the
-server. Without it, 260 single-row inserts per second for 3 minutes took a Keeper on kind to 287 of its 384 MiB.
+server. Without it, 260 single-row inserts per second for 3 minutes took a Keeper on kind to 287 MiB (its
+limit is 512).
 
 ## 5. Users, roles and limits
 
