@@ -196,7 +196,7 @@ sits on the VM's disk, not on a macOS bind mount. Sizes: 20 Gi per server, 1 Gi 
 | **Total** | **0.7 CPU, 2.1 GiB** | **3.9 GiB** | **≈ 1.1 GiB steady** |
 
 Keeper needs more on arm64: C.2a raised it to 256 Mi / 384 Mi, and the totals to 2.3 GiB / 4.3 GiB. Every "left"
-below is therefore about 0.4 GiB smaller ("As built").
+below is therefore about 0.4 GiB smaller ("As built"). Since 2026-12-29 the limit is 512 Mi, and the total 4.6 GiB.
 
 These limits need smaller caches (`mark_cache_size` 128 MiB, `max_server_memory_usage_to_ram_ratio` 0.8), a 3-day TTL
 on system logs, and `metric_log`, `text_log` and `trace_log` switched off.
@@ -300,6 +300,9 @@ The verify session on the Mac (arm64, Argo CD) added a sixth:
     failed insert (46,600 in 3 minutes) and at most 287 MiB that can't be reclaimed.
   * An idle Keeper holds 175–190 MiB on arm64, against 115 on amd64: its allocator uses 64 KiB pages there. The
     servers match the table (180–205 MiB idle).
+  * **384 Mi was still too little** (2026-12-29), so the limit on kind is now 512 Mi. After a day or more of use a Keeper
+    held about 300 MiB, of which it had allocated 150. One went from 303 to 347 MiB within minutes and refused a write.
+    Neither its data (2 MB) nor its log cache had grown, so cleaning up more often wouldn't help.
 
 ## As built (C.3, 2026-12-22)
 **The spike passed, so no fallback was needed.** librdkafka in ClickHouse 26.8 gets its token through kgateway and renews

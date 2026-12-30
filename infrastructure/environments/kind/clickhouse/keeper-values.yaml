@@ -53,9 +53,11 @@ keeper:
       imagePullPolicy: IfNotPresent
       resources:
         # On arm64 an idle Keeper already holds 175-190 MiB that can't be reclaimed
-        # (115 MiB on amd64): its allocator works with 64 KiB pages there.
+        # (115 MiB on amd64): its allocator works with 64 KiB pages there. In use it
+        # holds about 300 MiB, at times 350, of which it has allocated only 150. It
+        # refuses writes at 90 % of the limit, so 384Mi was too little.
         requests: { cpu: 50m, memory: 256Mi }
-        limits: { cpu: 500m, memory: 384Mi }
+        limits: { cpu: 500m, memory: 512Mi }
       volumeMounts:
         - name: platform-ca
           mountPath: /etc/clickhouse-keeper/platform-ca
