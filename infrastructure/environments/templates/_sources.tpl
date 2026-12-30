@@ -4,8 +4,8 @@ sources: spec.sources of the Application of one list element, as JSON.
 
   type: helm   chart, releaseName, [valuesFile]. The file's content goes into the Application (helm.valuesObject)
   type: path   path, [directoryInclude]: raw manifests. The Application renders them with templates/manifests.yaml
-               or a folder with a kustomization.yaml. The Application overrides the images of that file, and
-               the files of its ConfigMaps that have settings. It doesn't see those of a base that it includes
+               or a folder with a kustomization.yaml. The Application overrides what has settings in it ("kustomize"
+               below). A base outside of infrastructure/environments can't have settings
                or a folder outside of infrastructure/environments. It can't have settings
 
 An Application gets its settings from here only. None reads a file with settings from Git as it is, so it can't
@@ -53,17 +53,48 @@ Application could see a new commit before it gets the values of that commit, and
 {{- list (merge $source (dict "repoURL" $root.Values.settings.repoURL "targetRevision" $revision)) | toJson }}
 {{- end }}
 
-{{- /* kustomize: what to override in the kustomization of a folder, as JSON */ -}}
+{{- /*
+kustomize: what to override in the kustomization of a folder, as JSON. Kustomize reads the folder from Git as it is, so
+whatever has settings comes a second time, filled in: images, and as patches the files of ConfigMaps, the resources and
+the patches of this folder and of the folders below it that it includes. The patches are applied after the folder's own.
+*/ -}}
 {{- define "kustomize" -}}
 {{- $root := .root }}
-{{- $folder := .folder }}
-{{- $kustomization := include "fill" (dict "root" $root "path" (printf "%s/kustomization.yaml" $folder)) | fromYaml }}
+{{- $kustomization := include "fill" (dict "root" $root "path" (printf "%s/kustomization.yaml" .folder)) | fromYaml }}
 {{- $images := list }}
 {{- range $kustomization.images }}
 {{-   $images = append $images (printf "%s=%s%s" .name .newName (empty .digest | ternary (printf ":%s" .newTag) (printf "@%s" .digest))) }}
 {{- end }}
+{{- $kustomize := dict }}
+{{- if $images }}{{ $_ := set $kustomize "images" $images }}{{ end }}
+{{- with include "patches" . | fromJsonArray }}{{ $_ := set $kustomize "patches" . }}{{ end }}
+{{- $kustomize | toJson }}
+{{- end }}
+
+{{- define "patches" -}}
+{{- $root := .root }}
+{{- $folder := .folder }}
+{{- $file := printf "%s/kustomization.yaml" $folder }}
 {{- $patches := list }}
-{{- range $kustomization.configMapGenerator }}
+{{- $raw := $root.Files.Get $file | fromYaml }}
+{{- range $raw.resources }}
+{{-   $path := printf "%s/%s" $folder . | clean }}
+{{-   if $root.Files.Get (printf "%s/kustomization.yaml" $path) }}
+{{-     if contains "${settings." (($root.Files.Get (printf "%s/kustomization.yaml" $path) | fromYaml).images | toJson) }}
+{{-       fail (printf "%s/kustomization.yaml: images with settings belong in %s" $path $file) }}
+{{-     end }}
+{{-     $patches = concat $patches (include "patches" (dict "root" $root "folder" $path) | fromJsonArray) }}
+{{-   else if contains "${settings." ($root.Files.Get $path) }}
+{{-     range regexSplit "(?m)^---.*$" (include "fill" (dict "root" $root "path" $path)) -1 }}
+{{-       with fromYaml . }}
+{{-         $target := dict "kind" .kind "name" .metadata.name }}
+{{-         with .metadata.namespace }}{{ $_ := set $target "namespace" . }}{{ end }}
+{{-         $patches = append $patches (dict "target" $target "patch" (toYaml .)) }}
+{{-       end }}
+{{-     end }}
+{{-   end }}
+{{- end }}
+{{- range $raw.configMapGenerator }}
 {{-   $data := dict }}
 {{-   range .files }}
 {{-     $key := contains "=" . | ternary (splitList "=" . | first) (base .) }}
@@ -75,8 +106,13 @@ Application could see a new commit before it gets the values of that commit, and
           "patch" (dict "apiVersion" "v1" "kind" "ConfigMap" "metadata" (dict "name" .name) "data" $data | toYaml)) }}
 {{-   end }}
 {{- end }}
-{{- $kustomize := dict }}
-{{- if $images }}{{ $_ := set $kustomize "images" $images }}{{ end }}
-{{- if $patches }}{{ $_ := set $kustomize "patches" $patches }}{{ end }}
-{{- $kustomize | toJson }}
+{{- $filled := include "fill" (dict "root" $root "path" $file) | fromYaml }}
+{{- range $i, $patch := $raw.patches }}
+{{-   if contains "${settings." (toJson $patch) }}
+{{-     $patch = index $filled.patches $i }}
+{{-     if or $patch.path (hasPrefix "-" (trim ($patch.patch | default "-"))) }}{{ fail (printf "%s: a patch with settings has to be inline and a strategic merge" $file) }}{{ end }}
+{{-     $patches = append $patches $patch }}
+{{-   end }}
+{{- end }}
+{{- $patches | toJson }}
 {{- end }}
