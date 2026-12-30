@@ -16,7 +16,7 @@
 #     enforced by the attached AgentgatewayPolicy (keycloak-jwt-policy.yaml).
 #   * infrastructure.parametersRef -> agentgateway-proxy (below): binds the
 #     proxy's admin/UI server (:15000) on the pod IP instead of localhost so the
-#     read-only UI can be published at https://agentgateway.dev.example.com
+#     read-only UI can be published at https://agentgateway.${settings.domain}
 #     (ui.yaml).
 # ---------------------------------------------------------------------------
 apiVersion: agentgateway.dev/v1alpha1

@@ -96,7 +96,7 @@ spec:
     jwtAuthentication:
       mode: Optional
       providers:
-        - issuer: https://iam.dev.example.com/realms/platform
+        - issuer: https://iam.${settings.domain}/realms/platform
           jwks:
             remote:
               url: http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs

@@ -36,6 +36,7 @@ metadata:
     # <env>-applicationsets app creates this ApplicationSet only after every
     # lower wave's rollout finished. Wave 2: needs keycloak; its CRDs are used by kagent, opensearch, jaeger, agentregistry.
     argocd.argoproj.io/sync-wave: "2"
+    platform.karchistrate.dev/requires: "keycloak,shared-infra"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: prod
@@ -57,65 +58,35 @@ spec:
           - name: prod-agentgateway-prereq
             namespace: agentgateway-system
             wave: "-2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/agentgateway/manifests/prereq
           - name: prod-agentgateway-crds
             namespace: agentgateway-system
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/agentgateway-crds
             releaseName: agentgateway-crds
           - name: prod-agentgateway-keycloak-client
             namespace: keycloak
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/agentgateway/manifests
             directoryInclude: keycloak-client.yaml
           - name: prod-agentgateway-ui-secrets
             namespace: agentgateway
             wave: "0"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/agentgateway/manifests
             directoryInclude: ui-secrets.yaml
           - name: prod-agentgateway-llm-egress-secrets
             namespace: agentgateway
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/agentgateway/manifests
             directoryInclude: llm-egress-secrets.yaml
           - name: prod-agentgateway-controller
             namespace: agentgateway-system
             wave: "1"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: helm
             chart: infrastructure/charts/agentgateway
             releaseName: agentgateway
@@ -123,44 +94,24 @@ spec:
           - name: prod-agentgateway-gateway
             namespace: agentgateway
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/agentgateway/manifests
             directoryInclude: gateway.yaml
           - name: prod-agentgateway-jwt-policy
             namespace: agentgateway
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/agentgateway/manifests
             directoryInclude: keycloak-jwt-policy.yaml
           - name: prod-agentgateway-ui
             namespace: agentgateway
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/agentgateway/manifests
             directoryInclude: ui.yaml
           - name: prod-agentgateway-llm-egress
             namespace: agentgateway
             wave: "2"
-            repoURL: https://github.com/karchistrate/karchistrate-platform.git
-            targetRevision: main
-            project: prod
-            server: https://kubernetes.default.svc
-            valuesRef: values
             type: path
             path: infrastructure/environments/prod/agentgateway/manifests
             directoryInclude: llm-egress.yaml
@@ -181,40 +132,3 @@ spec:
         automated: { enabled: true, prune: true, selfHeal: true }
         syncOptions: [CreateNamespace=true, ServerSideApply=true]
         retry: { limit: 100, backoff: { duration: 5s, factor: 2, maxDuration: 30s } }
-  templatePatch: |
-    metadata:
-      name: {{ .name }}
-      labels:
-        bootstrap.wave: "w{{ .wave }}"
-      annotations:
-        argocd.argoproj.io/sync-wave: "{{ .wave }}"
-    spec:
-      project: {{ .project }}
-      destination:
-        namespace: {{ .namespace }}
-      sources:
-        {{- if eq .type "helm" }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .chart }}
-          helm:
-            releaseName: {{ .releaseName }}
-            {{- if .valuesFile }}
-            valueFiles:
-              - $values/{{ .valuesFile }}
-            {{- end }}
-        {{- if .valuesFile }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          ref: {{ .valuesRef }}
-        {{- end }}
-        {{- else }}
-        - repoURL: {{ .repoURL }}
-          targetRevision: {{ .targetRevision }}
-          path: {{ .path }}
-          {{- if .directoryInclude }}
-          directory:
-            recurse: false
-            include: {{ .directoryInclude }}
-          {{- end }}
-        {{- end }}

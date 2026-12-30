@@ -11,11 +11,11 @@
 #
 # ISSUER vs JWKS (split-horizon aware):
 #   * issuer  — MUST match the token `iss`. Keycloak stamps its FRONTEND URL
-#     (hostname.hostname: iam.kind.karchistrate.dev in keycloak-instance.yaml), so tokens carry
-#     iss = https://iam.kind.karchistrate.dev/realms/platform.
+#     (hostname.hostname: iam.${settings.domain} in keycloak-instance.yaml), so tokens carry
+#     iss = https://iam.${settings.domain}/realms/platform.
 #   * jwks.remote.url — where agentgateway FETCHES the signing keys. We point it
 #     at the IN-CLUSTER Keycloak Service over plain HTTP
-#     (keycloak-service.keycloak.svc:8080) rather than https://iam.kind.karchistrate.dev. That
+#     (keycloak-service.keycloak.svc:8080) rather than https://iam.${settings.domain}. That
 #     avoids BOTH the self-signed kgateway dev cert (agentgateway could not
 #     chain-verify it) AND the split-horizon DNS rewrite the edge needs. In
 #     dev/prod, use the real CA-signed public JWKS URL.
@@ -46,7 +46,7 @@ spec:
       mcp:
         provider: Keycloak
       providers:
-        - issuer: https://iam.kind.karchistrate.dev/realms/platform
+        - issuer: https://iam.${settings.domain}/realms/platform
           # audiences: intentionally unset (any audience) for dev. In dev/prod
           # pin the expected audience(s) so a token minted for another service
           # is rejected here.

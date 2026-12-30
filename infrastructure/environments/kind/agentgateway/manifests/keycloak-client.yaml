@@ -140,6 +140,6 @@ spec:
     loginFlows:
       - STANDARD
     redirectUris:
-      - "https://agentgateway.kind.karchistrate.dev/oauth2/callback"
+      - "https://agentgateway.${settings.domain}/oauth2/callback"
     webOrigins:
-      - "https://agentgateway.kind.karchistrate.dev"
+      - "https://agentgateway.${settings.domain}"
