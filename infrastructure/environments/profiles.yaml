@@ -1,0 +1,11 @@
+# Profiles: named lists of products (docs/adr/0013). A profile deploys its products and everything
+# they need, by the annotation platform.karchistrate.dev/requires of their ApplicationSets.
+#
+# Its name goes where a product's goes, alone or with others:
+#   kind/scripts/quickstart.sh up light
+#   applicationSets.products: [light, kafka]      (infrastructure/bootstrap/README.md)
+# For one product and its needs you don't need a profile: applicationSets.products: [kagent].
+
+# Everything that needs neither Kafka nor OpenSearch, the two largest. The weekly run on a fresh
+# cluster has it (karchistrate-workloads, scripts/fresh-run.sh).
+light: [agentregistry, argo-workflows, polaris]

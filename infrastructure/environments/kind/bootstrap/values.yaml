@@ -5,9 +5,10 @@
 # It does NOT define products — those are explicit static ApplicationSets under
 # environments/kind/appsets/ (deployed by the root Application).
 #
-# Put per-env Argo CD overrides here (HA sizing, image tag, domain), plus which
-# subset of products to bootstrap (applicationSets.include below). What depends on
-# the installation (domain, registry, Git revision) is in ../settings.yaml.
+# Put per-env Argo CD overrides here (HA sizing, image tag). What depends on the
+# installation (domain, registry, Git revision) is in ../settings.yaml, and which
+# products it has is applicationSets.products there or in a file of
+# BOOTSTRAP_VALUES_EXTRA (infrastructure/bootstrap/README.md). Default: all.
 # ===========================================================================
 
 global:
@@ -19,15 +20,6 @@ global:
   image:
     repository: "${settings.registry}/argo-cd"
     tag: "v3.5.2"
-
-# Subset bootstrap — deploy only SOME products without deleting files. This env
-# realises the isolated three-tier identity stack: shared-infra (ESO) +
-# postgres (shared CNPG operator) + keycloak (operator + app + dedicated DB).
-# Empty/absent `include` = all files under appsets/ are deployed; add the
-# other product files back to the brace-list to bring them up too.
-applicationSets:
-  include: "{kind-shared-infra.yaml,kind-cert-manager.yaml,kind-postgres.yaml,kind-keycloak.yaml,kind-substrate.yaml,kind-agentgateway.yaml,kind-kagent.yaml,kind-kafka.yaml,kind-opensearch.yaml,kind-argo-workflows.yaml,kind-polaris.yaml,kind-spark.yaml,kind-clickhouse.yaml,kind-monitoring.yaml,kind-jaeger.yaml,kind-rustfs.yaml,kind-agentregistry.yaml}"
-  exclude: ""
 
 # AppProject destination namespaces for kind (must include argocd).
 project:

@@ -2,13 +2,15 @@
 # ---------------------------------------------------------------------------
 # Karchistrate platform on a local kind cluster, for anyone (QUICKSTART.md).
 #
-#   quickstart.sh up [--without <tier>[,<tier>...]] [--yes] [--skip-host-setup]
+#   quickstart.sh up [<product or profile>...] [--without <product>[,<product>...]]
+#                    [--yes] [--skip-host-setup]
 #       Check prerequisites and Docker resources, create the kind cluster, bootstrap
 #       Argo CD with the stranger-safe defaults (local CA, fresh databases, no owner
 #       tokens), add the managed /etc/hosts block and trust the local CA (sudo),
 #       wait for the apps, then print the URLs and the seeded login.
-#       --without drops optional tiers, plus every tier that needs them.
-#   quickstart.sh tiers                 list the tiers, their memory and dependencies
+#       Every product by default. With names, only those and everything they need;
+#       --without leaves products out, and every product that needs them.
+#   quickstart.sh products              list the products, their memory and needs, and the profiles
 #   quickstart.sh hosts [<ip>]          (re)write the /etc/hosts block [127.0.0.1]
 #   quickstart.sh teardown [--purge]    delete the cluster and the /etc/hosts block;
 #                                       --purge also deletes the persisted data and
@@ -42,39 +44,21 @@ LOCAL_MOUNT="$REPO_ROOT/local_mount"
 LOGIN_USER="platform-admin"
 
 die() { echo "Error: $*" >&2; exit 1; }
-usage() { sed -n '3,25p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '3,27p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
-# --- Tiers -------------------------------------------------------------------
-# One ApplicationSet each (infrastructure/environments/kind/appsets/).
-# Memory: observed working set on the owner's cluster, MiB. Needs: removing a
-# tier also removes every tier that needs it (soft needs too: a degraded
-# element stalls the later ApplicationSet waves).
-CORE_TIERS="shared-infra cert-manager postgres rustfs keycloak"
-CORE_MIB=9400 # the core tiers + kube-system, Argo CD and kgateway
-OPTIONAL_TIERS="agentgateway kafka monitoring argo-workflows polaris substrate kagent spark clickhouse opensearch jaeger agentregistry integrations"
-
-tier_mib() {
+# --- Products ----------------------------------------------------------------
+# One ApplicationSet each (infrastructure/environments/kind/appsets/), which also says what it needs.
+# Memory: observed working set on the owner's cluster, MiB.
+BASE_MIB=9400 # always there: Kubernetes, kgateway, Argo CD, and Keycloak with what it needs (the products with 0)
+product_mib() {
     case "$1" in
+        shared-infra | cert-manager | postgres | rustfs | keycloak) echo 0 ;;
         kafka) echo 4600 ;; opensearch) echo 4100 ;; monitoring) echo 2000 ;;
         substrate) echo 600 ;; spark) echo 500 ;; polaris) echo 400 ;;
         clickhouse) echo 1100 ;; argo-workflows | kagent) echo 300 ;; *) echo 100 ;;
     esac
 }
-tier_needs() {
-    case "$1" in
-        argo-workflows | polaris) echo "monitoring" ;;
-        substrate) echo "monitoring agentgateway" ;;
-        kagent) echo "substrate agentgateway" ;;
-        spark) echo "polaris argo-workflows kafka" ;;
-        clickhouse) echo "kafka monitoring polaris" ;;
-        opensearch) echo "kafka kagent agentgateway substrate" ;;
-        jaeger) echo "opensearch agentgateway" ;;
-        agentregistry) echo "kagent agentgateway substrate" ;;
-        integrations) echo "kagent opensearch" ;;
-        *) echo "" ;;
-    esac
-}
-tier_desc() {
+product_desc() {
     case "$1" in
         agentgateway) echo "AI/MCP gateway (LLM egress, JWT policies) + its UI" ;;
         kafka) echo "Strimzi Kafka with Keycloak OAuth" ;;
@@ -88,71 +72,106 @@ tier_desc() {
         opensearch) echo "OpenSearch + Dashboards (RAG, traces)" ;;
         jaeger) echo "Jaeger tracing UI" ;;
         agentregistry) echo "Agent Registry" ;;
-        integrations) echo "cross-tier wiring: RustFS console SSO, LLM egress keys" ;;
     esac
 }
-tier_url() {
+product_url() {
     case "$1" in
-        core) echo "https://cd.argo.$KIND_DOMAIN https://rustfs.$KIND_DOMAIN https://iam.$KIND_DOMAIN/realms/platform/account" ;;
-        agentgateway) echo "https://agentgateway.$KIND_DOMAIN" ;;
+        rustfs | agentgateway | kagent | spark | opensearch | jaeger | agentregistry) echo "https://$1.$KIND_DOMAIN" ;;
+        keycloak) echo "https://iam.$KIND_DOMAIN/realms/platform/account" ;;
         monitoring) echo "https://grafana.$KIND_DOMAIN" ;;
         argo-workflows) echo "https://workflows.argo.$KIND_DOMAIN" ;;
-        kagent) echo "https://kagent.$KIND_DOMAIN" ;;
-        spark) echo "https://spark.$KIND_DOMAIN" ;;
-        opensearch) echo "https://opensearch.$KIND_DOMAIN" ;;
-        jaeger) echo "https://jaeger.$KIND_DOMAIN" ;;
-        agentregistry) echo "https://agentregistry.$KIND_DOMAIN" ;;
-        *) echo "" ;;
     esac
 }
 in_list() { [[ " $2 " == *" $1 "* ]]; }
 
-# Sets REMOVED (space-separated) from a comma-separated --without list, plus the cascade.
-resolve_removed() {
-    local t n changed=1
-    REMOVED=""
-    REMOVED_WHY=""
-    for t in ${1//,/ }; do
-        in_list "$t" "$CORE_TIERS" && die "'$t' is a core tier and can't be removed (core: $CORE_TIERS)."
-        in_list "$t" "$OPTIONAL_TIERS" || die "unknown tier '$t' (see: $0 tiers)."
-        in_list "$t" "$REMOVED" || REMOVED="$REMOVED $t"
+# products [<values file>]: what the root Application deploys with it, in the order of the waves, one line each:
+# <product> <what it needs>...
+products() {
+    local file
+    local -a values=()
+    [[ -z "${SETTINGS_FILE:-}" ]] || values+=("$SETTINGS_FILE")
+    while IFS= read -r file; do [[ -z "$file" ]] || values+=("$file"); done < <(tr ':' '\n' <<<"${BOOTSTRAP_VALUES_EXTRA:-}")
+    [[ $# == 0 ]] || values+=("$1")
+    "$REPO_ROOT/scripts/staging/render-apps.sh" sets kind ${values[@]+"${values[@]}"} | yq -o json -I 0 'select(. != null) | .metadata' \
+        | jq -rs 'sort_by((.annotations["argocd.argoproj.io/sync-wave"] | tonumber), .name)[]
+            | "\(.name | ltrimstr("kind-")) \(.annotations["platform.karchistrate.dev/requires"] // "" | gsub("[, ]+"; " "))"'
+}
+selection() { printf 'applicationSets:\n  products: [%s]\n' "$1"; } # <products, comma-separated>
+
+# choose <products and profiles> <products to leave out>, both separated by commas. Sets
+#   ACTIVE     what gets deployed, as `products` prints it
+#   SELECTION  the products for the bootstrap; empty: what its values say, which is all of them by default
+choose() {
+    local tmp name need needs without=" ${2//,/ } " kept="" why=""
+    SELECTION=""
+    if [[ -n "${1//,/}" ]]; then
+        SELECTION="keycloak,$1" # you sign in with it
+        tmp="$(mktemp)"; selection "$SELECTION" >"$tmp"
+        ACTIVE="$(products "$tmp")" || { rm -f "$tmp"; exit 1; }
+        rm -f "$tmp"
+    else
+        ACTIVE="$(products)" || exit 1
+    fi
+    [[ -n "${2//,/}" ]] || return 0
+    for name in ${2//,/ }; do
+        grep -q "^$name " <<<"$ACTIVE" || die "there is no product '$name' to leave out (see: $0 products)."
     done
-    while ((changed)); do
-        changed=0
-        for t in $OPTIONAL_TIERS; do
-            in_list "$t" "$REMOVED" && continue
-            for n in $(tier_needs "$t"); do
-                if in_list "$n" "$REMOVED"; then
-                    REMOVED="$REMOVED $t"
-                    REMOVED_WHY="$REMOVED_WHY"$'\n'"  also removing $t (needs $n)"
-                    changed=1
-                    break
-                fi
-            done
+    # A product comes after all that it needs, so one pass finds everything that needs what is left out.
+    while read -r name needs; do
+        for need in $needs; do
+            if ! in_list "$name" "$without" && in_list "$need" "$without"; then
+                without="$without$name "
+                why="$why"$'\n'"  also without $name (needs $need)"
+            fi
         done
-    done
+        in_list "$name" "$without" || kept="$kept"$'\n'"$name $needs"
+    done <<<"$ACTIVE"
+    ! in_list keycloak "$without" || die "Keycloak and what it needs is always there: you sign in with it.$why"
+    [[ -z "$why" ]] || echo "Left out:$why"
+    ACTIVE="${kept#$'\n'}"
+    SELECTION="$(awk '{ print $1 }' <<<"$ACTIVE" | paste -sd, -)"
+}
+active() { awk '{ print $1 }' <<<"$ACTIVE"; }
+active_mib() {
+    local name sum=$BASE_MIB
+    for name in $(active); do sum=$((sum + $(product_mib "$name"))); done
+    echo "$sum"
 }
 
-list_tiers() {
-    local t
-    printf '%-15s %7s  %-38s %s\n' TIER "~MEMORY" "NEEDS" "WHAT"
-    printf '%-15s %7s  %-38s %s\n' core "$((CORE_MIB / 1024)) GiB" "-" "$CORE_TIERS (always on)"
-    for t in $OPTIONAL_TIERS; do
-        printf '%-15s %7s  %-38s %s\n' "$t" "$(awk -v m="$(tier_mib "$t")" 'BEGIN { printf "%.1f GiB", m / 1024 }')" \
-            "$(tier_needs "$t" | sed 's/^$/-/')" "$(tier_desc "$t")"
-    done
+list_products() {
+    local name needs need shown profile
+    choose "" ""
+    printf '%-15s %7s  %-50s %s\n' PRODUCT "~MEMORY" "NEEDS" "WHAT"
+    printf '%-15s %7s  %-50s %s\n' "(always)" "$(gib "$BASE_MIB")" "-" "Kubernetes, kgateway, Argo CD, and Keycloak with what it needs"
+    while read -r name needs; do
+        [[ "$(product_mib "$name")" != 0 ]] || continue
+        shown=""
+        for need in $needs; do [[ "$(product_mib "$need")" == 0 ]] || shown="$shown${shown:+ }$need"; done
+        printf '%-15s %7s  %-50s %s\n' "$name" "$(gib "$(product_mib "$name")")" "${shown:--}" "$(product_desc "$name")"
+    done <<<"$ACTIVE"
     echo
-    echo "Opt out with: $0 up --without <tier>[,<tier>...]  (e.g. --without kafka,opensearch saves ~10 GiB)"
+    while read -r profile needs; do
+        choose "$profile" ""
+        echo "Profile $profile: $needs, and what they need: $(gib "$(active_mib)")"
+    done < <(yq -r 'to_entries[] | .key + " " + (.value | join(" "))' "$REPO_ROOT/infrastructure/environments/profiles.yaml")
+    echo
+    echo "Only some:       $0 up <product or profile>...   (with everything they need, e.g. up kagent)"
+    echo "All but some:    $0 up --without <product>[,<product>...]   (and all that needs them)"
 }
+gib() { awk -v m="$1" 'BEGIN { printf "%.1f GiB", m / 1024 }'; }
 
 # --- Checks ------------------------------------------------------------------
-check_prereqs() {
+check_tools() { # <command>...
     local cmd missing=""
-    for cmd in docker kind kubectl helm yq jq openssl curl git; do
+    for cmd in "$@"; do
         command -v "$cmd" >/dev/null 2>&1 || missing="$missing $cmd"
     done
     [[ -z "$missing" ]] || die "missing tools:$missing (see QUICKSTART.md)."
     grep -q mikefarah <<<"$(yq --version 2>&1)" || die "yq must be mikefarah/yq v4 (https://github.com/mikefarah/yq), not the Python yq."
+}
+
+check_prereqs() {
+    check_tools docker kind kubectl helm yq jq openssl curl git
     docker info >/dev/null 2>&1 || die "Docker is not running (or this user can't reach it)."
 }
 
@@ -164,7 +183,7 @@ check_resources() {
     # Kafka/OpenSearch and startup peaks) is the limit, not the pods' requests.
     min_mib=$((need_mib * 13 / 10))
     rec_mib=$((need_mib * 9 / 5))
-    echo "Docker: $(((have_mib + 512) / 1024)) GiB memory, $ncpu CPUs. Selected tiers: ~$(((need_mib + 1023) / 1024)) GiB in use;" \
+    echo "Docker: $(((have_mib + 512) / 1024)) GiB memory, $ncpu CPUs. Selected products: ~$(((need_mib + 1023) / 1024)) GiB in use;" \
          "minimum $(((min_mib + 1023) / 1024)) GiB, recommended $(((rec_mib + 1023) / 1024)) GiB."
     # Docker Desktop reports about 1 GiB less than its setting (e.g. 40 GB -> 39.1 GiB).
     have_mib=$((have_mib + 1024))
@@ -172,14 +191,14 @@ check_resources() {
         if [[ "${QUICKSTART_FORCE:-0}" == "1" ]]; then
             echo "WARNING: below the minimum (QUICKSTART_FORCE=1); expect evictions and restarts."
         else
-            echo "Error: give Docker more memory (Docker Desktop: Settings > Resources), or drop tiers:" >&2
-            echo "       $0 tiers   (then up --without ...; QUICKSTART_FORCE=1 skips this check)" >&2
+            echo "Error: give Docker more memory (Docker Desktop: Settings > Resources), or install fewer products:" >&2
+            echo "       $0 products   (QUICKSTART_FORCE=1 skips this check)" >&2
             exit 1
         fi
     elif ((have_mib < rec_mib)); then
         echo "WARNING: below the recommended memory; the first sync may be slow."
     fi
-    ((ncpu >= 8)) || echo "WARNING: fewer than 8 CPUs (12+ recommended for every tier); the bootstrap will be slow."
+    ((ncpu >= 8)) || echo "WARNING: fewer than 8 CPUs (12+ recommended for every product); the bootstrap will be slow."
 }
 
 check_tokens() {
@@ -200,12 +219,9 @@ check_tokens() {
 
 # --- Steps -------------------------------------------------------------------
 write_overlay() {
-    local t files=""
     mkdir -p "$STATE_DIR"
-    for t in $REMOVED; do files="$files,kind-$t.yaml"; done
-    if [[ -n "$files" ]]; then
-        printf '# Written by kind/scripts/quickstart.sh: tiers opted out with --without.\napplicationSets:\n  exclude: "{%s}"\n' \
-            "${files#,}" > "$OVERLAY"
+    if [[ -n "$SELECTION" ]]; then
+        { echo "# Written by kind/scripts/quickstart.sh up."; selection "$SELECTION"; } >"$OVERLAY"
         export BOOTSTRAP_VALUES_EXTRA="${BOOTSTRAP_VALUES_EXTRA:+$BOOTSTRAP_VALUES_EXTRA:}$OVERLAY"
     else
         rm -f "$OVERLAY"
@@ -258,15 +274,13 @@ wait_for_apps() {
 }
 
 print_summary() {
-    local t url password
+    local name password
     password="$(kubectl -n keycloak get secret keycloak-local-vault -o jsonpath='{.data.platform-admin-password}' | base64 -d)"
     echo
     echo "=== Karchistrate is up ==="
     echo "Sign in with Keycloak as $LOGIN_USER / $password (generated for this cluster; see infrastructure/IDENTITIES.md)."
-    for t in core $OPTIONAL_TIERS; do
-        in_list "$t" "$REMOVED" && continue
-        for url in $(tier_url "$t"); do echo "  $url"; done
-    done
+    echo "  https://cd.argo.$KIND_DOMAIN"
+    for name in $(active); do product_url "$name" | sed 's/^/  /'; done
     echo "Argo CD break-glass admin password:"
     echo "  kubectl --kubeconfig $KUBECONFIG -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d"
     echo "kubectl: export KUBECONFIG=$KUBECONFIG"
@@ -274,7 +288,7 @@ print_summary() {
 }
 
 cmd_up() {
-    local without="" yes="" skip_hosts="" t need_mib
+    local wanted="" without="" yes="" skip_hosts="" answer
     while (($#)); do
         case "$1" in
             --without) [[ $# -ge 2 ]] || usage 1; without="$without,$2"; shift 2 ;;
@@ -282,22 +296,20 @@ cmd_up() {
             --yes | -y) yes=1; shift ;;
             --skip-host-setup) skip_hosts=1; shift ;;
             -h | --help) usage 0 ;;
-            *) usage 1 ;;
+            -*) usage 1 ;;
+            *) wanted="$wanted,$1"; shift ;;
         esac
     done
-    resolve_removed "$without"
-    [[ -z "$REMOVED_WHY" ]] || echo "Opt-outs:$REMOVED_WHY"
-    [[ -z "$REMOVED" ]] || echo "Not installing:$REMOVED"
-    need_mib=$CORE_MIB
-    for t in $OPTIONAL_TIERS; do in_list "$t" "$REMOVED" || need_mib=$((need_mib + $(tier_mib "$t"))); done
 
     check_prereqs
-    check_resources "$need_mib"
+    choose "${wanted#,}" "${without#,}"
+    echo "Products: $(active | paste -sd' ' -)"
+    check_resources "$(active_mib)"
     check_tokens
 
     if grep -qx "$CLUSTER_NAME" < <(kind get clusters 2>/dev/null) && [[ -z "$yes" ]]; then
-        read -r -p "kind cluster '$CLUSTER_NAME' exists and will be DELETED. Continue? [y/N] " t
-        [[ "$t" == [yY]* ]] || die "aborted."
+        read -r -p "kind cluster '$CLUSTER_NAME' exists and will be DELETED. Continue? [y/N] " answer
+        [[ "$answer" == [yY]* ]] || die "aborted."
     fi
 
     write_overlay
@@ -306,10 +318,8 @@ cmd_up() {
 
     [[ -n "$skip_hosts" ]] || host_setup
     wait_for_apps
-    if ! in_list keycloak "$REMOVED"; then
-        bash "$REPO_ROOT/scripts/bootstrap/sync-keycloak-realm.sh" kind \
-            || echo "WARNING: realm sync failed; re-run scripts/bootstrap/sync-keycloak-realm.sh kind"
-    fi
+    bash "$REPO_ROOT/scripts/bootstrap/sync-keycloak-realm.sh" kind \
+        || echo "WARNING: realm sync failed; re-run scripts/bootstrap/sync-keycloak-realm.sh kind"
     print_summary
     [[ -z "$skip_hosts" ]] || echo "Host setup skipped: run '$0 hosts' and 'kind/scripts/use-cluster.sh trust-ca' on the browser's machine."
 }
@@ -368,7 +378,7 @@ case "${1:-}" in
     up) shift; cmd_up "$@" ;;
     "" | -h | --help | help) usage 0 ;;
     -*) echo "Error: '$1' needs a command; did you mean: $0 up $*" >&2; exit 1 ;;
-    tiers) list_tiers ;;
+    products) check_tools helm yq jq; list_products ;;
     hosts) shift; cmd_hosts "$@" ;;
     teardown) shift; cmd_teardown "$@" ;;
     *) usage 1 ;;

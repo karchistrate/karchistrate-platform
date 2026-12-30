@@ -20,13 +20,6 @@ global:
     repository: "${settings.registry}/argo-cd"
     tag: "v3.5.2"
 
-# Deploy the full product set on dev. Empty include = ALL files under
-# appsets/; listed explicitly here for reviewability. Remove an entry to
-# hold a product back without deleting its file.
-applicationSets:
-  include: "{dev-shared-infra.yaml,dev-cert-manager.yaml,dev-postgres.yaml,dev-keycloak.yaml,dev-kafka.yaml,dev-substrate.yaml,dev-kagent.yaml,dev-agentgateway.yaml,dev-argo-workflows.yaml,dev-opensearch.yaml,dev-polaris.yaml,dev-spark.yaml,dev-clickhouse.yaml,dev-monitoring.yaml,dev-jaeger.yaml,dev-agentregistry.yaml}"
-  exclude: ""
-
 # AppProject destination namespaces for dev (must include argocd).
 project:
   destinationNamespaces:

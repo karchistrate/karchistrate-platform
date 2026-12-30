@@ -52,9 +52,6 @@ spec:
         {{- with .Values.applicationSets.products }}
         products:
           {{- toYaml . | nindent 10 }}
-        {{- else }}
-        include: {{ .Values.applicationSets.include | quote }}
-        exclude: {{ .Values.applicationSets.exclude | quote }}
         {{- end }}
         {{- with mergeOverwrite (deepCopy .Values.applicationSets.databases) ($values.databases | default dict) }}
         databases:
