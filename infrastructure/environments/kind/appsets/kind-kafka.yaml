@@ -10,10 +10,6 @@
 #                         renders it only when the monitoring tier's CRDs exist
 # The wave-2 elements are optional integrations (platform P8): without the
 # monitoring tier they degrade only themselves, never the cluster.
-#
-# Branch: each element's `targetRevision` is `main`. To track a pushed branch,
-# either edit them or let scripts/bootstrap/deploy-argo-cd.sh rewrite them via
-# ARGOCD_TARGET_REVISION=<branch>.
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
