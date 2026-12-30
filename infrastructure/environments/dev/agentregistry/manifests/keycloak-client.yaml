@@ -6,13 +6,13 @@
 #
 #   agentregistry      CONFIDENTIAL, STANDARD flow — browser SSO through
 #                      agentregistry-oauth2-proxy at
-#                      https://agentregistry.dev.example.com. Its secret comes from the
+#                      https://agentregistry.${settings.domain}. Its secret comes from the
 #                      SAME AWS Secrets Manager property oauth2-proxy reads
-#                      (karchistrate-dev/agentregistry oidc-client-secret) through
+#                      (${settings.namePrefix}/agentregistry oidc-client-secret) through
 #                      the shared `aws-secrets-manager` ClusterSecretStore.
 #   agentregistry-cli  PUBLIC, DEVICE flow — `arctl` users obtain a token with
 #                      scripts/agentregistry/agentregistry-token.sh
-#                      https://iam.dev.example.com/realms/platform.
+#                      https://iam.${settings.domain}/realms/platform.
 #                      scripts/bootstrap/sync-keycloak-realm.sh dev enables
 #                      the device grant (the operator ignores DEVICE).
 #
@@ -41,7 +41,7 @@ spec:
         conversionStrategy: Default
         decodingStrategy: None
         metadataPolicy: None
-        key: karchistrate-dev/agentregistry
+        key: ${settings.namePrefix}/agentregistry
         property: oidc-client-secret
 ---
 apiVersion: k8s.keycloak.org/v2alpha1
@@ -56,7 +56,7 @@ spec:
   client:
     displayName: Agent Registry
     enabled: true
-    appUrl: "https://agentregistry.dev.example.com"
+    appUrl: "https://agentregistry.${settings.domain}"
     auth:
       method: client-secret
       secretRef:
@@ -65,9 +65,9 @@ spec:
     loginFlows:
       - STANDARD
     redirectUris:
-      - "https://agentregistry.dev.example.com/oauth2/callback"
+      - "https://agentregistry.${settings.domain}/oauth2/callback"
     webOrigins:
-      - "https://agentregistry.dev.example.com"
+      - "https://agentregistry.${settings.domain}"
 ---
 apiVersion: k8s.keycloak.org/v2alpha1
 kind: KeycloakOIDCClient

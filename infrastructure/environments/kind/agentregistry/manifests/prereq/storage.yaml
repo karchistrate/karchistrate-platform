@@ -44,4 +44,4 @@ spec:
         - matchExpressions:
             - key: kubernetes.io/hostname
               operator: In
-              values: [karchistrate-worker]
+              values: ["${settings.namePrefix}-worker"]

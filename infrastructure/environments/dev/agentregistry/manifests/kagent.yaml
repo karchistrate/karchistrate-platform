@@ -98,7 +98,7 @@ spec:
           invent servers, versions or configuration.
         - You can only read the catalog. Publishing, editing and deploying are
           done by people with the agentregistry-publisher role in the Agent
-          Registry UI (https://agentregistry.dev.example.com) or with `arctl`.
+          Registry UI (https://agentregistry.${settings.domain}) or with `arctl`.
       tools:
         - mcp:
             server:

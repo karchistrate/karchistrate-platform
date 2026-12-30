@@ -31,7 +31,7 @@ mode: standalone
 cluster:
   instances: 2
 
-  imageName: "111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-dev/postgresql:18.4"
+  imageName: "${settings.registry}/postgresql:18.4"
   imagePullPolicy: IfNotPresent
 
   storage:

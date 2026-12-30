@@ -29,8 +29,8 @@ fullnameOverride: agentregistry
 
 image:
   # ECR mirror (images/agentregistry/images.yaml); tag pinned explicitly.
-  registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com
-  repository: karchistrate-prod
+  registry: ${settings.registryHost}
+  repository: ${settings.registryPath}
   name: agentregistry-server
   tag: "v0.4.0"
   pullPolicy: IfNotPresent
