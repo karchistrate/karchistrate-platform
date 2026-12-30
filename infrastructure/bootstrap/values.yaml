@@ -66,6 +66,8 @@ applicationSets:
   # Which products to deploy, e.g. [kagent]: these and everything they need. A name can also
   # be a profile (infrastructure/environments/profiles.yaml). Empty = every product.
   products: []
+  # Where these values come from (deploy-argo-cd.sh, dev and prod).
+  configuration: []
   # The first archive of each database (deploy-argo-cd.sh). What the cluster has wins.
   databases: {}
 

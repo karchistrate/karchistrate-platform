@@ -19,6 +19,11 @@
           "type": "array",
           "items": { "type": "string" }
         },
+        "configuration": {
+          "description": "Where the settings and the selection come from: <repo>@<commit>:<path>. Written by deploy-argo-cd.sh.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "databases": { "type": "object" }
       }
     }
