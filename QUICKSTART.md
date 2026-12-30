@@ -27,7 +27,7 @@ project owner. It runs on macOS (Docker Desktop) and Linux, on arm64 and amd64.
 git clone https://github.com/karchistrate/karchistrate-platform.git
 cd karchistrate-platform
 export OPENAI_API_KEY=<key>      # optional: kagent's OpenAI models stay unavailable without it
-kind/scripts/quickstart.sh up    # 30–60 min; deletes an existing cluster named karchistrate (asks first)
+kind/scripts/quickstart.sh up    # 30–60 min; deletes an existing cluster of the same name (asks first)
 ```
 
 At the end it prints the URLs and the password of **`platform-admin`**, a kind-only test user that is an admin in every
@@ -68,14 +68,30 @@ kind/scripts/quickstart.sh up --without monitoring        # leaves only the core
 The opt-outs are saved to `~/.local/state/karchistrate/quickstart-values.yaml` and layered onto the bootstrap chart
 (`BOOTSTRAP_VALUES_EXTRA`). To add a tier back, run the quick start again without it in `--without`.
 
+## Your own domain
+
+The domain, the cluster's name, the image registry and the Git repository are in one settings file. Copy it, change what you need, and
+export its path. Nothing in the repository changes:
+
+```bash
+cp infrastructure/environments/kind/settings.yaml ~/my-platform.yaml   # e.g. domain: lab.example.test, namePrefix: lab
+export SETTINGS_FILE=~/my-platform.yaml                                # for every script, not only this one
+kind/scripts/quickstart.sh up                                          # https://kagent.lab.example.test
+```
+
+* `domain` needs at least two parts. It doesn't have to exist: the script maps the names in `/etc/hosts`, and the local CA signs them.
+* `namePrefix` names the kind cluster. Two clusters can't run at the same time, because both need ports 80 and 443.
+* Change `repoURL` for a fork, and `registry` if you mirror the images yourself.
+* Pick them before the first `up`: that is when the certificate and the names inside the cluster are made.
+
 ## How it works
 
-* **Hostnames.** The platform always uses `*.kind.karchistrate.dev`. Public DNS points those names at the project
+* **Hostnames.** The default domain is `kind.karchistrate.dev`. Public DNS points its names at the project
   owner's LAN, so the script adds a managed block to your `/etc/hosts` (`# BEGIN karchistrate` … `# END karchistrate`)
   that maps them to `127.0.0.1`, and checks that they resolve before it prints the URLs. Inside the cluster, CoreDNS
-  sends `iam.kind.karchistrate.dev` to the gateway.
+  sends `iam.<domain>` to the gateway.
 * **TLS.** `.dev` is HSTS-preloaded, so browsers won't let you click through a bad certificate. A CA generated on
-  your machine (`~/.local/state/karchistrate/tls/ca.crt`, name-constrained to `kind.karchistrate.dev`) signs the
+  your machine (`~/.local/state/karchistrate/tls/ca.crt`, name-constrained to your domain) signs the
   gateway certificate. The script adds it to your OS trust store, and every SSO client in the cluster trusts it too.
 * **Data.** Databases start empty. Persistent volumes live in `local_mount/` in your clone. Every database archives
   to the in-cluster RustFS (`local_mount/rustfs-data`), so a rebuild restores them; `teardown --purge` starts over.

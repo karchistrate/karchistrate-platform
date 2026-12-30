@@ -151,7 +151,7 @@ recovered only with one Keycloak instance instead of two. So the rest of the pro
 * One chart renders most Applications (102 of 161 on kind are raw manifests), so a mistake in a template reaches all of them, and CI shows what a PR changes
   (1.0b). A change that renders the same doesn't make them OutOfSync: Argo CD compares manifests, not files. So `ignoreDifferences` isn't needed, and
   it would hide real changes.
-* Whatever edits a generated Application by hand is undone by the next merge. Kafka's Cruise Control switch does that today, so 1.0b makes it a value of
+* Whatever edits a generated Application by hand is undone by the next merge. Kafka's Cruise Control switch did that, so 1.0b made it a value of
   the root Application.
 * A changed setting or selection needs `deploy-argo-cd.sh`, not only a merge. ADR 0002 accepted this for the list.
 * **A product that leaves the selection is deleted with its data, but only after somebody has confirmed it:** the chart sets `Prune=confirm` on every
@@ -167,8 +167,8 @@ recovered only with one Keycloak instance instead of two. So the rest of the pro
 * **A cluster from before this ADR has to move before the first converted product is merged:** run `deploy-argo-cd.sh` from the branch, with
   `ARGOCD_TARGET_REVISION=<branch>`, merge, and run it again without. Otherwise its Applications read kagent's files from `main` as they are. Later
   conversions need nothing.
-* `infrastructure/products/` is outside of the chart, so its files can't have settings. The Keycloak operator has an image there and gets a Kustomize
-  folder in 1.0b.
+* `infrastructure/products/` is outside of the chart, so its files can't have settings. The Keycloak operator has an image there, and got a Kustomize
+  folder in each environment (1.0b).
 * CI (1.0b) fails on a literal domain, account, registry or Git URL outside of the settings, renders every environment with a made-up installation,
   and compares `requires` with what the manifests use.
 

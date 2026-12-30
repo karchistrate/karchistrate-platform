@@ -218,7 +218,7 @@ charts:
 # NOTE — Keycloak has NO Helm chart. The Keycloak Operator ships as a single
 # raw install manifest, VENDORED at
 #   infrastructure/products/keycloak/operator/keycloak-operator.yaml
-# and delivered through environments/<env>/keycloak/manifests/operator, which sets the registry (no
+# and delivered by the kind-keycloak ApplicationSet as a `type: path` source (no
 # `charts:` entry here, and mirror-charts.sh does not touch it). Its images ARE
 # tracked/mirrored normally (images/keycloak-operator, images/keycloak). Bump
 # the operator by re-running scripts/staging/vendor-keycloak-operator.sh (renders

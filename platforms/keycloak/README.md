@@ -33,7 +33,8 @@ vendored manifest and deliver it as a `type: path` ApplicationSet element:
 
 ```
 infrastructure/products/keycloak/operator/keycloak-operator.yaml   # v26.7.3, generated
-scripts/staging/vendor-keycloak-operator.sh                        # regenerates it
+infrastructure/environments/<env>/keycloak/manifests/operator/     # its images, from this installation's registry
+scripts/staging/vendor-keycloak-operator.sh                        # regenerates the first, sets the version in the second
 ```
 
 This is the **"operator without a Helm chart"** archetype now documented in
@@ -44,7 +45,7 @@ are still tracked/mirrored like any other product
 [images/keycloak](../../infrastructure/images/keycloak/images.yaml)). The
 vendoring script renders the **cluster-wide** kustomize base (so the operator in
 `keycloak-system` can watch the *separate* `keycloak` namespace) and applies the
-repo conventions (namespace, `WATCH_NAMESPACE`, GHCR image mirror,
+repo conventions (namespace, `WATCH_NAMESPACE`,
 `imagePullPolicy`) as **kustomize transforms** — never hand edits — so upgrades
 stay reproducible. See [UPGRADING.md](../../infrastructure/UPGRADING.md).
 

@@ -22,18 +22,22 @@ SETTINGS_FILE=~/my-platform.yaml scripts/bootstrap/deploy-argo-cd.sh kind
 ```
 
 A file says `${settings.domain}` where the domain belongs. How it gets in:
-[ADR 0013](../../docs/adr/0013-installation-settings-and-product-dependencies.md). **Only kagent is converted yet.** The others
-still have the default domain, registry and node names in their files, so another domain works from step 1.0b on.
+[ADR 0013](../../docs/adr/0013-installation-settings-and-product-dependencies.md). Scripts take the settings from the same file
+with [`scripts/lib/settings.sh`](../../scripts/lib/settings.sh), which honours `SETTINGS_FILE` too. So export it for every script.
 
 After a change of the settings, run the script again. To see what it does first, without a cluster:
 `scripts/staging/render-apps.sh kind <out dir>`.
 
 Argo CD itself is **not** managed by Argo CD: a merged change to `environments/<env>/bootstrap/values.yaml`
 (for example an `argocd-cm` setting) takes effect only when this chart is applied again. Re-run
-`deploy-argo-cd.sh`, or only its `helm upgrade --install argocd infrastructure/bootstrap -n argocd -f
-infrastructure/environments/<env>/bootstrap/values.yaml -f infrastructure/environments/<env>/settings.yaml --wait` step,
-adding `-f` for each file in `BOOTSTRAP_VALUES_EXTRA` (check the change first: diff `helm get manifest argocd -n argocd` against
-`helm template`).
+`deploy-argo-cd.sh` with the same variables as before. To check the change first, compare `helm get manifest argocd -n argocd` with
+
+```
+helm template argocd infrastructure/bootstrap -n argocd -f infrastructure/environments/<env>/settings.yaml \
+  -f <(SETTINGS_ENVIRONMENT=<env> scripts/lib/settings.sh fill infrastructure/environments/<env>/bootstrap/values.yaml)
+```
+
+Helm can't fill settings into a subchart's values, so the script does. The chart refuses a file that nobody has filled in.
 
 ## What it renders
 
@@ -105,8 +109,7 @@ values file) or `path` (raw manifests or a Kustomize folder).
   upgrade without it drops the overlay.
 - **Name the products you want** (`applicationSets.products: [kagent]`, in a file for
   `BOOTSTRAP_VALUES_EXTRA`): they and all that they need are deployed, by the annotation
-  `platform.karchistrate.dev/requires` on each ApplicationSet. Only kagent has it yet, so this
-  is not complete before step 1.0b (cert-manager is missing). `quickstart.sh` uses it from step 1.0c.
+  `platform.karchistrate.dev/requires` on each ApplicationSet. `quickstart.sh` uses it from step 1.0c.
 - **Pick a branch:** `ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind`,
   or `revision` in the settings. The root Application follows it, and pins every Application
   to the commit that it finds there.

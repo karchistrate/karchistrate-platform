@@ -141,7 +141,6 @@ alternative.
    - the shared static `template` (copy verbatim). The Git URL, the revision, the
      sources and the `templatePatch` are added by the chart in
      [`environments/templates/`](environments/templates/_sources.tpl), so leave them out.
-     Older files still have them; they are ignored, and go in step 1.0b.
 
    **What depends on the installation is a setting, not text:** write
    `${settings.domain}`, `${settings.registry}`, `${settings.namePrefix}` in values files,
@@ -149,12 +148,21 @@ alternative.
    [`environments/kind/settings.yaml`](environments/kind/settings.yaml), and for AWS
    [`environments/dev/settings.yaml`](environments/dev/settings.yaml). `{{ }}` and other
    `${...}` in your files stay as they are. [`kagent`](environments/kind/kagent) is the
-   example. Files under `products/` can't have settings.
+   example. Files under `products/` can't have settings; if an image is there, override it in a Kustomize folder of the
+   environment ([Keycloak's operator](environments/kind/keycloak/manifests/operator/kustomization.yaml)). A script reads them with
+   [`scripts/lib/settings.sh`](../scripts/lib/settings.sh): `setting domain`, or `fill <file>` for a file that has them.
 
    **Say what the product needs** in an annotation next to its wave:
    `platform.karchistrate.dev/requires: "keycloak,shared-infra"`. These are the products whose CRDs,
    namespaces or Services it can't start without. What it uses only if it is there, such as
-   jaeger for traces, doesn't belong in it.
+   jaeger for traces, doesn't belong in it. All of them have to be in an earlier wave than the product, otherwise the chart fails.
+
+   **Check both,** as CI does (`render.yml`):
+
+   ```bash
+   scripts/staging/check-installation.py names          # no domain, account, registry or repo URL outside of the settings files
+   scripts/staging/check-installation.py render kind    # the same for a made-up installation, and requires against the manifests
+   ```
 
   Waves: `-2` prereq, `0` operator/CRDs + `*-secrets` (ExternalSecret), `1`
   dependent workloads. Put the operator in its system namespace and the
@@ -825,7 +833,8 @@ finished app to `ResourceReleased`), re-run
 `scripts/bootstrap/deploy-argo-cd.sh <env>`, and test offline:
 
 ```bash
-helm template bs infrastructure/bootstrap -f infrastructure/environments/kind/bootstrap/values.yaml \
+helm template bs infrastructure/bootstrap -f infrastructure/environments/kind/settings.yaml \
+    -f <(scripts/lib/settings.sh fill infrastructure/environments/kind/bootstrap/values.yaml) \
   | yq 'select(.kind=="ConfigMap" and .metadata.name=="argocd-cm")' > /tmp/argocd-cm.yaml
 argocd admin settings resource-overrides health my-cr.yaml --argocd-cm-path /tmp/argocd-cm.yaml
 ```
