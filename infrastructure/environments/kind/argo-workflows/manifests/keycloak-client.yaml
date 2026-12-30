@@ -88,6 +88,6 @@ spec:
     loginFlows:
       - STANDARD
     redirectUris:
-      - "https://workflows.argo.kind.karchistrate.dev/argo-workflows/oauth2/callback"
+      - "https://workflows.argo.${settings.domain}/argo-workflows/oauth2/callback"
     webOrigins:
-      - "https://workflows.argo.kind.karchistrate.dev"
+      - "https://workflows.argo.${settings.domain}"

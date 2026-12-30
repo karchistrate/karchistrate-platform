@@ -3,12 +3,12 @@
 #
 # The argo-events controller turns this into a Deployment + Service named
 # `<name>-eventsource-svc` (webhook-eventsource-svc:12000), the backend of the
-# `argo-events-webhook` HTTPRoute (networking.yaml, events.dev.example.com).
+# `argo-events-webhook` HTTPRoute (networking.yaml, events.${settings.domain}).
 # Events are published to the `default` EventBus (eventbus.yaml); a Sensor is
 # needed to turn them into Workflows.
 #
 # Requests must carry `Authorization: Bearer <token>`. ESO materialises the
-# token from AWS Secrets Manager `karchistrate-dev/argo-workflows` (key
+# token from AWS Secrets Manager `${settings.namePrefix}/argo-workflows` (key
 # `webhook-token`) — add that property before syncing.
 # ---------------------------------------------------------------------------
 ---
@@ -32,7 +32,7 @@ spec:
   data:
     - secretKey: token
       remoteRef:
-        key: karchistrate-dev/argo-workflows
+        key: ${settings.namePrefix}/argo-workflows
         property: webhook-token
 ---
 apiVersion: argoproj.io/v1alpha1

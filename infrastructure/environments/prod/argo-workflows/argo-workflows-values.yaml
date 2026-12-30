@@ -24,16 +24,16 @@ workflow:
 crds:
   upgradeJob:
     image:
-      registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com
-      repository: karchistrate-prod/argo-workflows-crdinstaller
+      registry: ${settings.registry}
+      repository: argo-workflows-crdinstaller
       tag: "v4.1.0"
 
 singleNamespace: false
 
 controller:
   image:
-    registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com
-    repository: karchistrate-prod/workflow-controller
+    registry: ${settings.registry}
+    repository: workflow-controller
     tag: "v4.1.0"
   metricsConfig:
     enabled: true
@@ -95,14 +95,14 @@ controller:
 
 executor:
   image:
-    registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com
-    repository: karchistrate-prod/argoexec
+    registry: ${settings.registry}
+    repository: argoexec
     tag: "v4.1.0"
 
 server:
   image:
-    registry: 111122223333.dkr.ecr.us-east-1.amazonaws.com
-    repository: karchistrate-prod/argocli
+    registry: ${settings.registry}
+    repository: argocli
     tag: "v4.1.0"
   baseHref: /argo-workflows/
   # Scope the UI/API to argo-workflows-system (the only workflowNamespace); the SSO
@@ -132,7 +132,7 @@ server:
   sso:
     enabled: true
     # Keycloak's public frontend URL (CA-signed cert, no skip-verify).
-    issuer: https://iam.example.com/realms/platform
+    issuer: https://iam.${settings.domain}/realms/platform
     clientId:
       name: argo-server-sso
       key: client-id
@@ -140,7 +140,7 @@ server:
       name: argo-server-sso
       key: client-secret
     # baseHref path + /oauth2/callback; the HTTPRoute strips /argo-workflows.
-    redirectUrl: https://workflows.example.com/argo-workflows/oauth2/callback
+    redirectUrl: https://workflows.${settings.domain}/argo-workflows/oauth2/callback
     rbac:
       # Map users to ServiceAccounts via rbac-rule annotations (manifests/sso.yaml).
       enabled: true
@@ -171,9 +171,9 @@ useStaticCredentials: false
 artifactRepository:
   archiveLogs: false
   s3:
-    bucket: karchistrate-prod-argo-workflows-artifacts
+    bucket: ${settings.namePrefix}-argo-workflows-artifacts
     endpoint: s3.amazonaws.com
-    region: us-east-1
+    region: ${settings.aws.region}
     insecure: false
     useSDKCreds: true
     encryptionOptions:
