@@ -27,7 +27,7 @@
 # dashboard ConfigMaps) need the CRDs from this tier and carry
 # `release: kube-prometheus-stack`.
 #
-# CROSS-TIER PREREQUISITES (keep these files in applicationSets.include):
+# CROSS-TIER PREREQUISITES (`requires` below names the ones it can't do without):
 #   - kind-postgres.yaml       CloudNativePG operator (grafana-db)
 #   - kind-shared-infra.yaml   External Secrets Operator
 #   - kind-cert-manager.yaml   ClusterIssuer platform-internal-ca (webhook cert)

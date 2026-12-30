@@ -32,7 +32,7 @@
 # health) gate the cluster; the OpenSearchCluster Lua health check
 # (bootstrap/values.yaml) gates the config Job until the cluster is RUNNING.
 #
-# CROSS-TIER PREREQUISITES (keep these files in applicationSets.include):
+# CROSS-TIER PREREQUISITES (`requires` below names the ones it can't do without):
 #   - kind-cert-manager.yaml   ClusterIssuer platform-internal-ca, CA bundle,
 #                              cert-manager CRDs (operator webhook cert)
 #   - kind-keycloak.yaml       realm `platform` (Dashboards SSO, JWT authn)

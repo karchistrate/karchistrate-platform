@@ -528,8 +528,7 @@ kagent is a static ApplicationSet reconciled by the self-managed
 `kind-applicationsets` root. Every element uses the privileged `kind` AppProject;
 the `kagent` and `kagent-system` namespaces are whitelisted in
 [environments/kind/bootstrap/values.yaml](../../infrastructure/environments/kind/bootstrap/values.yaml)
-`project.destinationNamespaces`, and the product file is in the
-`applicationSets.include` set.
+`project.destinationNamespaces`.
 
 ### Sync-wave ordering (RollingSync)
 
@@ -550,8 +549,8 @@ RollingSync gates the controller (wave 3) behind the DB identities (wave 2) and
 the wave-0 ExternalSecrets. **Cross-tier**: the controller needs the substrate
 API and actor-JWT issuer at startup, and the WorkerPool needs substrate's CRDs —
 RollingSync cannot order across ApplicationSets, so those elements retry with
-backoff until the `substrate` tier is Healthy (keep both files in
-`applicationSets.include`). The opensearch tier's Agent likewise waits for the
+backoff until the `substrate` tier is Healthy (kagent names it in its
+`requires`). The opensearch tier's Agent likewise waits for the
 Harness.
 
 ### Migrating an existing 0.9 install
@@ -650,8 +649,8 @@ scripts/bootstrap/deploy-kagent.sh                        # standalone vault see
 
 ## Deploy
 
-kagent ships with the environment's normal bootstrap (it is in the kind
-`applicationSets.include` set):
+kagent ships with the environment's normal bootstrap. For kagent and only what it
+needs: `kind/scripts/quickstart.sh up kagent`.
 
 ```bash
 export OPENAI_API_KEY=sk-...

@@ -127,7 +127,7 @@ infrastructure/
       bootstrap/
         values.yaml           # per-env overlay for the bootstrap chart:
                               #   AppProject destinationNamespaces, additionalProjects,
-                              #   applicationSets include/exclude, Argo CD sizing
+                              #   Argo CD sizing
       postgres/
         operator-values.yaml
         manifests/
@@ -349,7 +349,7 @@ generator (one element per component) and a `RollingSync` strategy (sync-wave
 ordering). The chart adds what is the same everywhere: each component Application's
 sources (vendored chart with its values, or a `manifests/` path) and the `templatePatch`. Toggle a product by
 adding/removing/commenting its file, or scope a subset via
-`applicationSets.include`/`exclude` in `environments/<env>/bootstrap/values.yaml`.
+`applicationSets.products` next to the settings.
 See [bootstrap/README.md](bootstrap/README.md) and
 [ADDING-A-PRODUCT.md](ADDING-A-PRODUCT.md).
 

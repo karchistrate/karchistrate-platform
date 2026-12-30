@@ -155,7 +155,7 @@ recovered only with one Keycloak instance instead of two. So the rest of the pro
 * A changed setting or selection needs `deploy-argo-cd.sh`, not only a merge. ADR 0002 accepted this for the list.
 * **A product that leaves the selection is deleted with its data, but only after somebody has confirmed it:** the chart sets `Prune=confirm` on every
   ApplicationSet. Until then the root Application deploys nothing else, not even later commits. `deploy-argo-cd.sh` says what it waits for, and how to
-  confirm or keep the product. A name in `products`, `include` or `exclude` that doesn't exist is an error, which the script reports before it changes anything.
+  confirm or keep the product. A name in `products` that doesn't exist is an error, which the script reports before it changes anything.
 * The root Application has Helm's `resource-policy: keep`. Whoever deletes it deletes every product with its data. The bootstrap from before this
   ADR does so on a running cluster when `ARGOCD_TARGET_REVISION` is set: it turns the root Application off, and Helm deletes it. That happened on a
   throwaway cluster in this step. With `keep`, the same command deleted nothing.

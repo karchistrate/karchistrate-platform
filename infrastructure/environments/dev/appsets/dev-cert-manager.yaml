@@ -13,8 +13,7 @@
 #
 # CROSS-TIER: this is a SHARED platform service. opensearch (and any future TLS
 # consumer) issues from ClusterIssuer `platform-internal-ca` and trusts the
-# `platform-ca-bundle` ConfigMap — keep dev-cert-manager.yaml in
-# applicationSets.include whenever opensearch is deployed.
+# `platform-ca-bundle` ConfigMap, so it names cert-manager in its `requires`.
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet

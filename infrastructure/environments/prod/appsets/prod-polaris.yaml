@@ -22,7 +22,7 @@
 #   wave  4  monitoring   Grafana dashboard (metrics: chart ServiceMonitor;
 #                         needs the CRDs from prod-monitoring.yaml)
 #
-# CROSS-TIER PREREQUISITES (keep these files in applicationSets.include):
+# CROSS-TIER PREREQUISITES (`requires` below names the ones it can't do without):
 #   - prod-postgres.yaml       CloudNativePG operator (polaris-db)
 #   - prod-shared-infra.yaml   External Secrets Operator
 #   - prod-keycloak.yaml       realm `platform` (JWT validation; polaris-* roles)

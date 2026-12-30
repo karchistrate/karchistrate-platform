@@ -244,7 +244,7 @@ not run anything; they get onboarded by namespace (collector allow-list) and
 export to the shared endpoint. Teams needing isolation would get Jaeger
 multi-tenancy (tenant header, §10) before a second Jaeger.
 
-**Cross-tier prerequisites** (keep in `applicationSets.include`):
+**Cross-tier prerequisites** (`requires` in its ApplicationSet):
 `<env>-opensearch.yaml` (Jaeger exits at startup if OpenSearch is unreachable),
 `<env>-cert-manager.yaml`, `<env>-shared-infra.yaml` (ESO),
 `<env>-keycloak.yaml`. Optional: `<env>-monitoring.yaml`,

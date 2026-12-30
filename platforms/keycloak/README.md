@@ -673,8 +673,7 @@ infrastructure/
 
 ## Deploy
 
-Keycloak ships with the environment's normal bootstrap (it is in the kind
-`applicationSets.include` set):
+Keycloak ships with the environment's normal bootstrap:
 
 ```bash
 scripts/bootstrap/deploy-argo-cd.sh kind    # one-time; then GitOps takes over

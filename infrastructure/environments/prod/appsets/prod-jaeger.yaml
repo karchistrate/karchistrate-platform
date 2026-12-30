@@ -29,7 +29,7 @@
 # runtimes, kagent/values.yaml config.telemetry / runtimeDefaults.telemetry),
 # substrate (substrate-values.yaml + atelet-values.yaml `otel`).
 #
-# CROSS-TIER PREREQUISITES (keep these files in applicationSets.include):
+# CROSS-TIER PREREQUISITES (`requires` below names the ones it can't do without):
 #   - prod-opensearch.yaml     platform-shared cluster + roles
 #                              platform_jaeger_write/_read, ISM retention
 #                              platform-jaeger-retention, NetworkPolicy
