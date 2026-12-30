@@ -10,6 +10,9 @@ metadata:
     strimzi.io/cluster: kafka
 spec:
   replicas: 3
+  # Without it the heap may grow to a quarter of the machine. A broker of this
+  # cluster needs about 200 MiB.
+  jvmOptions: {"-Xms": 512m, "-Xmx": 512m}
   roles:
     - controller
     - broker
