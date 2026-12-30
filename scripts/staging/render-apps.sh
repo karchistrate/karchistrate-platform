@@ -57,7 +57,11 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 # --- the ApplicationSets --------------------------------------------------
 if [[ -f "$CHART/Chart.yaml" ]]; then
   # The root Application of the bootstrap chart has the values that Argo CD renders them with.
-  helm template argocd "$ROOT/infrastructure/bootstrap" -n argocd "${VALUES[@]}" --set argo-cd.enabled=false \
+  # Without its subchart, which a new clone doesn't have in charts/ yet.
+  cp -R "$ROOT/infrastructure/bootstrap" "$TMP/bootstrap"
+  rm -rf "$TMP/bootstrap/charts" "$TMP/bootstrap/Chart.lock"
+  yq -i 'del(.dependencies)' "$TMP/bootstrap/Chart.yaml"
+  helm template argocd "$TMP/bootstrap" -n argocd "${VALUES[@]}" \
     -s templates/applicationsets-app.yaml | yq '.spec.source.helm.valuesObject' >"$TMP/root-values.yaml"
   helm template applicationsets "$CHART" -n argocd -f "$TMP/root-values.yaml" >"$TMP/sets.yaml"
 else
