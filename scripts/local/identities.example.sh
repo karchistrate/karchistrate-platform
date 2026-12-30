@@ -73,7 +73,10 @@ REALM="${REALM:-platform}"
 NS="${KC_NAMESPACE:-keycloak}"
 READY_TIMEOUT="${READY_TIMEOUT:-300}"
 RESET_PASSWORDS="${RESET_PASSWORDS:-0}"
-POLARIS_URL="${POLARIS_URL:-https://polaris.kind.karchistrate.dev}"
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/settings.sh"
+DOMAIN="$(setting domain)"
+POLARIS_URL="${POLARIS_URL:-https://polaris.$DOMAIN}"
 POLARIS_NAMESPACE="${POLARIS_NAMESPACE:-polaris}"
 KAFKA_NAMESPACE="${KAFKA_NAMESPACE:-kafka}"
 KAFKA_CLUSTER="${KAFKA_CLUSTER:-kafka}"
@@ -221,7 +224,7 @@ m2m_client() {
 POLARIS_TOKEN=""
 polaris_curl() {
   local curl=(curl -fsS -H "Polaris-Realm: POLARIS")
-  [[ "$POLARIS_URL" == https://*.kind.karchistrate.dev* ]] && curl+=(-k)
+  [[ "$POLARIS_URL" == https://*."$DOMAIN"* ]] && curl+=(-k)
   "${curl[@]}" "$@"
 }
 polaris() {  # polaris <METHOD> <management path> [json body]

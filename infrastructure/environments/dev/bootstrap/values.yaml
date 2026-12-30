@@ -5,7 +5,7 @@
 # It does NOT define products — those are explicit static ApplicationSets under
 # environments/dev/appsets/ (deployed by the root Application).
 #
-# dev differs from kind: real public hostnames (*.dev.example.com), the Argo CD
+# dev differs from kind: real public hostnames (*.<domain>), the Argo CD
 # image comes from the ECR mirror, Keycloak OIDC uses a CA-signed cert (no
 # insecure skip-verify), and the whole product set is deployed (no subset).
 # ===========================================================================
@@ -14,10 +14,10 @@ global:
   environment: dev
   project: dev
   # Argo CD UI hostname (kgateway HTTPRoute + generated links). Real DNS record.
-  domain: argocd.dev.example.com
+  domain: argocd.${settings.domain}
   # Mirrored Argo CD image (ECR). Keep the tag on the Argo CD chart appVersion.
   image:
-    repository: "111122223333.dkr.ecr.us-east-1.amazonaws.com/karchistrate-dev/argo-cd"
+    repository: "${settings.registry}/argo-cd"
     tag: "v3.5.2"
 
 # Deploy the full product set on dev. Empty include = ALL files under
@@ -128,7 +128,7 @@ argo-cd:
   # authenticates humans through Keycloak but ALSO manages Keycloak). If Keycloak
   # or its DB is down, admins log in via the native argocd-initial-admin-secret.
   #
-  # dev uses a CA-signed cert on iam.dev.example.com, so there is NO
+  # dev uses a CA-signed cert on iam.<domain>, so there is NO
   # oidc.tls.insecure.skip.verify (unlike kind). The issuer is the public
   # frontend URL; in-cluster argocd-server reaches it over the internet or via a
   # split-horizon CoreDNS rewrite, same as kagent/agentgateway.
@@ -138,10 +138,10 @@ argo-cd:
       timeout.reconciliation: 60s
       timeout.reconciliation.jitter: 30s
       admin.enabled: true
-      url: "https://argocd.dev.example.com"
+      url: "https://argocd.${settings.domain}"
       oidc.config: |
         name: Keycloak
-        issuer: https://iam.dev.example.com/realms/platform
+        issuer: https://iam.${settings.domain}/realms/platform
         clientID: argocd
         clientSecret: $oidc.keycloak.clientSecret
         requestedScopes: ["openid", "profile", "email"]
@@ -161,7 +161,7 @@ argo-cd:
     secret:
       # PLACEHOLDER: seed the OIDC client secret so the config above resolves
       # $oidc.keycloak.clientSecret. In dev/prod this MUST be sourced from AWS
-      # Secrets Manager (karchistrate-dev/keycloak operator-client / a dedicated
+      # Secrets Manager (<name prefix>/keycloak operator-client / a dedicated
       # argocd-oidc entry) — either injected at bootstrap time by
       # deploy-argo-cd.sh or materialised into argocd-secret via an ESO
       # ExternalSecret — NOT committed. Must match the `argocd` client secret in

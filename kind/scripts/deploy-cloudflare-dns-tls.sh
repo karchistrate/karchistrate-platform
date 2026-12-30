@@ -29,8 +29,12 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LAN_IP="${KIND_REMOTE_IP:-}"
-ZONE_NAME="karchistrate.dev"
-DNS_NAME="*.kind.${ZONE_NAME}"
+# shellcheck source=SCRIPTDIR/../../scripts/lib/settings.sh
+. "$SCRIPT_DIR/../../scripts/lib/settings.sh"
+KIND_DOMAIN="$(setting domain)" || exit 1
+# The Cloudflare zone: the last two labels of the domain, unless you set it.
+ZONE_NAME="${ZONE_NAME:-$(awk -F. '{print $(NF-1) "." $NF}' <<<"$KIND_DOMAIN")}"
+DNS_NAME="*.${KIND_DOMAIN}"
 CF_API="https://api.cloudflare.com/client/v4"
 TLS_DIR="${TLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/karchistrate/tls}"
 SNAPSHOT="$TLS_DIR/public-tls-secret.json"
@@ -102,7 +106,7 @@ echo "Stored Secret cert-manager/cloudflare-dns-api-token"
 
 # The webhook can report Available a few seconds before it serves admission calls.
 for attempt in 1 2 3 4 5 6; do
-    kubectl apply -f "$SCRIPT_DIR/public-tls.yaml" && break
+    fill "$SCRIPT_DIR/public-tls.yaml" | kubectl apply -f - && break
     [[ $attempt == 6 ]] && exit 1
     sleep 10
 done

@@ -69,14 +69,17 @@ done
 (( CHUNK_OVERLAP < CHUNK_SIZE )) || { echo "Error: --overlap must be smaller than --chunk-size"; exit 2; }
 
 KAFKA_TOPIC="${KAFKA_TOPIC:-rag-documents}"
-KAFKA_BOOTSTRAP="${KAFKA_BOOTSTRAP:-kafka-oauth.kind.karchistrate.dev:9095}"
-KAFKA_BROKER_HOSTS="${KAFKA_BROKER_HOSTS:-kafka-oauth-broker-0.kind.karchistrate.dev kafka-oauth-broker-1.kind.karchistrate.dev kafka-oauth-broker-2.kind.karchistrate.dev}"
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/settings.sh"
+DOMAIN="$(setting domain)"
+KAFKA_BOOTSTRAP="${KAFKA_BOOTSTRAP:-kafka-oauth.$DOMAIN:9095}"
+KAFKA_BROKER_HOSTS="${KAFKA_BROKER_HOSTS:-kafka-oauth-broker-0.$DOMAIN kafka-oauth-broker-1.$DOMAIN kafka-oauth-broker-2.$DOMAIN}"
 GATEWAY_IP="${GATEWAY_IP:-127.0.0.1}"
 KAFKA_CLIENT_ID="${KAFKA_CLIENT_ID:-kafka-app}"
-TOKEN_ENDPOINT="${TOKEN_ENDPOINT:-https://iam.kind.karchistrate.dev/realms/platform/protocol/openid-connect/token}"
-IAM_HOST="${IAM_HOST:-iam.kind.karchistrate.dev}"
+TOKEN_ENDPOINT="${TOKEN_ENDPOINT:-https://iam.$DOMAIN/realms/platform/protocol/openid-connect/token}"
+IAM_HOST="${IAM_HOST:-iam.$DOMAIN}"
 KAFKA_NAMESPACE="${KAFKA_NAMESPACE:-kafka}"; KAFKA_CLUSTER="${KAFKA_CLUSTER:-kafka}"
-KAFKA_IMAGE="${KAFKA_IMAGE:-ghcr.io/karchistrate/images/strimzi-kafka:1.1.0-kafka-4.3.0}"
+KAFKA_IMAGE="${KAFKA_IMAGE:-$(setting registry)/strimzi-kafka:1.1.0-kafka-4.3.0}"
 INDEX="${INDEX:-rag-platform}"; OS_NAMESPACE="${OS_NAMESPACE:-opensearch}"; OS_POD="${OS_POD:-opensearch-nodes-0}"
 OS_ADMIN_SECRET="${OS_ADMIN_SECRET:-opensearch-admin-credentials}"; VERIFY_TIMEOUT="${VERIFY_TIMEOUT:-180}"
 if [[ -z "${KUBECONFIG:-}" && -f "$HOME/.kube/config_kind" ]]; then export KUBECONFIG="$HOME/.kube/config_kind"; fi

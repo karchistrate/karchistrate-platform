@@ -88,7 +88,10 @@ echo "$LOCAL_MOUNT"
 export LOCAL_MOUNT="$LOCAL_MOUNT"
 
 #export namespace=distributed
-export CLUSTER=karchistrate
+# shellcheck source=SCRIPTDIR/../../scripts/lib/settings.sh
+source "$SCRIPT_DIR/../../scripts/lib/settings.sh"
+CLUSTER="$(setting namePrefix)" || exit 1
+export CLUSTER
 
 "$SCRIPT_DIR/shutdown-kind.sh" #cluster
 kind delete cluster --name "$CLUSTER"

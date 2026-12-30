@@ -31,7 +31,7 @@ spec:
   - name: clickhouse-native
     protocol: TLS
     port: 443
-    hostname: clickhouse-native.kind.karchistrate.dev
+    hostname: clickhouse-native.${settings.domain}
     tls:
       mode: Passthrough
     allowedRoutes:
@@ -64,7 +64,7 @@ spec:
   - name: kafka-oauth-bootstrap
     protocol: TLS
     port: 9095
-    hostname: kafka-oauth.kind.karchistrate.dev
+    hostname: kafka-oauth.${settings.domain}
     tls:
       mode: Passthrough
     allowedRoutes:
@@ -75,7 +75,7 @@ spec:
   - name: kafka-oauth-broker-0
     protocol: TLS
     port: 9095
-    hostname: kafka-oauth-broker-0.kind.karchistrate.dev
+    hostname: kafka-oauth-broker-0.${settings.domain}
     tls:
       mode: Passthrough
     allowedRoutes:
@@ -86,7 +86,7 @@ spec:
   - name: kafka-oauth-broker-1
     protocol: TLS
     port: 9095
-    hostname: kafka-oauth-broker-1.kind.karchistrate.dev
+    hostname: kafka-oauth-broker-1.${settings.domain}
     tls:
       mode: Passthrough
     allowedRoutes:
@@ -97,7 +97,7 @@ spec:
   - name: kafka-oauth-broker-2
     protocol: TLS
     port: 9095
-    hostname: kafka-oauth-broker-2.kind.karchistrate.dev
+    hostname: kafka-oauth-broker-2.${settings.domain}
     tls:
       mode: Passthrough
     allowedRoutes:

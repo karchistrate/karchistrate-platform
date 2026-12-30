@@ -53,13 +53,20 @@ command -v helm >/dev/null 2>&1 || { echo "Error: helm is required."; exit 1; }
 command -v kubectl >/dev/null 2>&1 || { echo "Error: kubectl is required."; exit 1; }
 command -v yq >/dev/null 2>&1 || { echo "Error: yq is required."; exit 1; }
 
-VALUES_FILES=("$VALUES_FILE" "$SETTINGS_FILE")
+VALUES_FILES=("$SETTINGS_FILE")
 IFS=: read -r -a _extra <<<"${BOOTSTRAP_VALUES_EXTRA:-}"
 for f in ${_extra[@]+"${_extra[@]}"}; do
   [[ -z "$f" ]] && continue
   [[ -f "$f" ]] || { echo "Error: BOOTSTRAP_VALUES_EXTRA file not found: $f"; exit 1; }
   VALUES_FILES+=("$f")
 done
+# Argo CD's own values, with the settings filled in. They come first, so that the others win.
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+source "$SCRIPT_DIR/../lib/settings.sh"
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+yq ea '. as $i ireduce ({}; . * $i)' "${VALUES_FILES[@]}" >"$TMP/settings.yaml"
+SETTINGS_FILE="$TMP/settings.yaml" fill "$VALUES_FILE" >"$TMP/values.yaml"
+VALUES_FILES=("$TMP/values.yaml" "${VALUES_FILES[@]}")
 # A key of the merged values.
 merged_value() { yq ea -r ". as \$i ireduce ({}; . * \$i) | $1" "${VALUES_FILES[@]}"; }
 
@@ -86,7 +93,7 @@ kubectl cluster-info >/dev/null 2>&1 || { echo "Error: cluster unreachable (KUBE
 TARGET_REVISION="${ARGOCD_TARGET_REVISION:-}"
 
 echo "Environment : $ENVIRONMENT"
-echo "Chart       : $CHART (-f ${VALUES_FILES[*]})"
+echo "Chart       : $CHART (-f $VALUES_FILE ${VALUES_FILES[*]:1})"
 [[ -n "$TARGET_REVISION" ]] && echo "Branch      : $TARGET_REVISION (ARGOCD_TARGET_REVISION override)"
 
 # A mistake in the selection or the settings stops here, before anything changes.
@@ -150,7 +157,7 @@ fi
 # of restored.
 if [[ "$ENVIRONMENT" == "kind" ]]; then
   echo "==> Choosing the databases' archive generations (restore: ${CNPG_RESTORE:-1})..."
-  DATABASES_FILE="$(mktemp)"; trap 'rm -f "$DATABASES_FILE"' EXIT
+  DATABASES_FILE="$TMP/databases.yaml"
   "$SCRIPT_DIR/cnpg-backups.sh" plan >"$DATABASES_FILE"
   VALUES_FILES+=("$DATABASES_FILE")
 fi
@@ -192,7 +199,7 @@ echo "Done. Argo CD manages the environment from Git, through the root Applicati
 echo "  merge a change and it is deployed. Run this script again only for a changed setting or selection."
 echo "Admin password:"
 echo "  kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo"
-DOMAIN="$(merged_value .global.settings.domain)"
-echo "UI: https://cd.argo.$DOMAIN (resolves via public DNS to the owner's LAN; elsewhere"
+DOMAIN="$(merged_value .global.domain)"
+echo "UI: https://$DOMAIN (resolves via public DNS to the owner's LAN; elsewhere"
 echo "    add the managed /etc/hosts block: kind/scripts/quickstart.sh hosts)"
-echo "CLI: argocd login --insecure --grpc-web cd.argo.$DOMAIN --username admin"
+echo "CLI: argocd login --insecure --grpc-web $DOMAIN --username admin"

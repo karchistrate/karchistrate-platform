@@ -37,7 +37,9 @@ CA_CERT="$TLS_DIR/ca.crt"
 
 # Every hostname the gateway serves. An existing cert missing ANY of them (e.g.
 # a product added after it was generated) is regenerated.
-KIND_DOMAIN="kind.karchistrate.dev"
+# shellcheck source=SCRIPTDIR/../../scripts/lib/settings.sh
+. "$SCRIPT_DIR/../../scripts/lib/settings.sh"
+KIND_DOMAIN="$(setting domain)" || exit 1
 TLS_DNS_NAMES=(
     "karchistrate.$KIND_DOMAIN" "kagent.$KIND_DOMAIN" "iam.$KIND_DOMAIN" "*.argo.$KIND_DOMAIN"
     "cd.argo.$KIND_DOMAIN" "workflows.argo.$KIND_DOMAIN" "events.argo.$KIND_DOMAIN"
@@ -218,7 +220,7 @@ kubectl -n cert-manager create secret generic kind-gateway-ca \
 
 # --- Create Gateway ---
 echo "Creating Gateway platform-gateway..."
-kubectl apply -f "$SCRIPT_DIR/platform-gateway.yaml"
+fill "$SCRIPT_DIR/platform-gateway.yaml" | kubectl apply -f -
 
 # --- Wait for proxy deployment to be created by kgateway controller ---
 echo "Waiting for proxy deployment to be provisioned..."

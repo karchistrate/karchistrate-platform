@@ -49,10 +49,16 @@ SETS_ONLY=""; [[ "${1:-}" != sets ]] || { SETS_ONLY=1; shift; }
 ENVIRONMENT="$1"; shift
 if [[ -z "$SETS_ONLY" ]]; then [[ $# -ge 1 ]] || usage; OUT="$1"; shift; fi
 CHART="$ROOT/infrastructure/environments"
-VALUES=(-f "$CHART/$ENVIRONMENT/bootstrap/values.yaml")
-[[ ! -f "$CHART/$ENVIRONMENT/settings.yaml" ]] || VALUES+=(-f "$CHART/$ENVIRONMENT/settings.yaml")
-for file in "$@"; do [[ -f "$file" ]] || die "no file $file"; VALUES+=(-f "$file"); done
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+FILES=("$@")
+[[ ! -f "$CHART/$ENVIRONMENT/settings.yaml" ]] || FILES=("$CHART/$ENVIRONMENT/settings.yaml" "$@")
+VALUES=(-f "$TMP/values.yaml")
+for file in ${FILES[@]+"${FILES[@]}"}; do [[ -f "$file" ]] || die "no file $file"; VALUES+=(-f "$file"); done
+# Argo CD's own values, filled in as deploy-argo-cd.sh does.
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/settings.sh"
+[[ ${#FILES[@]} -eq 0 ]] || yq ea '. as $i ireduce ({}; . * $i)' "${FILES[@]}" >"$TMP/settings.yaml"
+SETTINGS_FILE="$TMP/settings.yaml" fill "$CHART/$ENVIRONMENT/bootstrap/values.yaml" >"$TMP/values.yaml"
 
 # --- the ApplicationSets --------------------------------------------------
 if [[ -f "$CHART/Chart.yaml" ]]; then
@@ -124,6 +130,7 @@ source_manifests() { # <application file> <index of the source> <work dir>
       cp -R "$dir"/. "$work"
       yq -o json "$dir/kustomization.yaml" | jq --argjson new "$(jq -c .kustomize <<<"$source")" '
         .patches = (.patches // []) + ($new.patches // [])
+        | .components = (.components // []) + ($new.components // [])
         | .images = ((.images // []) + [$new.images[]?
             | capture("^(?<name>[^=]+)=(?<newName>.+?)(@(?<digest>sha256:.+)|:(?<newTag>[^:/]+))$") | with_entries(select(.value))]
           | group_by(.name) | map(.[-1]))' >"$work/kustomization.yaml"

@@ -7,7 +7,7 @@
 # deploy-kgateway.sh from the local kind CA) once the order succeeds. The cert-manager
 # controller checks DNS-01 propagation through public resolvers
 # (environments/kind/cert-manager/cert-manager-values.yaml): kind's upstream resolver
-# answers SOA queries under kind.karchistrate.dev wrongly.
+# answers SOA queries under ${settings.domain} wrongly.
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
@@ -25,7 +25,7 @@ spec:
               key: api-token
         selector:
           dnsZones:
-            - kind.karchistrate.dev
+            - ${settings.domain}
 ---
 apiVersion: cert-manager.io/v1
 kind: Certificate
@@ -36,8 +36,8 @@ spec:
   secretName: platform-tls
   # A DNS wildcard covers one label, so the Argo hosts need their own.
   dnsNames:
-    - "*.kind.karchistrate.dev"
-    - "*.argo.kind.karchistrate.dev"
+    - "*.${settings.domain}"
+    - "*.argo.${settings.domain}"
   issuerRef:
     group: cert-manager.io
     kind: ClusterIssuer
