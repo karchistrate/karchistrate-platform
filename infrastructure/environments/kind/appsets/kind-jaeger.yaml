@@ -42,11 +42,11 @@
 # Optional: kind-monitoring.yaml, kind-agentgateway.yaml (wave-3 elements);
 # kgateway is out-of-band (kind/scripts/deploy-kgateway.sh, jaeger.kind.karchistrate.dev SAN).
 # Local secrets + /etc/hosts: scripts/bootstrap/deploy-jaeger.sh (auto-run by
-# scripts/argocd/deploy-applicationsets.sh). Realm role/group reach an EXISTING
+# scripts/bootstrap/seed-secrets.sh). Realm role/group reach an EXISTING
 # realm via scripts/bootstrap/sync-keycloak-realm.sh kind.
 #
 # Branch: each element's `targetRevision` is `main`. To track a pushed branch,
-# either edit them or let scripts/argocd/deploy-applicationsets.sh rewrite them
+# either edit them or let scripts/bootstrap/seed-secrets.sh rewrite them
 # via ARGOCD_TARGET_REVISION=<branch>.
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1

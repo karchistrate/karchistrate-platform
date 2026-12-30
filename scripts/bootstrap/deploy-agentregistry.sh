@@ -5,7 +5,7 @@
 #
 # Namespaces + Argo CD controller RBAC are GitOps sync-wave "-2" prerequisites
 # (environments/<env>/agentregistry/manifests/prereq), rendered by the
-# agentregistry ApplicationSet. scripts/argocd/deploy-applicationsets.sh
+# agentregistry ApplicationSet. scripts/bootstrap/seed-secrets.sh
 # auto-runs this seeder when kind-agentregistry.yaml is active, so run it by
 # hand only to (re)seed.
 #

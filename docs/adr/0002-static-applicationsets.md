@@ -3,6 +3,8 @@
 * **Status:** Accepted (retroactive)
 * **Date:** recorded 2026-12-13
 * **Roadmap step:** 0.5
+* **Amended by:** [ADR 0013](0013-installation-settings-and-product-dependencies.md) (proposed): the files are now in `appsets/`, and a chart fills in
+  the settings and what was the same in each file
 
 ## Context
 The platform first used Argo CD **app-of-apps**: one `Application` manifest per component under `releases/`, grouped

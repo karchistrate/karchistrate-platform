@@ -329,7 +329,7 @@ infrastructure/
   products/spark/argo-workflows/         spark-submit template + spark_submit.py (+ tests/) + reference workflows
   products/spark/monitoring/             Grafana dashboards (applications, operator)
   environments/<env>/spark/              operator-values.yaml, manifests/ (see FOLDERS.md)
-  environments/<env>/applicationsets/<env>-spark.yaml
+  environments/<env>/appsets/<env>-spark.yaml
 scripts/bootstrap/deploy-spark.sh        kind vault seeder (+ /etc/hosts)
 scripts/spark/spark-connect-token.sh     device-flow token for Spark Connect
 scripts/spark/check-token-renewal.sh     long-running commits past the token's lifetime

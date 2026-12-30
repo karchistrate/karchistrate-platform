@@ -49,7 +49,7 @@
 # (grants the `spark` service account polaris-lakehouse-writer).
 #
 # Branch: each element's `targetRevision` is `main`. To track a pushed branch,
-# either edit them or let scripts/argocd/deploy-applicationsets.sh rewrite them
+# either edit them or let scripts/bootstrap/seed-secrets.sh rewrite them
 # via ARGOCD_TARGET_REVISION=<branch>.
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1

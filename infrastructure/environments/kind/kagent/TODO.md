@@ -1,7 +1,7 @@
 # kagent — status (kind)
 
 kagent **1.0.0** is a GitOps product on the app-of-applicationsets path
-(`applicationsets/kind-kagent.yaml`). Design, components, sync waves, database,
+(`appsets/kind-kagent.yaml`). Design, components, sync waves, database,
 SSO and the 0.9 → 1.0 migration notes live in
 [platforms/kagent/README.md](../../../../platforms/kagent/README.md); the Agent
 Substrate runtime it depends on is the separate `substrate` tier
@@ -15,7 +15,7 @@ Quick reference:
   ModelConfig, RemoteMCPServers, prompts, tier-owned Agents.
 - Seed the local vault (OpenAI key, OIDC client/cookie secrets, DB login
   passwords): `OPENAI_API_KEY=... scripts/bootstrap/deploy-kagent.sh kind`
-  (run automatically by `scripts/argocd/deploy-applicationsets.sh`).
+  (run automatically by `scripts/bootstrap/seed-secrets.sh`).
 - UI: `https://kagent.kind.karchistrate.dev` (`127.0.0.1 kagent.kind.karchistrate.dev` in `/etc/hosts`).
 
 ## Follow-ups

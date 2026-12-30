@@ -111,7 +111,7 @@ for leaf certs; (4) drop the old CA from the Bundle.
 ```
 infrastructure/charts/{cert-manager,trust-manager}/           # vendored
 infrastructure/images/cert-manager/images.yaml
-infrastructure/environments/<env>/applicationsets/<env>-cert-manager.yaml   # env = kind | dev | prod
+infrastructure/environments/<env>/appsets/<env>-cert-manager.yaml   # env = kind | dev | prod
 infrastructure/environments/<env>/cert-manager/
   cert-manager-values.yaml  trust-manager-values.yaml
   manifests/prereq/{namespaces,argocd-rbac}.yaml

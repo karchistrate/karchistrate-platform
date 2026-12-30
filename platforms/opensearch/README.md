@@ -477,7 +477,7 @@ AZ always has a node.
 | `KeycloakOIDCClient` cannot assign service-account roles | **resolved**: the operator enables the service account, but `serviceAccountRoles` is read-only in Keycloak 26.7's client API v2 → `sync-keycloak-realm.sh` grants the roles from the client annotation (verified on the kind cluster). Needs one run after the clients exist, also on fresh clusters |
 | agentgateway API-key vs gateway-wide JWT `Strict` policy precedence | **resolved** (upstream docs): field-level merge, more specific wins → the LLM route overrides `jwtAuthentication` (`Optional`) and adds `apiKeyAuthentication`; MCP routes keep Strict JWT |
 | Data Prepper Kafka OAUTHBEARER support | **resolved**: not supported (SASL/PLAIN or MSK IAM only) → Strimzi OAuth-over-PLAIN on a new `internal` listener |
-| Phase 2 live run on kind | **in progress** — verified: LLM egress (`_predict` on `platform-embedding` → 1536-dim via agentgateway), config Job convergence, Keycloak JWT authc, in-cluster MCP with the kagent token, Kafka OAuth-over-PLAIN. After the first push the vault seeder must be re-run (new keys `llm-gateway-api-key`, `data-prepper-oidc-client-secret`) — `deploy-applicationsets.sh` does it |
+| Phase 2 live run on kind | **in progress** — verified: LLM egress (`_predict` on `platform-embedding` → 1536-dim via agentgateway), config Job convergence, Keycloak JWT authc, in-cluster MCP with the kagent token, Kafka OAuth-over-PLAIN. After the first push the vault seeder must be re-run (new keys `llm-gateway-api-key`, `data-prepper-oidc-client-secret`) — `seed-secrets.sh` does it |
 | ML Commons input validation | **fixed**: connector/model/model-group names + descriptions must match `[letters digits space .,!?():@-_'/"]` (no `;`, backticks, `—`, `*`) — the first live run failed on it; the fake-server tests now enforce it |
 | ML connector/model convergence on a real 3.9 node (`action_type`, string parameters, re-run = `unchanged`) | **verified** (memory container needed its server defaults declared) |
 | agentgateway OpenAI backend: `/v1/embeddings` via `routes` + URL rewrite | **verified** |
@@ -538,7 +538,7 @@ infrastructure/
   images/opensearch-mcp-server/{Dockerfile,images.yaml}   # BUILT (phase 2 consumer)
   products/opensearch/config-job/                 # env-agnostic kustomize base: Job + opensearch_config.py (+ tests/)
   images/data-prepper/images.yaml                 # mirrored Data Prepper 2.16.0
-  environments/kind/applicationsets/kind-opensearch.yaml
+  environments/kind/appsets/kind-opensearch.yaml
   environments/kind/opensearch/
     operator-values.yaml
     cluster-values.yaml
@@ -552,7 +552,7 @@ infrastructure/
   environments/kind/agentgateway/manifests/llm-egress{,-secrets}.yaml   # LLM egress (agentgateway tier)
   environments/kind/kafka/manifests/cluster/{kafka-cluster,kafka-topic,kafka-user,kafka-ca-readers}.yaml
   environments/{dev,prod}/                        # phase 3 (EKS): same files as kind, with the dev/prod transforms
-    applicationsets/<env>-{cert-manager,opensearch}.yaml   (+ llm-egress element
+    appsets/<env>-{cert-manager,opensearch}.yaml   (+ llm-egress element
                                                   #  in <env>-agentgateway.yaml)
     cert-manager/                                 # see platforms/cert-manager
     opensearch/
@@ -581,7 +581,7 @@ scripts/staging/build-images.sh                   # builds images.yaml entries w
 kind/scripts/deploy-kind-argocd.sh
 # 3. Bootstrap / hand over to Argo CD (also seeds opensearch-local-vault + /etc/hosts):
 scripts/bootstrap/deploy-argo-cd.sh kind
-# Branch testing: ARGOCD_TARGET_REVISION=<branch> scripts/argocd/deploy-applicationsets.sh kind
+# Branch testing: ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind
 # 4. Existing Keycloak realm? deploy-argo-cd.sh already ran the realm sync (--if-ready);
 #    to (re)apply the opensearch roles/groups/scope mappings explicitly:
 scripts/bootstrap/sync-keycloak-realm.sh kind        # dev|prod for EKS; honours $KUBECONFIG

@@ -11,7 +11,7 @@ AMG — which is off by default in favour of the in-cluster `monitoring` tier).
 > **Division of responsibility.** Terraform = cloud substrate (VPC, EKS, IAM,
 > ECR, the alert SNS topic, optional AMP/AMG). Argo CD = everything *inside* the cluster (operators, workloads, CRs),
 > delivered by the static ApplicationSets under
-> [`environments/<env>/applicationsets/`](../environments). The handover point is
+> [`environments/<env>/appsets/`](../environments). The handover point is
 > the bootstrap chart ([`infrastructure/bootstrap`](../bootstrap)), installed by
 > `scripts/bootstrap/deploy-argo-cd.sh` once the cluster exists.
 >

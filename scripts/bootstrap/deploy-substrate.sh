@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
 # Seed the substrate tier's OUT-OF-BAND inputs on kind (standalone; normally
-# run automatically by scripts/argocd/deploy-applicationsets.sh).
+# run automatically by scripts/bootstrap/seed-secrets.sh).
 #
 # Namespaces + Argo CD RBAC are GitOps prerequisites (substrate ApplicationSet,
 # wave -2), and substrate's CA pools / actor JWT keys are generated IN the

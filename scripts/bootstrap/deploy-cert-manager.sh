@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
 # Seed the cert-manager tier's OUT-OF-BAND input on kind (standalone; normally
-# run automatically by scripts/argocd/deploy-applicationsets.sh).
+# run automatically by scripts/bootstrap/seed-secrets.sh).
 #
 # With CLOUDFLARE_API_TOKEN, kind's gateway certificate is public (Let's Encrypt,
 # DNS-01 via Cloudflare): once the cert-manager namespace exists this runs

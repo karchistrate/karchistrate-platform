@@ -55,7 +55,7 @@
 #     --dry-run     print what would change, change nothing
 #     --with-users  also sync users outside kind (not recommended)
 #     --if-ready    exit 0 quietly if Keycloak/realm is not up yet (used by
-#                   scripts/argocd/deploy-applicationsets.sh — a fresh realm
+#                   scripts/bootstrap/seed-secrets.sh — a fresh realm
 #                   is already complete from the import)
 #
 # Env:

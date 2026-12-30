@@ -135,8 +135,9 @@ scripts/kafka/cruise-control.sh off         # also deletes the topics Cruise Con
 * **The script starts the sync itself.** RollingSync syncs an Application when its Git revision changes, not when its spec
   does (argoproj/argo-cd#30556): on Argo CD v3.5.2 the changed Application was still `OutOfSync` after
   several minutes. `cnpg-backups.sh` does the same for the same reason.
-* **It isn't persisted.** A rebuilt cluster starts with it off, and pointing the Application at another `targetRevision`
-  drops it: Argo CD then replaces the whole `sources` list. New commits on the same revision keep it.
+* **It isn't persisted.** A rebuilt cluster starts with it off, and so does every merge: each Application is pinned to a
+  commit ([ADR 0013](../../docs/adr/0013-installation-settings-and-product-dependencies.md)), and with a new one Argo CD
+  replaces the whole `sources` list. Step 1.0b makes it a value of the root Application, which stays.
 * It runs from the mirrored Kafka image (`cruiseControl.image` in the operator values) and uses about 200 MiB. Its
   one-minute metric windows give a first proposal about 5 minutes after the switch.
 * A `KafkaRebalance` covers every topic unless `excludedTopics` says otherwise, and the leaders it chooses become the

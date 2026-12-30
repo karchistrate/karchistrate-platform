@@ -20,8 +20,8 @@
 # 1.0 runs every Agent as an Agent Substrate actor; the controller needs the
 # substrate API + actor JWT issuer at startup and the WorkerPool needs the
 # ate.dev CRDs. RollingSync cannot order across ApplicationSets, so the
-# controller/runtime elements retry (backoff) until substrate is Healthy. Keep
-# both files in applicationSets.include.
+# controller/runtime elements retry (backoff) until substrate is Healthy. The
+# annotation `requires` below names all that kagent needs.
 #
 # Wave 0 includes kagent-secrets (ExternalSecrets); they are Healthy only when
 # ESO has materialised them, so the controller won't start until the vault is

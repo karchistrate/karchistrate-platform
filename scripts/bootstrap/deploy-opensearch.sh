@@ -4,7 +4,7 @@
 #
 # Namespaces + Argo CD controller RBAC are GitOps sync-wave "-2" prerequisites
 # (environments/<env>/opensearch/manifests/prereq), rendered by the opensearch
-# ApplicationSet. scripts/argocd/deploy-applicationsets.sh auto-runs this seeder
+# ApplicationSet. scripts/bootstrap/seed-secrets.sh auto-runs this seeder
 # when kind-opensearch.yaml is active, so run it by hand only to (re)seed.
 #
 # It WAITS for the prereq wave to create the `opensearch` namespace, then seeds
@@ -37,7 +37,7 @@ ENVIRONMENT="${1:-kind}"
 NAMESPACE="opensearch"
 VAULT="opensearch-local-vault"
 
-# dev/prod (EKS) read AWS Secrets Manager; deploy-applicationsets.sh calls every
+# dev/prod (EKS) read AWS Secrets Manager; seed-secrets.sh calls every
 # active product's seeder, so this must be a no-op there (no mock vault).
 if [[ "$ENVIRONMENT" != "kind" ]]; then
   echo "==> opensearch [$ENVIRONMENT]: nothing to seed — secrets come from AWS Secrets Manager"

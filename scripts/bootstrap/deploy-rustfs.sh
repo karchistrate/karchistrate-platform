@@ -4,7 +4,7 @@
 #
 # Namespace, Argo CD controller RBAC and storage are GitOps sync-wave "-2"
 # prerequisites (environments/kind/rustfs/manifests/prereq), rendered by the
-# kind-rustfs ApplicationSet. scripts/argocd/deploy-applicationsets.sh auto-runs
+# kind-rustfs ApplicationSet. scripts/bootstrap/seed-secrets.sh auto-runs
 # this seeder when kind-rustfs.yaml is active, so run it by hand only to (re)seed.
 #
 # It WAITS for the prereq wave to create the
@@ -115,7 +115,7 @@ fi
 # RustFS discovers its OIDC provider (the console's Keycloak SSO) only at startup,
 # and it starts in wave 0, before Keycloak's realm exists (discovery -> 404, never
 # retried). Wait for the realm, then restart RustFS once if its discovery failed.
-# Runs in the background during the bootstrap (deploy-applicationsets.sh).
+# Runs in the background during the bootstrap (seed-secrets.sh).
 REALM_WAIT_TIMEOUT="${REALM_WAIT_TIMEOUT:-${NAMESPACE_WAIT_TIMEOUT:-180}}"
 realm_ready() {
   [[ "$(kubectl -n keycloak get keycloakrealmimport platform-realm \

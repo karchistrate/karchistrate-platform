@@ -12,7 +12,7 @@ Every real kind product is present (kind-only test helpers `mock-oauth` and
 
 ```
 environments/prod/
-├── applicationsets/      prod-{shared-infra,cert-manager,postgres,keycloak,kafka,substrate,kagent,agentgateway,argo-workflows,opensearch,polaris,spark,clickhouse}.yaml
+├── appsets/              prod-{shared-infra,cert-manager,postgres,keycloak,kafka,substrate,kagent,agentgateway,argo-workflows,opensearch,polaris,spark,clickhouse}.yaml
 ├── bootstrap/values.yaml Argo CD overlay (HA, Keycloak SSO, ECR image, *.example.com)
 ├── external-secrets/     ESO operator + shared AWS Secrets Manager ClusterSecretStore
 ├── cert-manager/         cert-manager + trust-manager + platform internal CA (HA)
@@ -131,9 +131,9 @@ Because ESO uses one **ClusterSecretStore**, prod drops all the per-namespace
 scripts/bootstrap/deploy-argo-cd.sh prod
 ```
 
-This installs Argo CD via the bootstrap chart (overlay
-`environments/prod/bootstrap/values.yaml`) and hands over to the static
-ApplicationSets. From there it is pure GitOps — `git push` + sync. Toggle a
+This installs Argo CD via the bootstrap chart (settings `environments/prod/settings.yaml`,
+overlay `environments/prod/bootstrap/values.yaml`). Its root Application deploys the static
+ApplicationSets. From there it is pure GitOps: merge, and it is deployed. Toggle a
 product with `applicationSets.include` in the bootstrap overlay; branch-test with
 `ARGOCD_TARGET_REVISION=<branch>` exactly as on kind (see
 [`UPGRADING.md`](../../UPGRADING.md)).

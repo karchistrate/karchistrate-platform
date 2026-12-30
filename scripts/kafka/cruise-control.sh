@@ -18,7 +18,8 @@
 # generated Application kind-kafka-cluster; the ApplicationSet ignores that field
 # (appsets/kind-kafka.yaml). It then starts the sync itself: RollingSync
 # never re-syncs an Application that changes after its step (argoproj/argo-cd#30556).
-# Pointing the Application at another targetRevision drops the component again.
+# Every new commit drops the component again: the Application is pinned to a commit
+# (docs/adr/0013), and Argo CD then replaces its sources.
 #
 # Uses the current kube context (KUBECONFIG). kind only.
 #   KAFKA_SWITCH_TIMEOUT   seconds to wait for the brokers (900)

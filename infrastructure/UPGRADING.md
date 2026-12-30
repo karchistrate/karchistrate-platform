@@ -57,77 +57,20 @@ Scripts live in [`scripts/staging`](../scripts/staging) and
 
 ## E. Point Argo CD at the branch (kind)
 
-**There are two levels of branch tracking — know which one you're changing:**
+The root Application `kind-applicationsets` has a setting for the Git revision, and pins every Application to the commit
+that it finds there ([ADR 0013](../docs/adr/0013-installation-settings-and-product-dependencies.md)). So all products move
+together, and the databases keep their backup archive.
 
-1. The **app-of-applicationsets** root (`kind-applicationsets`, rendered by the
-   bootstrap chart) tracks `global.targetRevision`. Pointing it at a branch only
-   changes which branch the **generator files** (ApplicationSet YAML) are read
-   from — the *structure* of the tree.
-2. Each **generated child Application** tracks the **element's `targetRevision`**
-   in its static ApplicationSet file under
-   [`environments/kind/applicationsets/`](environments/kind/applicationsets)
-   (default `main`). This is what decides which branch the **chart + values +
-   manifests** (i.e. the actual workload) sync from.
-
-So to make your local kind actually deploy a pushed branch's charts/images you
-must move level 2 (the element revisions), not just level 1.
-
-> **Not the databases.** Changing the `targetRevision` of a `kind-*-db` Application drops the Helm values that
-> `scripts/bootstrap/cnpg-backups.sh` keeps there, and the cluster then archives its backups to another place. This includes
-> `ARGOCD_TARGET_REVISION`, and going back to `main`: run `cnpg-backups.sh reapply` after both. `/live-verify` (section F)
-> leaves these Applications on `main`.
-
-The generators are **self-managed** by `kind-applicationsets` (bootstrap
-`applicationSets.selfManaged: true`). Two ways to move the child apps to a branch:
-
-- **Clean / durable (recommended):** edit the element `targetRevision`(s) in
-  `kind-<product>.yaml`, **push**, then sync `kind-applicationsets` (or wait for
-  auto-sync). Because it's committed, self-heal keeps it — no conflict.
-- **Quick local override:** run the imperative script with
-  `ARGOCD_TARGET_REVISION=<branch>` (below). It rewrites every element's
-  `targetRevision` at apply time, but that fights the self-managed root's
-  `selfHeal`, so **pause the root first**:
-  `kubectl -n argocd patch app kind-applicationsets --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'`
-  (or set `applicationSets.selfManaged: false`).
-
-| Scope | Where |
-| --- | --- |
-| **One app** | that element's `targetRevision` in `kind-<product>.yaml` |
-| **Whole product** | every element in `kind-<product>.yaml` |
-| **All products** | `ARGOCD_TARGET_REVISION=<branch>` (rewrites every element at apply) |
-
-### Local branch-test loop (push → GHCR → local kind syncs the branch)
-
-```bash
-# 1. commit + push your branch (charts/values/images/manifests)
-git push origin <branch>
-# 2. wait for mirror-images.yml (CI) to push the new image tags to GHCR
-#    (or pre-seed locally: scripts/staging/mirror-images.sh <component>)
-# 3. pause the self-managed root so the override sticks
-kubectl -n argocd patch app kind-applicationsets --type merge \
-  -p '{"spec":{"syncPolicy":{"automated":null}}}'
-# 4. repoint every generated Application at the branch and apply
-ARGOCD_TARGET_REVISION=<branch> scripts/argocd/deploy-applicationsets.sh kind
-```
-
-8. **All products (imperative override):**
-   `ARGOCD_TARGET_REVISION=<branch> scripts/argocd/deploy-applicationsets.sh kind`
-   rewrites every element's `targetRevision` at apply time. A plain run uses
-   whatever is committed (usually `main`). Bootstrapping Argo CD itself is the
-   one-time `scripts/bootstrap/deploy-argo-cd.sh kind`, which hands over to this
-   script.
-
-   **Per product (recommended when bumping one product):** edit that product's
-   ApplicationSet elements' `targetRevision`, push, then apply:
+8. After `git push` and `mirror-images.yml` (or a local `scripts/staging/mirror-images.sh <component>`):
 
    ```bash
-   scripts/argocd/deploy-applicationsets.sh kind
+   ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind
    ```
-   `ARGOCD_TARGET_REVISION` overrides whatever is committed in the files at
-   apply time.
 
-   *(Legacy app-of-apps equivalent for the global override:
-   `ARGOCD_TARGET_REVISION=<branch> deprecated/scripts/argocd/argocd-app-of-apps-sync.sh kind`.)*
+   With the same `SETTINGS_FILE` and `BOOTSTRAP_VALUES_EXTRA` as always. To see what would change without a cluster, render
+   both commits and compare them: `scripts/staging/render-apps.sh` explains how.
+
+   There is no way to move a single product. A change that is only in one product changes only that one.
 9. Argo CD reconciles from the **remote** branch on GitHub (not your local working
    copy) — so the push in step 6 must be done first.
 
@@ -151,12 +94,7 @@ ARGOCD_TARGET_REVISION=<branch> scripts/argocd/deploy-applicationsets.sh kind
     * **Argo CD itself, kgateway, the realm, the kind cluster:** deploy them by hand first, then the same command.
 
     Put the suites and their result into the pull request, and into the handoff of a roadmap step.
-11. **Reset kind to main:** if you used the global env var, just re-run
-    `scripts/argocd/deploy-applicationsets.sh kind` (no env var). If you edited a
-    per-product/component element `targetRevision:` in the ApplicationSet file,
-    **restore it to `main`**, push, and re-sync. (Re-enable the self-managed
-    `kind-applicationsets` app if you paused it:
-    `kubectl -n argocd patch app kind-applicationsets --type merge -p '{"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}'`.)
+11. **Reset kind to main:** `scripts/bootstrap/deploy-argo-cd.sh kind`, without the variable.
 12. **Open a PR → merge to `main`** → dev/prod reconcile from `main`.
 
 ## Gotchas
@@ -165,9 +103,8 @@ ARGOCD_TARGET_REVISION=<branch> scripts/argocd/deploy-applicationsets.sh kind
   a chart bump doesn't require an image bump and vice-versa.
 - The correct script is `validate-helm.sh` (not `helm-validate.sh`), and it runs
   **after** the image/values bump.
-- The branch override is `scripts/argocd/deploy-applicationsets.sh` (ApplicationSet
-  path); `scripts/bootstrap/deploy-argo-cd.sh` bootstraps Argo CD and hands over
-  to it; `argocd-app-of-apps-sync.sh` is the legacy app-of-apps launcher.
+- The branch override is an argument of `scripts/bootstrap/deploy-argo-cd.sh`. `argocd-app-of-apps-sync.sh` is the legacy
+  app-of-apps launcher.
 - Argo CD syncs the **remote** branch — push **before** you sync; `mirror-images`
   runs in **CI on push** (or pre-seed with `mirror-images.sh`).
 - **Kubernetes floor is 1.37** (Agent Substrate needs PodCertificateRequest +
@@ -798,12 +735,8 @@ build` will refuse to run against a stale lock.
 
 ### Can I point Argo CD *itself* at a branch before merging to main?
 
-**Short answer: the section E `ARGOCD_TARGET_REVISION` / per-element
-`targetRevision` mechanism does NOT move Argo CD's own install** — that mechanism
-only repoints the **self-managed applicationsets root** and the **generated child
-Applications** (the products). Argo CD itself is rendered by **helm from your
-local working tree** at bootstrap time, so its "branch" is simply **whatever you
-have checked out locally**:
+**Short answer: section E does NOT move Argo CD's own install.** It moves the products only. Argo CD itself is rendered by
+**helm from your local working tree** at bootstrap time, so its "branch" is simply **whatever you have checked out locally**:
 
 - **To test a new Argo CD chart/image on a branch:** commit it to the branch,
   `git checkout <branch>` **locally**, and re-run
@@ -823,7 +756,7 @@ have checked out locally**:
 
 | You want… | Do this |
 | --- | --- |
-| Branch-test a normal product (charts/values/images) | Section E (element `targetRevision` or `ARGOCD_TARGET_REVISION`) |
+| Branch-test a normal product (charts/values/images) | Section E |
 | Branch-test **Argo CD itself**, default (bootstrap) path | `git checkout <branch>` locally → re-run `deploy-argo-cd.sh kind` (helm renders local files) |
 | Branch-test **Argo CD itself**, GitOps-tracked | Legacy only: set `targetRevision: <branch>` on both sources of `kind-argo-cd-server.yaml`, sync via `argocd-app-of-apps-sync.sh` |
 

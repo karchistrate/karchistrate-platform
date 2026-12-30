@@ -160,13 +160,13 @@ deletes it without re-creating it, which leaves the Cluster unable to bootstrap.
 folder, so each cluster *lifetime* gets its own archive folder (plugin
 `serverName`) `<cluster>-<UTC timestamp>`.
 [cnpg-backups.sh](../../scripts/bootstrap/cnpg-backups.sh) sets it, and
-`mode: recovery` when restoring, as helm `valuesObject` on the database's Argo
-CD Application. The ApplicationSets ignore that field
-(`ignoreApplicationDifferences`).
+`mode: recovery` when restoring, as `databases.<release>` in the values of the
+root Application `kind-applicationsets`. The chart that it renders adds them to the
+database's Application. A later `deploy-argo-cd.sh` keeps what the cluster has.
 
 **Restore on bootstrap** (automatic). `kind/scripts/deploy-kind-argocd.sh`
 still wipes the database PVs. Before Argo CD creates any database,
-`scripts/argocd/deploy-applicationsets.sh` runs `cnpg-backups.sh bootstrap`.
+`scripts/bootstrap/deploy-argo-cd.sh` runs `cnpg-backups.sh plan`.
 Each cluster with a **completed** base backup in host storage
 (`local_mount/rustfs-data`) is created in recovery mode from its newest
 generation, replaying WAL to the end of the archive. It then archives to a new

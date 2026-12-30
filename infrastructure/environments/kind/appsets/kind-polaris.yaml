@@ -33,10 +33,10 @@
 # Host prerequisite: /opt/polaris-db-data/instance-1 (kind/kind-config.yaml, filled by
 # kind/scripts/deploy-kind-argocd.sh — requires a kind (re)create).
 # Local secrets: scripts/bootstrap/deploy-polaris.sh (auto-run by
-# scripts/argocd/deploy-applicationsets.sh).
+# scripts/bootstrap/seed-secrets.sh).
 #
 # Branch: each element's `targetRevision` is `main`. To track a pushed branch,
-# either edit them or let scripts/argocd/deploy-applicationsets.sh rewrite them
+# either edit them or let scripts/bootstrap/seed-secrets.sh rewrite them
 # via ARGOCD_TARGET_REVISION=<branch>.
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1

@@ -48,10 +48,10 @@
 #                              data-prepper, cluster CA reader (data-prepper)
 # Host prerequisite: vm.max_map_count >= 262144 (kind/scripts/deploy-kind-argocd.sh).
 # Local secrets: scripts/bootstrap/deploy-opensearch.sh (auto-run by
-# scripts/argocd/deploy-applicationsets.sh).
+# scripts/bootstrap/seed-secrets.sh).
 #
 # Branch: each element's `targetRevision` is `main`. To track a pushed branch,
-# either edit them or let scripts/argocd/deploy-applicationsets.sh rewrite them
+# either edit them or let scripts/bootstrap/seed-secrets.sh rewrite them
 # via ARGOCD_TARGET_REVISION=<branch>.
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1

@@ -103,7 +103,7 @@ atenetRouter:
 # (secretReaderRbac: false, chart-patches/substrate/0001) because a granted
 # namespace may not exist when this control plane syncs. Add a grant per tenant
 # HERE and its Role + RoleBinding in substrate/manifests/credential-provider-rbac*.yaml,
-# deployed by applicationsets/prod-kagent.yaml
+# deployed by appsets/prod-kagent.yaml
 # (kagent is a later tier).
 credentialProvider:
   secretReaderRbac: false
