@@ -76,6 +76,7 @@ cycle: jaeger needs opensearch, which needs kagent.
 
 1. **One settings file per installation:** `environments/<env>/settings.yaml`, or a file outside of the repo with `SETTINGS_FILE=`. It has
    `domain`, `namePrefix`, `registry`, `repoURL`, `revision`, and for AWS `aws.accountId` and `aws.region`.
+   `scripts/aws/up.sh` adds what only Terraform knows: `aws.hostedZoneId`, `aws.vpcId` and `aws.oidcIssuer` (1.0d2).
    `infrastructure/bootstrap/values.schema.json` checks it. Prefixes of labels and APIs, event types and paths in containers are not settings.
    **dev and prod:** the settings and the selection are in a private configuration repo, because this one is public and the settings get the real AWS
    account. The deploy script refuses a file that isn't committed, and records its repo and commit on the root Application (1.0c). So Git says what a

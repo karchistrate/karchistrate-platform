@@ -1,17 +1,10 @@
-# ===========================================================================
-# Remote state backend — prod.
-#
-# DISABLED BY DEFAULT (local state) so this root validates offline. To switch to
-# the shared S3 backend: apply global/remote-state once, uncomment below, then
-# `terraform init -migrate-state`. The S3 backend requires literal values.
-# ===========================================================================
-
-# terraform {
-#   backend "s3" {
-#     bucket         = "karchistrate-terraform-state"
-#     key            = "environments/prod/terraform.tfstate"
-#     region         = "us-east-1"
-#     dynamodb_table = "karchistrate-terraform-locks"
-#     encrypt        = true
-#   }
-# }
+# Remote state. The bucket and the region depend on the installation, so scripts/aws/up.sh and down.sh pass them:
+#   terraform init -backend-config=bucket=<namePrefix>-terraform-state -backend-config=region=<aws.region>
+# `terraform init -backend=false` is enough for `terraform validate`.
+terraform {
+  backend "s3" {
+    key          = "environments/prod/terraform.tfstate"
+    encrypt      = true
+    use_lockfile = true
+  }
+}

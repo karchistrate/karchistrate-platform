@@ -1,7 +1,7 @@
 # AWS / EKS setup TODOs
 
 Personal checklist for standing up `dev` / `prod` on AWS. The step-by-step runbook
-is [environments/dev/README.md](../environments/dev/README.md); this file tracks
+is [environments/dev/README.md](../environments/dev/README.md), and the scripts are in `scripts/aws/`; this file tracks
 what is still **placeholder, unverified, or not built yet**.
 
 ## 1. AWS prerequisites (one-time, before any `terraform apply`)
@@ -23,10 +23,9 @@ what is still **placeholder, unverified, or not built yet**.
 
 ### Cluster access (EKS access entries)
 
-- [ ] Whoever runs the first `apply` becomes the only cluster admin
-      (`bootstrap_cluster_creator_admin_permissions` defaults to true). If CI applies, humans
-      can't `kubectl` in. Add `aws_eks_access_entry` + `AmazonEKSClusterAdminPolicy` association
-      for the Identity Center `PlatformAdmin` role (and the CI role) in `modules/eks`.
+- [x] The role that runs Terraform becomes cluster admin through an explicit access entry (`admin_role_arns`, 1.0d2). EKS gives the
+      creator no access by itself.
+- [ ] If CI applies, name both roles in `admin_role_arns`: the people's `PlatformAdmin` role and CI's.
 
 ### CI/CD (GitHub → AWS)
 
@@ -41,12 +40,10 @@ what is still **placeholder, unverified, or not built yet**.
 
 ### Terraform state and tooling
 
-- [ ] Remote state: `terraform apply` in `global/remote-state`, uncomment `backend "s3"` in
-      `environments/<env>/backend.tf`, `terraform init -migrate-state`.
-- [ ] Commit a multi-platform provider lock file
-      (`terraform providers lock -platform=linux_amd64 -platform=darwin_arm64`) and un-ignore it.
-- [ ] Local tools: AWS CLI v2, Terraform (>= 1.6; upgrade the local 1.9.8), kubectl (within one minor
-      of the cluster), helm, yq.
+- [x] Remote state in `us-east-2`: `scripts/aws/up.sh` creates the bucket on its first run (1.0d2).
+- [x] Provider lock files for Linux and macOS are committed (1.0d2).
+- [x] Local tools: AWS CLI v2, Terraform >= 1.11, helm, yq.
+- [ ] kubectl within one minor version of the cluster (1.36 to 1.38). The workstation has 1.30. `KUBECTL=<file>` names another one.
 
 ### Service quotas (request increases early — approval can take days)
 
@@ -91,15 +88,16 @@ what is still **placeholder, unverified, or not built yet**.
       ~6× control-plane price). Clusters are not applied yet, so no stepped upgrade is
       needed; on a LIVE cluster EKS upgrades one minor at a time (1.31 → 1.32 → 1.33 → 1.34).
 - [ ] Prod `public_access_cidrs = ["0.0.0.0/0"]` → admin/VPN CIDRs (or private-only endpoint).
-- [ ] AWS Load Balancer Controller IAM policy (`modules/platform/main.tf`) → pinned upstream
-      `iam_policy.json` for the chart version.
-- [ ] ExternalDNS policy → scope `route53:ChangeResourceRecordSets` to the real hosted zone ARN.
+- [x] AWS Load Balancer Controller IAM policy → the official one of v3.8.0 (1.0d2). 1.0d3 installs the chart of that release.
+- [x] ExternalDNS policy → only the zone of the domain (1.0d2).
+- [x] Graviton node groups (D48), and `opensearch` and `spark` only with their product (1.0d2).
 - [ ] `grafana_role_group_ids` in each env root → Identity Center group IDs (ADMIN/EDITOR/VIEWER).
-- [ ] Region and CIDRs confirmed per env. dev is `us-east-2` (owner, 2026-12-30), but its env root, `backend.tf` and `global/remote-state` still say `us-east-1`.
+- [x] Region: from the settings file, for the env roots, the state bucket and the zones (1.0d2). dev is `us-east-2`.
+- [ ] CIDRs confirmed for prod.
 
 ## 3. After `terraform apply`
 
-- [ ] `aws eks update-kubeconfig --name karchistrate-<env> --region us-east-1`
+- [x] `scripts/aws/up.sh` writes the kubeconfig, and `scripts/aws/node-test.sh` tests the cluster.
 - [ ] Add-ons healthy: `aws eks list-addons --cluster-name karchistrate-<env>`; `kubectl top nodes` works.
 - [ ] Monitoring: Grafana login at `https://grafana.<domain>` (Keycloak), Prometheus targets up, a test
       alert reaches the SNS topic (Alertmanager Pod Identity). (With AMP on: `aws amp describe-scraper`.)
@@ -145,8 +143,7 @@ what is still **placeholder, unverified, or not built yet**.
 ## 5. GitOps placeholders (`infrastructure/environments/{dev,prod}`)
 
 - [ ] ECR account id `111122223333` → real account id (22 files in dev, same in prod).
-- [ ] EKS OIDC issuer id `EXAMPLED539D4633E53DE1B71EXAMPLE` → `terraform output cluster_oidc_issuer_url`
-      in `environments/<env>/opensearch/manifests/security/securityconfig.yaml`.
+- [x] EKS OIDC issuer id → the setting `aws.oidcIssuer`, which `scripts/aws/up.sh` writes (1.0d2).
 - [ ] OpenSearch node metrics: not scraped yet. The in-cluster Prometheus now exists (monitoring
       tier); what remains is a ServiceMonitor with a client cert (platforms/opensearch §7).
 - [ ] `*.dev.example.com` / `*.example.com` hostnames → real domain.
@@ -165,8 +162,8 @@ what is still **placeholder, unverified, or not built yet**.
 Already present: VPC (`modules/vpc`), EKS (incl. node-group taints), ECR (`modules/ecr`), Pod
 Identity roles, S3 buckets for Argo Workflows artifacts and OpenSearch snapshots, AMP/AMG.
 
-- [ ] (dev's zone was created by hand. Read it with a data source, so that `terraform destroy` keeps it: a new zone gets other name servers, and the
-      delegation in Cloudflare would break.) **Route53** hosted zone(s) + **ACM** certificates (DNS-validated) for the gateway hostnames.
+- [x] **Route53** zone: made by hand, and Terraform only reads it, so `destroy` keeps it (1.0d2).
+- [ ] **ACM** certificates (DNS-validated) for the gateway hostnames, or cert-manager (1.0d3).
 - [ ] **S3** buckets: CloudNativePG backups (Barman → S3 + Pod Identity role), Velero cluster backups,
       access logs. Add versioning + lifecycle rules to the Argo Workflows artifact bucket.
 - [ ] **ECS** — decide the use case (if this meant **ECR**, it already exists in `modules/ecr`).

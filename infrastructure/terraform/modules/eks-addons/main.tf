@@ -6,8 +6,8 @@
 #   vpc-cni, coredns, kube-proxy — core networking/DNS.
 #   aws-ebs-csi-driver — dynamic gp3 PVs (CNPG, Kafka, JetStream storage). Its
 #                        controller SA (kube-system/ebs-csi-controller-sa) assumes
-#                        its IAM role via a Pod Identity association created in the
-#                        platform composition (pod-identity-role module).
+#                        its IAM role via a Pod Identity association that the platform
+#                        composition creates before this add-on.
 #   metrics-server, kube-state-metrics, prometheus-node-exporter — EKS community
 #                        add-ons: the Metrics API (HPA/VPA, kubectl top) plus
 #                        the exporters the AMP managed scraper collects. The two
@@ -29,6 +29,8 @@ resource "aws_eks_addon" "vpc_cni" {
   cluster_name  = var.cluster_name
   addon_name    = "vpc-cni"
   addon_version = lookup(var.addon_versions, "vpc-cni", null)
+  # EKS installs its own copy with the cluster; take it over.
+  resolve_conflicts_on_create = "OVERWRITE"
   # Without this, VPC CNI ignores NetworkPolicy objects.
   configuration_values = jsonencode({ enableNetworkPolicy = "true" })
   tags                 = var.tags
@@ -39,16 +41,20 @@ resource "aws_eks_addon" "coredns" {
   cluster_name  = var.cluster_name
   addon_name    = "coredns"
   addon_version = lookup(var.addon_versions, "coredns", null)
-  tags          = var.tags
-  depends_on    = [aws_eks_addon.pod_identity_agent]
+  # EKS installs its own copy with the cluster; take it over.
+  resolve_conflicts_on_create = "OVERWRITE"
+  tags                        = var.tags
+  depends_on                  = [aws_eks_addon.pod_identity_agent]
 }
 
 resource "aws_eks_addon" "kube_proxy" {
   cluster_name  = var.cluster_name
   addon_name    = "kube-proxy"
   addon_version = lookup(var.addon_versions, "kube-proxy", null)
-  tags          = var.tags
-  depends_on    = [aws_eks_addon.pod_identity_agent]
+  # EKS installs its own copy with the cluster; take it over.
+  resolve_conflicts_on_create = "OVERWRITE"
+  tags                        = var.tags
+  depends_on                  = [aws_eks_addon.pod_identity_agent]
 }
 
 resource "aws_eks_addon" "ebs_csi" {

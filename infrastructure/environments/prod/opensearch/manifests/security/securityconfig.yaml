@@ -35,8 +35,7 @@
 # EKS ServiceAccount tokens: the issuer is the cluster's PUBLIC OIDC endpoint
 # (oidc.eks.<region>.amazonaws.com/id/<id>, CA-signed), so unlike kind no
 # kube-root-ca trust file and no anonymous issuer-discovery ClusterRoleBinding
-# are needed. PLACEHOLDER id: replace EXAMPLED539D4633E53DE1B71EXAMPLE with the
-# real one (`terraform output cluster_oidc_issuer_url`, env root prod).
+# are needed. The setting aws.oidcIssuer comes from Terraform: scripts/aws/up.sh.
 # ---------------------------------------------------------------------------
 apiVersion: v1
 kind: Secret
@@ -105,9 +104,9 @@ stringData:
               challenge: false
               config:
                 subject_key: sub
-                required_issuer: "https://oidc.eks.${settings.aws.region}.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE"
+                required_issuer: "https://${settings.aws.oidcIssuer}"
                 required_audience: "opensearch"
-                jwks_uri: "https://oidc.eks.${settings.aws.region}.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE/keys"
+                jwks_uri: "https://${settings.aws.oidcIssuer}/keys"
                 # Public CA-signed endpoint: verified against the JVM default
                 # trust store (no pemtrustedcas_* needed).
                 openid_connect_idp:

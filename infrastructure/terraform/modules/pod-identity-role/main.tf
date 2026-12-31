@@ -32,7 +32,8 @@ resource "aws_iam_role" "this" {
 }
 
 resource "aws_iam_role_policy" "inline" {
-  count  = var.policy_json == null ? 0 : 1
+  # Not `policy_json == null`: a plan doesn't know the policy yet if it names something that is still to be created.
+  count  = length(var.managed_policy_arns) == 0 ? 1 : 0
   name   = "${var.role_name}-inline"
   role   = aws_iam_role.this.id
   policy = var.policy_json

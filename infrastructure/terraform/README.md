@@ -29,7 +29,7 @@ infrastructure/terraform/
 │   ├── eks/                 # control plane, node groups, IRSA OIDC provider, node role
 │   ├── eks-addons/          # pod-identity-agent, vpc-cni, coredns, kube-proxy, ebs-csi,
 │   │                        # metrics-server, kube-state-metrics, prometheus-node-exporter
-│   ├── ecr/                 # one private repo per mirrored image (<prefix>/<name>)
+│   ├── ecr/                 # one private repo per mirrored image (<prefix>/<name>), only with ECR as the registry
 │   ├── observability/       # alert SNS topic (+ optional AMP workspace/scraper/alerting, Amazon Managed Grafana)
 │   ├── pod-identity-role/   # reusable: IAM role + EKS Pod Identity association
 │   └── platform/            # composition: wires all of the above + workload-identity roles
@@ -37,12 +37,12 @@ infrastructure/terraform/
 │   ├── dev/                 # thin root: locals (dev config) + module "platform" + backend
 │   └── prod/                # same shape, production-sized inputs
 └── global/
-    └── remote-state/        # S3 state bucket + DynamoDB lock table (run once)
+    └── remote-state/        # S3 state bucket (scripts/aws/up.sh applies it once)
 ```
 
 Each env root is deliberately **thin**: all environment config lives in its
-`locals` block, so dev and prod stay structurally identical and only their inputs
-differ.
+`locals` block and the settings file, so dev and prod stay structurally identical
+and only their inputs differ.
 
 ## Workload identity — EKS Pod Identity (primary), IRSA (fallback)
 
@@ -61,9 +61,9 @@ Roles provisioned by `modules/platform`:
 | --- | --- | --- |
 | External Secrets Operator | `external-secrets` / `external-secrets` | `secretsmanager:GetSecretValue` on `<prefix>/*` |
 | EBS CSI driver | `kube-system` / `ebs-csi-controller-sa` | `AmazonEBSCSIDriverPolicy` (gp3 dynamic PVs) |
-| AWS Load Balancer Controller | `kube-system` / `aws-load-balancer-controller` | ELB/EC2 (⚠ representative subset — see note) |
+| AWS Load Balancer Controller | `kube-system` / `aws-load-balancer-controller` | the official policy of release v3.8.0 (`modules/platform/policies/`); the chart has to be of the same release |
 | Cluster Autoscaler | `kube-system` / `cluster-autoscaler` | ASG describe/scale on this cluster |
-| ExternalDNS | `external-dns` / `external-dns` | Route53 record changes |
+| ExternalDNS | `external-dns` / `external-dns` | record changes in the zone of the domain only |
 | Argo Workflows (workflow pods) | `argo-workflows-system` / `argo-workflows` | S3 read/write/delete on `<prefix>-argo-workflows-artifacts` |
 | Argo Workflows server | `argo-workflows-system` / `argo-workflows-server` | S3 read on `<prefix>-argo-workflows-artifacts` |
 | OpenSearch nodes (`repository-s3`) | `opensearch` / `opensearch` | S3 list/read/write/delete + multipart on `<prefix>-opensearch-snapshots` |
@@ -92,28 +92,27 @@ a version. The CronJob `clickhouse-backup` owns retention (output
 ## Node groups — general + dedicated OpenSearch
 
 `node_groups` (env-root `locals`) feed `modules/eks`. Each group may set
-`ami_type` (default `AL2023_x86_64_STANDARD` — the EKS AL2023 AMI ships
+`ami_type` (both env roots use Graviton, `AL2023_ARM_64_STANDARD`, D48; the EKS AL2023 AMI ships
 `vm.max_map_count=524288`, which OpenSearch requires ≥ 262144), `labels` and
 `taints` (`NO_SCHEDULE` | `NO_EXECUTE` | `PREFER_NO_SCHEDULE`, validated).
 
 | Group | dev | prod | Label / taint | Runs |
 | --- | --- | --- | --- | --- |
-| `general` | 3–6× m6i.large | 3–9× m6i.xlarge | `workload=general` | everything else |
-| `opensearch` | 3× r6i.large | 3–6× r6i.xlarge | `workload=opensearch` / `dedicated=opensearch:NoSchedule` | OpenSearch cluster managers + data nodes only (they tolerate the taint and select the label) |
+| `general` | 3–6× m7g.large | 3–9× m7g.xlarge | `workload=general` | everything else |
+| `opensearch` (only with that product) | 3× r7g.large | 3–6× r7g.xlarge | `workload=opensearch` / `dedicated=opensearch:NoSchedule` | OpenSearch cluster managers + data nodes only (they tolerate the taint and select the label) |
 
 The managed node group spans the 3 private subnets, so with 3 nodes there is one
 per AZ — matching the pods' zone spread and OpenSearch's `zone` allocation
 awareness. The cluster OIDC issuer (output `cluster_oidc_issuer_url`) is also
 OpenSearch's trusted issuer for ServiceAccount JWTs.
 
-> ⚠ The AWS Load Balancer Controller policy in `modules/platform/main.tf` is a
-> **representative subset**. Before a real deployment replace it with the pinned
-> official `iam_policy.json` from the `aws-load-balancer-controller` release that
-> matches the installed chart version.
+Three `m7g.large` are enough for `products: [kagent]`: its seven products request about 4 vCPU and 9 GiB, and Argo CD and
+Keycloak come on top. The limit that comes first is pods: 29 per `m7g.large`.
 
 This is how dev/prod replace kind's local fakes: ESO reads **AWS Secrets
 Manager** (not a kubernetes-provider mock vault), storage is **gp3 EBS** (not
-local-path), and images come from **ECR** (not the GHCR mirror).
+local-path), and images come from the registry in the settings: ECR, or the
+public GHCR images that kind uses.
 
 ## Observability — metrics-server, Prometheus, Grafana
 
@@ -169,42 +168,51 @@ Both modes:
 - **Outputs:** `terraform output observability` (AMP endpoint and Grafana URL —
   null when disabled — and the SNS topic); `workload_identity_role_arns.alertmanager`.
 
+## Settings
+
+Both env roots read the installation's settings file ([ADR 0013](../../docs/adr/0013-installation-settings-and-product-dependencies.md)):
+region, name prefix, account, domain and registry. `var.settings_file` names it, and the default is the environment's
+`settings.yaml`, whose account is a placeholder. What follows from the settings:
+
+- **Account:** the provider refuses any other account than the one in the file.
+- **Registry:** an ECR repository per image only if `registry` names ECR. With GHCR there are none (D64).
+- **Domain:** its public Route 53 zone has to exist. Terraform only reads it, so `destroy` can't delete it.
+- **Products:** `up.sh` passes the products that get deployed, with everything they need. The node groups `opensearch` and
+  `spark` exist only with their product.
+
+Three outputs go back into the file, because nothing in it says them: `aws.hostedZoneId`, `aws.vpcId` and `aws.oidcIssuer`.
+Role ARNs and bucket names don't: they follow from the name prefix and the account.
+
 ## Remote state
 
-State is **local by default** so every root `init`/`plan`/`validate` works
-offline with no AWS credentials (and before the bucket exists). To switch to the
-shared S3 backend:
+In S3: `<namePrefix>-terraform-state`, in the installation's region, versioned, and locked with a file in the bucket
+(Terraform 1.11 or later, no DynamoDB table). `up.sh` creates it on its first run (`global/remote-state`), and it stays.
+Bucket and region are passed to `terraform init`, since a backend can't read settings.
+
+The provider lock files are committed, for Linux and macOS. To upgrade a provider: `terraform init -backend=false -upgrade`, then
+`terraform providers lock -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_arm64`, in each root.
+
+## Standing up an environment, and tearing it down
 
 ```bash
-# 1. Create the bucket + lock table ONCE (uses local state itself):
-cd infrastructure/terraform/global/remote-state
-terraform init && terraform apply
+aws sso login --profile karchistrate-dev --use-device-code
+export AWS_PROFILE=karchistrate-dev
+export SETTINGS_FILE=../karchistrate-configuration/dev/settings.yaml
 
-# 2. Uncomment the `backend "s3"` block in environments/<env>/backend.tf
-# 3. Migrate:
-cd ../../environments/dev
-terraform init -migrate-state
+scripts/aws/up.sh dev --plan     # what it would do. Changes nothing
+scripts/aws/up.sh dev            # create it. It costs money from here on
+scripts/aws/node-test.sh dev     # nodes, certificate APIs, registry, gp3 volume, Pod Identity
+scripts/aws/down.sh dev          # destroy it, and look for what is left
+scripts/aws/leftovers.sh dev     # only look, at any time
 ```
 
-> Provider lock files (`.terraform.lock.hcl`) are gitignored in this scaffold.
-> For reproducible CI, generate a multi-platform lock
-> (`terraform providers lock -platform=linux_amd64 -platform=darwin_arm64`) and
-> commit it once the stack is real.
-
-## Order of operations (standing up an environment)
-
-```
-1. terraform (global/remote-state)   # once per account — state bucket + lock
-2. terraform (environments/<env>)    # VPC + EKS + addons + ECR + Pod Identity roles + alert topic
-3. aws eks update-kubeconfig ...      # point kubectl at the new cluster
-4. (mirror images into ECR; install kgateway + Gateway API CRDs out-of-band)
-5. create AWS Secrets Manager secrets  <prefix>/{keycloak,kafka,kagent,agentgateway}
-6. scripts/bootstrap/deploy-argo-cd.sh <env>   # Argo CD + hand over to GitOps
-7. Argo CD reconciles the ApplicationSets -> the whole platform
-```
-
-See [`environments/dev/README.md`](../environments/dev/README.md) for the dev
-runbook, including the exact Secrets Manager entries ESO expects.
+- The cluster gets a kubeconfig of its own, `~/.kube/config-eks-<namePrefix>`. `kubectl` has to be within one minor version of
+  the cluster; `KUBECTL=<file>` names another one.
+- After `node-test.sh`: the rest of [`environments/dev/README.md`](../environments/dev/README.md), then
+  `scripts/bootstrap/deploy-argo-cd.sh dev`.
+- `down.sh` first deletes the load balancers that controllers in the cluster made, because Terraform doesn't know them. Volumes with
+  `reclaimPolicy: Retain` outlive the cluster. It lists them, and deletes them only with `--delete-volumes`.
+- `leftovers.sh` looks at everything in the region, so it expects an AWS account of its own.
 
 ## CI/CD
 
@@ -221,7 +229,9 @@ Mirrors the existing `helm-validate` pattern, under
 **gated on the repo variable `AWS_TERRAFORM_ROLE_ARN`** — they stay inert until
 that role is created and the variable is set, so nothing runs against AWS before
 the account is ready. Configure the `dev`/`prod` GitHub **Environments** with
-required reviewers before enabling `apply`.
+required reviewers before enabling `apply`. They also need the private settings
+file and the `-backend-config` arguments of `scripts/aws/lib.sh`: this repo has
+only the placeholder settings.
 
 ## Local commands
 
@@ -230,6 +240,5 @@ terraform fmt -recursive infrastructure/terraform
 cd infrastructure/terraform/environments/dev
 terraform init -backend=false   # offline, no creds
 terraform validate
-# with creds + backend configured:
-terraform plan
+cd - && scripts/aws/up.sh dev --plan   # with a sign-in. validate doesn't find what only a plan does
 ```

@@ -8,8 +8,12 @@
 # ===========================================================================
 
 locals {
-  name_prefix = "karchistrate-prod"
-  region      = "us-east-1"
+  # The settings of the installation (docs/adr/0013): name prefix, region, account, domain and registry.
+  settings    = yamldecode(file(coalesce(var.settings_file, "${path.module}/../../../environments/prod/settings.yaml"))).global.settings
+  name_prefix = local.settings.namePrefix
+  region      = local.settings.aws.region
+  # An ECR repository per image only if the settings name ECR as the registry (D64).
+  uses_ecr = strcontains(local.settings.registry, ".dkr.ecr.")
 
   tags = {
     Project     = "karchistrate"
@@ -17,15 +21,18 @@ locals {
     ManagedBy   = "terraform"
   }
 
-  azs                  = ["us-east-1a", "us-east-1b", "us-east-1c"]
+  azs                  = [for zone in ["a", "b", "c"] : "${local.region}${zone}"]
   vpc_cidr             = "10.30.0.0/16"
   private_subnet_cidrs = ["10.30.0.0/20", "10.30.16.0/20", "10.30.32.0/20"]
   public_subnet_cidrs  = ["10.30.48.0/24", "10.30.49.0/24", "10.30.50.0/24"]
   single_nat_gateway   = false # prod: one NAT gateway per AZ (HA).
 
-  node_groups = {
+  # Graviton (arm64), like the Macs (D48). `opensearch` and `spark` exist only while their product is
+  # deployed (var.products).
+  all_node_groups = {
     general = {
-      instance_types = ["m6i.xlarge"]
+      ami_type       = "AL2023_ARM_64_STANDARD"
+      instance_types = ["m7g.xlarge"]
       capacity_type  = "ON_DEMAND"
       desired_size   = 3
       min_size       = 3
@@ -38,7 +45,8 @@ locals {
     # here; the AL2023 AMI provides vm.max_map_count=524288. Must match the
     # nodeSelector/tolerations in environments/prod/opensearch/cluster-values.yaml.
     opensearch = {
-      instance_types = ["r6i.xlarge"]
+      ami_type       = "AL2023_ARM_64_STANDARD"
+      instance_types = ["r7g.xlarge"]
       capacity_type  = "ON_DEMAND"
       desired_size   = 3
       min_size       = 3
@@ -59,7 +67,8 @@ locals {
     # Executor decommissioning (spark.decommission.enabled) migrates shuffle/
     # cache blocks off a node on the Spot 2-minute notice.
     spark = {
-      instance_types = ["m6i.2xlarge", "m6a.2xlarge", "m5.2xlarge"]
+      ami_type       = "AL2023_ARM_64_STANDARD"
+      instance_types = ["m7g.2xlarge", "m8g.2xlarge", "m6g.2xlarge"]
       capacity_type  = "SPOT"
       desired_size   = 0
       min_size       = 0
@@ -73,6 +82,8 @@ locals {
       }]
     }
   }
+
+  node_groups = { for name, group in local.all_node_groups : name => group if name == "general" || contains(var.products, name) }
 
   ecr_repositories = [
     "argo-cd",
@@ -189,15 +200,17 @@ module "platform" {
   public_access_cidrs    = ["0.0.0.0/0"]
   node_groups            = local.node_groups
 
-  ecr_repositories         = local.ecr_repositories
+  ecr_repositories         = local.uses_ecr ? local.ecr_repositories : []
   ecr_image_tag_mutability = "IMMUTABLE"
   ecr_force_delete         = false
 
   secrets_manager_prefix = local.name_prefix
+  dns_zone_name          = local.settings.domain
 
-  opensearch_snapshots_force_destroy = false
-  clickhouse_backups_force_destroy   = false
-  substrate_snapshots_force_destroy  = false
+  argo_workflows_artifacts_force_destroy = false
+  opensearch_snapshots_force_destroy     = false
+  clickhouse_backups_force_destroy       = false
+  substrate_snapshots_force_destroy      = false
 
   # Metrics/dashboards run IN the cluster (GitOps monitoring tier:
   # kube-prometheus-stack + Grafana with Keycloak SSO); AMP + AMG are off. The

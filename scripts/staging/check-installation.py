@@ -50,7 +50,8 @@ MADE_UP = {
     "repoURL": "https://git.made-up.org/platform.git",
     "revision": "made-up",
 }
-MADE_UP_AWS = {"accountId": "999988887777", "region": "eu-central-2"}
+MADE_UP_AWS = {"accountId": "999988887777", "region": "eu-central-2",
+               "oidcIssuer": "oidc.eks.eu-central-2.amazonaws.com/id/MADEUP"}
 
 
 def yq(expression, *files):

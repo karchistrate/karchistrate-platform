@@ -52,9 +52,33 @@ resource "aws_eks_cluster" "this" {
     authentication_mode = "API_AND_CONFIG_MAP"
   }
 
+  # At the end of standard support, upgrade instead of paying six times the price for extended support.
+  upgrade_policy {
+    support_type = "STANDARD"
+  }
+
   tags = var.tags
 
   depends_on = [aws_iam_role_policy_attachment.cluster]
+}
+
+# --- Cluster admins -----------------------------------------------------------
+# Explicit, because EKS gives the creator no access unless the cluster is created with that option.
+resource "aws_eks_access_entry" "admin" {
+  for_each      = toset(var.admin_role_arns)
+  cluster_name  = aws_eks_cluster.this.name
+  principal_arn = each.value
+  tags          = var.tags
+}
+
+resource "aws_eks_access_policy_association" "admin" {
+  for_each      = aws_eks_access_entry.admin
+  cluster_name  = each.value.cluster_name
+  principal_arn = each.value.principal_arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+  access_scope {
+    type = "cluster"
+  }
 }
 
 # --- IRSA OIDC provider (fallback to Pod Identity) --------------------------

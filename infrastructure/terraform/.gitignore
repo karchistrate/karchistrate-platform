@@ -11,7 +11,6 @@ override.tf.json
 *_override.tf.json
 .terraformrc
 terraform.rc
-.terraform.lock.hcl
 
 # Exception: the remote-state bootstrap deliberately keeps LOCAL state; if you
 # choose to commit it, un-ignore it explicitly:

@@ -36,7 +36,7 @@ environments/dev/
 | --- | --- | --- |
 | Secrets backend | kubernetes-provider `SecretStore` over an in-cluster mock vault (seeded by scripts) | **AWS Secrets Manager** via a shared `aws-secrets-manager` **ClusterSecretStore** (EKS Pod Identity) |
 | Storage | static local-path PVs pinned to workers | **gp3** EBS, dynamically provisioned (Retain for roots of trust) |
-| Image registry | GHCR mirror (`ghcr.io/karchistrate/images/...`) | **ECR** (`<account>.dkr.ecr.us-east-1.amazonaws.com/karchistrate-dev/...`) |
+| Image registry | GHCR mirror (`ghcr.io/karchistrate/images/...`) | the setting `registry`: the same GHCR images (D64), or **ECR** (`<account>.dkr.ecr.<region>.amazonaws.com/karchistrate-dev/...`) |
 | Image pull auth | kubelet `config.json` | node IAM role (`AmazonEC2ContainerRegistryReadOnly`) |
 | Hostnames | `*.kind.karchistrate.dev` (Cloudflare DNS only → LAN IP, or `/etc/hosts`) | `*.dev.example.com` (Route53 + ACM/CA-signed TLS) |
 | Argo CD OIDC | Let's Encrypt cert, verified | CA-signed cert, no skip-verify |
@@ -62,10 +62,12 @@ item 2 and use its region in the commands below.
 
 1. **Provision the substrate** (see [`terraform/README.md`](../../terraform/README.md)):
    ```bash
-   cd infrastructure/terraform/environments/dev
-   terraform init && terraform apply
-   aws eks update-kubeconfig --name karchistrate-dev --region us-east-1
+   scripts/aws/up.sh dev          # asks before it creates anything. It costs money from here on
+   scripts/aws/node-test.sh dev
+   export KUBECONFIG=~/.kube/config-eks-karchistrate-dev
    ```
+   `up.sh` writes `aws.hostedZoneId`, `aws.vpcId` and `aws.oidcIssuer` into the settings file. Commit them there. To destroy it all:
+   `scripts/aws/down.sh dev`.
 2. **Mirror images into ECR** — push every tag the dev values reference into the
    ECR repos Terraform created (`karchistrate-dev/<image>`). (A dev/prod analog of
    `scripts/staging/mirror-images.sh`; wire an ECR target before go-live.)
@@ -113,10 +115,9 @@ item 2 and use its region in the commands below.
 7. **OpenSearch on EKS.** Terraform creates the dedicated `opensearch` node group
    (label `workload=opensearch`, taint `dedicated=opensearch:NoSchedule`, AL2023 ⇒
    `vm.max_map_count=524288`), the snapshot bucket `karchistrate-dev-opensearch-snapshots`
-   and its Pod Identity role for `opensearch/opensearch`. Replace the EKS OIDC
-   placeholder `EXAMPLED539D4633E53DE1B71EXAMPLE` in
-   `opensearch/manifests/security/securityconfig.yaml` with
-   `terraform output cluster_oidc_issuer_url`. kagent agents reach the
+   and its Pod Identity role for `opensearch/opensearch`. The issuer in
+   `opensearch/manifests/security/securityconfig.yaml` is the setting
+   `aws.oidcIssuer`, which `scripts/aws/up.sh` writes. kagent agents reach the
    OpenSearch MCP routes with their own Substrate Actor JWTs (no Keycloak
    service-account grant). Tier sync order doesn't matter: OpenSearch fetches
    substrate's keys lazily through agentgateway.
@@ -203,12 +204,10 @@ what it needs. The script takes only files that are committed, here or in a priv
 - `*.dev.example.com` → your real domain; the ECR account id `111122223333` →
   your account; `us-east-1` → your region (also `s3.client.default.region` in
   `opensearch/cluster-values.yaml`).
-- The EKS OIDC issuer id in `opensearch/manifests/security/securityconfig.yaml`.
 - **OpenSearch metrics are not scraped**: its REST port needs authentication; the
   in-cluster Prometheus exists now, a client-cert ServiceMonitor is still to do
   (see [platforms/opensearch/README.md §2](../../../platforms/opensearch/README.md)).
   cert-manager's metrics are scraped by the monitoring tier's ServiceMonitor.
-- AWS LB Controller IAM policy → the pinned upstream `iam_policy.json`.
 - ESO secret values, ACM/CA certificates, Route53 hosted zone.
 - **Argo Workflows / Argo Events `ServiceMonitor`s are off** (`controller.metrics.serviceMonitor.enabled`
   in `argo-workflows/argo-events-values.yaml`; `controller.serviceMonitor.enabled` in

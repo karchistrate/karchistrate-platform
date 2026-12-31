@@ -14,6 +14,11 @@ variable "subnet_ids" {
   type        = list(string)
 }
 
+variable "admin_role_arns" {
+  description = "IAM roles that are cluster admins."
+  type        = list(string)
+}
+
 variable "endpoint_public_access" {
   description = "Expose the Kubernetes API endpoint publicly (dev). Set false + use private access for locked-down prod."
   type        = bool

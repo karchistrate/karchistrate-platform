@@ -1,22 +1,19 @@
 # ===========================================================================
-# Remote-state bootstrap — run ONCE per AWS account, BEFORE any environment root.
+# Remote-state bootstrap: the S3 bucket with the state of the environments. It is versioned, encrypted and private,
+# and Terraform locks the state with a file in it (no DynamoDB table needed since Terraform 1.11).
 #
-# This root creates the S3 bucket (versioned, encrypted, public-access blocked)
-# and the DynamoDB lock table that every environment's `backend "s3"` points at.
-# It intentionally uses LOCAL state itself (chicken-and-egg: you cannot store the
-# state backend's own state in the backend it is creating). Commit its small
-# terraform.tfstate, or re-import if lost.
-#
-#   cd infrastructure/terraform/global/remote-state
-#   terraform init && terraform apply
-#
-# Then uncomment the `backend "s3"` block in each environment root (backend.tf)
-# and run `terraform init -migrate-state`.
+# scripts/aws/up.sh applies this once per installation, if the bucket doesn't exist yet. Its own state is local, since
+# the bucket can't hold the state of its own creation. Nothing needs that state later: down.sh keeps the bucket. If it
+# is lost: terraform import aws_s3_bucket.state <bucket>.
 # ===========================================================================
 
 resource "aws_s3_bucket" "state" {
   bucket = var.state_bucket_name
   tags   = var.tags
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_s3_bucket_versioning" "state" {
@@ -44,17 +41,40 @@ resource "aws_s3_bucket_public_access_block" "state" {
   restrict_public_buckets = true
 }
 
-# Native S3 state locking via DynamoDB. (Terraform >= 1.10 also supports
-# lockfile-based S3 locking, but DynamoDB remains the broadly-compatible choice.)
-resource "aws_dynamodb_table" "locks" {
-  name         = var.lock_table_name
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "LockID"
-
-  attribute {
-    name = "LockID"
-    type = "S"
+resource "aws_s3_bucket_lifecycle_configuration" "state" {
+  bucket = aws_s3_bucket.state.id
+  rule {
+    id     = "expire-old-versions"
+    status = "Enabled"
+    filter {}
+    noncurrent_version_expiration {
+      noncurrent_days = 90
+    }
   }
 
-  tags = var.tags
+  depends_on = [aws_s3_bucket_versioning.state]
+}
+
+data "aws_iam_policy_document" "state" {
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.state.arn, "${aws_s3_bucket.state.arn}/*"]
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "state" {
+  bucket     = aws_s3_bucket.state.id
+  policy     = data.aws_iam_policy_document.state.json
+  depends_on = [aws_s3_bucket_public_access_block.state]
 }

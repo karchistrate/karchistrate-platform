@@ -17,7 +17,7 @@ Read [README.md](README.md) for the overview. This file is the operating manual.
 | `infrastructure/products/` | Environment-agnostic raw manifests and kustomize bases |
 | `infrastructure/terraform/` | AWS substrate for `dev`/`prod`; never applied to kind |
 | `platforms/<product>/README.md` | Product design docs, decisions, runbooks |
-| `scripts/` | `bootstrap/` (deploy), `staging/` (mirror, build, validate), `prereqs/` (CLI installers), `local/` |
+| `scripts/` | `bootstrap/` (deploy), `staging/` (mirror, build, validate), `aws/` (EKS up, test, down), `prereqs/` (CLI installers), `local/` |
 | `kind/` | kind cluster config and scripts |
 | `docs/adr/` | Architecture decision records |
 | `docs/roadmap/PLAN.md` | The roadmap, with its step protocol and status tracker |
@@ -69,5 +69,7 @@ CI runs the same checks through [.github/workflows/ci.yml](.github/workflows/ci.
   is an arm64 Mac mini, so images must be multi-arch.
 * The live cluster auto-syncs `main`. Anything merged is deployed, so check a branch against a cluster first
   ([UPGRADING.md §E](infrastructure/UPGRADING.md#e-point-argo-cd-at-the-branch-kind)).
+* EKS costs money while it is up: `scripts/aws/up.sh` needs the owner's OK every time, and `down.sh` ends the session. Only
+  `up.sh --plan` and `leftovers.sh` are free to run.
 * Read-only inspection (`kubectl get/describe/logs`) is fine. Ask before you mutate cluster state, delete a cluster or
   run a deploy script.

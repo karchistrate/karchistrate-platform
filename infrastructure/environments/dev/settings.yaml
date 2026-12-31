@@ -16,3 +16,5 @@ global:
     aws:
       accountId: "111122223333"
       region: us-east-1
+      # scripts/aws/up.sh writes the real one. It is another one for every new cluster.
+      oidcIssuer: oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE

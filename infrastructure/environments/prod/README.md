@@ -57,9 +57,8 @@ Because ESO uses one **ClusterSecretStore**, prod drops all the per-namespace
 
 1. **Provision the substrate** (see [`terraform/README.md`](../../terraform/README.md)):
    ```bash
-   cd infrastructure/terraform/environments/prod
-   terraform init && terraform apply
-   aws eks update-kubeconfig --name karchistrate-prod --region us-east-1
+   scripts/aws/up.sh prod         # with SETTINGS_FILE. Asks before it creates anything
+   scripts/aws/node-test.sh prod
    ```
 2. **Mirror images into ECR** — push every tag the prod values reference into the
    ECR repos Terraform created (`karchistrate-prod/<image>`). (A dev/prod analog of
@@ -108,10 +107,9 @@ Because ESO uses one **ClusterSecretStore**, prod drops all the per-namespace
 7. **OpenSearch on EKS.** Terraform creates the dedicated `opensearch` node group
    (label `workload=opensearch`, taint `dedicated=opensearch:NoSchedule`, AL2023 ⇒
    `vm.max_map_count=524288`), the snapshot bucket `karchistrate-prod-opensearch-snapshots`
-   and its Pod Identity role for `opensearch/opensearch`. Replace the EKS OIDC
-   placeholder `EXAMPLED539D4633E53DE1B71EXAMPLE` in
-   `opensearch/manifests/security/securityconfig.yaml` with
-   `terraform output cluster_oidc_issuer_url`. kagent agents reach the
+   and its Pod Identity role for `opensearch/opensearch`. The issuer in
+   `opensearch/manifests/security/securityconfig.yaml` is the setting
+   `aws.oidcIssuer`, which `scripts/aws/up.sh` writes. kagent agents reach the
    OpenSearch MCP routes with their own Substrate Actor JWTs (no Keycloak
    service-account grant). Tier sync order doesn't matter: OpenSearch fetches
    substrate's keys lazily through agentgateway.
@@ -198,12 +196,10 @@ what it needs. The script takes only files that are committed, here or in a priv
 - `*.example.com` → your real domain; the ECR account id `111122223333` →
   your account; `us-east-1` → your region (also `s3.client.default.region` in
   `opensearch/cluster-values.yaml`).
-- The EKS OIDC issuer id in `opensearch/manifests/security/securityconfig.yaml`.
 - **OpenSearch metrics are not scraped**: its REST port needs authentication; the
   in-cluster Prometheus exists now, a client-cert ServiceMonitor is still to do
   (see [platforms/opensearch/README.md §2](../../../platforms/opensearch/README.md)).
   cert-manager's metrics are scraped by the monitoring tier's ServiceMonitor.
-- AWS LB Controller IAM policy → the pinned upstream `iam_policy.json`.
 - ESO secret values, ACM/CA certificates, Route53 hosted zone.
 - **Argo Workflows / Argo Events `ServiceMonitor`s are off** (`controller.metrics.serviceMonitor.enabled`
   in `argo-workflows/argo-events-values.yaml`; `controller.serviceMonitor.enabled` in
