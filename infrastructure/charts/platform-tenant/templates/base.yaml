@@ -89,6 +89,17 @@ rules:
   - apiGroups: [networking.k8s.io]
     resources: [networkpolicies]
     verbs: [get, list, watch, create, update, patch, delete]
+  {{- if or $agents (has "spark" $runs) }}
+  # For the WorkerPool's account (delivery.yaml), or the one that the chart of Spark's operator creates.
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    verbs: [get, list, watch, create, update, patch, delete]
+  {{- end }}
+  {{- if $agents }}
+  - apiGroups: [ate.dev]
+    resources: [workerpools]
+    verbs: [get, list, watch, create, update, patch, delete]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -137,8 +148,27 @@ spec:
   limits:
     - type: Container
       defaultRequest: {cpu: 50m, memory: 64Mi}
+      {{- if not $agents }}
       default: {memory: 1Gi}
+      {{- end }}
 ---
+{{- if $agents }}
+# The only pods here are Substrate's workers. Substrate's own policy admits its router to them. This adds nothing, because
+# rules add up: without it, every pod that Substrate's policy doesn't select would be open. Where agents may connect to
+# is decided by Substrate and the EgressPolicy, not here.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: platform-baseline
+  namespace: {{ $namespace.name }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+  annotations:
+    {{- include "tenant.keep" $ | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+{{- else }}
 # In: the same namespace, and the platform (whatever isn't a tenant's: gateways, operators, Prometheus).
 # Out: every pod of the cluster, whose own rules decide, the API server, and the internet only with the grant `egress`.
 # A NetworkPolicy doesn't know hostnames, so then it is all of the internet, on the ports of the origins. The tenant can add rules.
@@ -182,6 +212,7 @@ spec:
         - {protocol: TCP, port: {{ . }}}
         {{- end }}
     {{- end }}
+{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role

@@ -13,14 +13,15 @@ everywhere:
   "":
     ConfigMap: configmaps
     ServiceAccount: serviceaccounts
-  networking.k8s.io:
-    NetworkPolicy: networkpolicies
   rbac.authorization.k8s.io:
     Role: roles
     RoleBinding: rolebindings
 
-# In a namespace without agents: the tenant's own pods, and what goes with them.
+# In a namespace without agents: the tenant's own pods, and what goes with them. NetworkPolicy is only here, because
+# with agents the only pods are Substrate's privileged workers, and a rule of the tenant could open them.
 workloads:
+  networking.k8s.io:
+    NetworkPolicy: networkpolicies
   "":
     Service: services
     PersistentVolumeClaim: persistentvolumeclaims

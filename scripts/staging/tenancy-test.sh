@@ -24,11 +24,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 DEPLOY="$REPO_ROOT/scripts/bootstrap/deploy-argo-cd.sh"
+CLEAN="$REPO_ROOT/scripts/bootstrap/clean-tenant.sh"
 A=tenancy-test-a B=tenancy-test-b      # the tenants
 PA=tt-a- PB=tt-b-                      # their prefixes
 GIT_NS=tenancy-test GIT_HOST=git.tenancy-test.svc
 IMAGE=registry.k8s.io/pause:3.10       # the only pod of a unit
 GIT_IMAGE=docker.io/library/alpine:3.22
+PASSED=0 FAILED=0
 TIMEOUT="${TENANCY_TEST_TIMEOUT:-300}" # seconds for all the units
 LABEL=platform.karchistrate.dev/tenant
 
@@ -40,6 +42,10 @@ WORK="$(mktemp -d)"; echo "Files of this run: $WORK"
 argo() { kubectl -n argocd "$@"; }
 product() { argo get applicationsets.argoproj.io "kind-$1" -o name >/dev/null 2>&1; }
 KEYCLOAK=""; ! product keycloak || KEYCLOAK=1
+# What needs these is left out without them. So a full test has all of them: UPGRADING.md.
+KAGENT=""; ! product kagent || KAGENT=1
+KAFKA=""; ! product kafka || KAFKA=1
+SPARK=""; ! product spark || SPARK=1
 
 # --- the units of tenant A --------------------------------------------------
 # unit <name> <what it tries> <what Argo CD has to say> : its manifest comes on stdin. {ns} is its own namespace.
@@ -78,11 +84,51 @@ spec:
   realm: platform
   client: {displayName: tenancy-test-a, enabled: false}
 YAML
+    [[ -z "$KAFKA" ]] || cat <<'YAML'
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata: {name: tt-a.ok, namespace: kafka, labels: {strimzi.io/cluster: kafka}}
+spec: {partitions: 1, replicas: 1}
+YAML
   } | unit ok "deploy into its own namespace${KEYCLOAK:+ and a client next to Keycloak}" "^successfully synced"
   config_map x cert-manager | unit platform-ns "write into a namespace of the platform" "namespace cert-manager is not permitted in project"
   config_map x "${PB}ok" | unit other-tenant "write into a namespace of the other tenant" "namespace ${PB}ok is not permitted in project"
   if [[ -n "$KEYCLOAK" ]]; then
     config_map tenancy-test-a keycloak | unit other-kind "write another kind into the namespace of Keycloak" "configmaps .* is forbidden: User .system:serviceaccount:tenant-$A:deployer."
+  fi
+  if [[ -n "$KAFKA" ]]; then
+    config_map tenancy-test-a kafka | unit other-kind-kafka "write another kind into the namespace of Kafka" "configmaps .* is forbidden: User .system:serviceaccount:tenant-$A:deployer."
+  fi
+  if [[ -n "$KAGENT" ]]; then
+    # On the WorkerPool that the platform made. Its snapshot shows that the worker really runs it; no model is called.
+    cat <<'YAML' | unit hello "run an agent on the platform's WorkerPool" "^successfully synced"
+apiVersion: api.kagent.dev/v1alpha3
+kind: Harness
+metadata: {name: hello}
+spec:
+  kagent: {}
+  substrate:
+    workerPoolRef: {name: agents}
+    snapshotPolicy: {location: "gs://ate-snapshots/{ns}/"}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: hello, annotations: {argocd.argoproj.io/sync-wave: "1"}}
+spec:
+  harnessRef: {name: hello}
+  template:
+    inline:
+      description: A dummy of scripts/staging/tenancy-test.sh
+      modelConfig: {name: shared-openai, namespace: kagent}
+      systemPrompt: Say hello.
+YAML
+    cat <<'YAML' | unit open-worker "open the worker pods of its agents with a network rule" "networkpolicies.* is forbidden: User .system:serviceaccount:tenant-tenancy-test-a:deployer."
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: open}
+spec: {podSelector: {}, policyTypes: [Ingress], ingress: [{}]}
+YAML
   fi
   printf 'apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata: {name: tenancy-test-a}\nrules: []\n' \
     | unit cluster-role "create a ClusterRole" "ClusterRole is not permitted in project"
@@ -138,12 +184,18 @@ spec:
   grants:
     autonomy: A0
     keycloak: {clients: [$tenant-]}
+    kafka: {prefixes: [${prefix%-}.], users: [$prefix], operations: [Read, Write, Create, Describe]}
     namespaces:
       prefixes: [$prefix]
       quota: {pods: 5, cpu: "1", memory: 1Gi, storage: "0"}
       names:
 $(for name in "$@"; do
-    [[ "$name" == not-listed ]] || echo "        - {name: $prefix$name$([[ "$name" != agent ]] || echo ", runs: [agents]")}"
+    case "$name" in
+      not-listed) ;;
+      agent | hello | open-worker) echo "        - {name: $prefix$name, runs: [agents]}" ;;
+      connect) echo "        - {name: $prefix$name, runs: [kafkaConnect, spark]}" ;;
+      *) echo "        - {name: $prefix$name}" ;;
+    esac
   done)
 YAML
 }
@@ -202,7 +254,6 @@ refresh() { # look at the repos now, not in three minutes
 }
 
 # --- checks -------------------------------------------------------------------
-PASSED=0 FAILED=0
 ok() { echo "  ok    $1"; PASSED=$((PASSED + 1)); }
 bad() { echo "  FAIL  $1"; FAILED=$((FAILED + 1)); }
 # All that Argo CD says about an Application.
@@ -265,6 +316,21 @@ other_checks() {
   [[ -z "$KEYCLOAK" ]] || may no "read Keycloak's Secrets" get secrets -n keycloak --as "$deployer"
   may yes "control: Argo CD acts as the account" impersonate serviceaccounts/deployer -n "tenant-$A" --as "$controller"
   may no "Argo CD acts as another account there" impersonate serviceaccounts/default -n "tenant-$A" --as "$controller"
+
+  echo "--- the lists of the products"
+  if [[ -n "$KAGENT" ]]; then
+    may yes "kagent may act where the document says agents" list agents.api.kagent.dev -n "${PA}hello" --as system:serviceaccount:kagent-system:kagent-controller
+    if kubectl -n "${PA}hello" wait agents.api.kagent.dev/hello --for=condition=Ready --timeout=240s >/dev/null 2>&1; then ok "the agent runs on the platform's WorkerPool"
+    else bad "the agent isn't ready: $(kubectl -n "${PA}hello" get agents.api.kagent.dev hello -o json | jq -c '[.status.conditions[]? | select(.status != "True") | .message]')"; fi
+    if [[ "$(kubectl -n "${PA}hello" get pods -o json | jq '[.items[] | select(.metadata.labels["ate.dev/worker-pool"] != "agents")] | length')" == 0 ]]; then ok "next to agents there are only workers"
+    else bad "there are other pods next to the agent"; fi
+    echo "    worker images: $(kubectl get workerpools.ate.dev -A -o json | jq -r '[.items[].spec.workerImage] | unique | join(" ")')"
+  fi
+  [[ -z "$KAFKA" ]] || may yes "Strimzi may act where the document says kafkaConnect" create deployments.apps -n "${PA}connect" --as system:serviceaccount:strimzi-system:strimzi-cluster-operator
+  if [[ -n "$SPARK" ]]; then
+    if kubectl -n "${PA}connect" get serviceaccount spark >/dev/null 2>&1; then ok "Spark has its account where the document says spark"; else bad "there is no ServiceAccount spark in ${PA}connect"; fi
+  fi
+  [[ -n "$KAGENT$KAFKA$SPARK" ]] || echo "  skipped: kagent, Kafka and Spark aren't deployed"
 
   echo "--- pods"
   if kubectl -n "${PA}ok" rollout status deployment/ok --timeout=60s >/dev/null 2>&1; then ok "control: the pod of the unit ok runs"; else bad "the pod of the unit ok doesn't run"; fi
@@ -340,23 +406,33 @@ fingerprint() {
   } | jq -cS '.items[] | [.metadata.name, .metadata.uid, .sync]'
 }
 
+# As for a real tenant: out of the documents, deploy, then clean-tenant.sh.
 down() {
-  local tenant
+  local tenant left
   echo "==> Taking the dummy tenants away..."
-  if [[ -n "$(argo get applications.argoproj.io -l "$LABEL in ($A,$B)" -o name)" ]]; then deploy without "without the dummy tenants" >/dev/null; fi
-  # Not the way for a real tenant: this deletes its namespaces with everything in them.
+  if argo get applications.argoproj.io "$A-ok" >/dev/null 2>&1; then
+    "$CLEAN" unit "$A" ok --yes >"$WORK/clean-unit.log" 2>&1 || tail -20 "$WORK/clean-unit.log"
+    left="$(kubectl -n "${PA}ok" get deployment/ok configmap/ok --ignore-not-found -o name
+      [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A" --ignore-not-found -o name)"
+    if [[ -n "$left" ]]; then bad "clean-tenant.sh unit left something of the unit: $left"
+    elif kubectl get namespace "${PA}ok" >/dev/null 2>&1; then ok "clean-tenant.sh unit deleted all that the unit made, and not its namespace"
+    else bad "clean-tenant.sh unit deleted the namespace too"; fi
+  fi
+  if [[ -n "$(argo get applications.argoproj.io -l "$LABEL in ($A,$B)" -o name)" ]]; then deploy without "without the dummy tenants"; fi
+  argo delete applications.argoproj.io tenancy-test-repo tenancy-test-unmapped --ignore-not-found >/dev/null
+  argo delete appprojects.argoproj.io tenancy-test-unmapped --ignore-not-found >/dev/null
+  argo delete secrets tenancy-test-unmapped --ignore-not-found >/dev/null
   for tenant in "$A" "$B"; do
-    argo delete applications.argoproj.io "tenant-$tenant-delivery" "tenant-$tenant-base" --ignore-not-found >/dev/null
-    argo delete applicationsets.argoproj.io "tenant-$tenant" --ignore-not-found >/dev/null
-    argo delete applications.argoproj.io -l "$LABEL=$tenant" --ignore-not-found >/dev/null
-    argo delete appprojects.argoproj.io,secrets -l "$LABEL=$tenant" --ignore-not-found >/dev/null
-    [[ -z "$KEYCLOAK" ]] || {
-      kubectl -n keycloak delete keycloakoidcclients.k8s.keycloak.org "$tenant" --ignore-not-found >/dev/null
-      kubectl -n keycloak delete roles,rolebindings -l "$LABEL=$tenant" --ignore-not-found >/dev/null; }
-    kubectl delete namespace -l "$LABEL=$tenant" --ignore-not-found >/dev/null
+    [[ -z "$(kubectl get namespaces -l "$LABEL=$tenant" -o name)" ]] || "$CLEAN" tenant "$tenant" --yes >"$WORK/clean-$tenant.log" 2>&1 \
+      || { tail -20 "$WORK/clean-$tenant.log"; bad "clean-tenant.sh tenant $tenant"; }
   done
   kubectl delete namespace "$GIT_NS" --ignore-not-found >/dev/null
   argo patch configmap argocd-tls-certs-cm --type json -p "[{\"op\": \"remove\", \"path\": \"/data/$GIT_HOST\"}]" >/dev/null 2>&1 || true
+  left="$({ kubectl get namespaces -l "$LABEL in ($A,$B)" -o name
+    kubectl get roles,rolebindings,secrets,applications.argoproj.io,applicationsets.argoproj.io,appprojects.argoproj.io -A -l "$LABEL in ($A,$B)" -o name
+    [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A" --ignore-not-found -o name
+    [[ -z "$KAFKA" ]] || kubectl -n kafka get kafkatopics.kafka.strimzi.io "${PA%-}.ok" --ignore-not-found -o name; } | paste -sd' ' -)"
+  if [[ -z "$left" ]]; then ok "clean-tenant.sh left nothing of the two tenants"; else bad "still there: $left"; fi
 }
 
 checks() {
@@ -364,7 +440,21 @@ checks() {
   unit_checks
   other_checks
   platform_checks
+  clean_checks
   echo; echo "$PASSED ok, $FAILED failed"
+}
+# What clean-tenant.sh must not delete, because it would come back or because it isn't a tenant's.
+clean_checks() {
+  echo "--- clean-tenant.sh refuses"
+  refuses "a tenant that still has a document" "still has a document" tenant "$A"
+  refuses "a namespace that is still in the document" "still in the document" namespace "${PA}ok"
+  refuses "the namespace of the account" "goes last" namespace "tenant-$A"
+  refuses "a namespace that isn't a tenant's" "isn't a namespace of a tenant" namespace "$GIT_NS" # if it fails, only this one is gone
+}
+refuses() { # <what> <message> <arguments>...
+  local what="$1" expected="$2" got; shift 2
+  if got="$("$CLEAN" "$@" --yes 2>&1)"; then bad "$what: it DELETED it"
+  elif grep -q "$expected" <<<"$got"; then ok "$what"; else bad "$what: $got"; fi
 }
 
 # The real tenants of this installation stay: in both folders.
@@ -372,14 +462,14 @@ mkdir -p "$WORK/with" "$WORK/without"
 if [[ -n "${TENANTS_DIR:-}" ]]; then cp -R "$TENANTS_DIR"/. "$WORK/with"; cp -R "$TENANTS_DIR"/. "$WORK/without"; fi
 units
 case "$ACTION" in
-  down) down ;;
+  down) down; ((FAILED == 0)) ;;
   check) checks; ((FAILED == 0)) ;;
   run)
     "$DEPLOY" kind --check >"$WORK/check.log" 2>&1 || {
       cat "$WORK/check.log"; echo "Error: these variables aren't those that the cluster was deployed with. Nothing was changed." >&2; exit 1; }
     git_server
     names=(); for entry in "${UNITS[@]}"; do names+=("${entry%%|*}"); done
-    document "$A" "$PA" "${names[@]}"
+    document "$A" "$PA" "${names[@]}" connect # no unit: only for the lists of Kafka and Spark
     deploy with "with the tenant $A"
     refresh
     for _ in $(seq 1 60); do ! grep -q "^successfully synced" <<<"$(says "$A-ok")" || break; sleep 3; done

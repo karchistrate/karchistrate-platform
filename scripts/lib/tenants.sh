@@ -10,6 +10,7 @@
 #   tenants_left <values file>                name the tenants and namespaces on the cluster without a document
 #   tenants_credentials <values file>         create the repository Secret of each private repo whose credential is given
 #   tenants_unreadable <values file>          name the repos that can't be read from this machine
+#   tenant_git <tenant> <URL> <arguments>...  git with the credential of this repo
 #
 # The credential of a tenant's private repos is never in its document. It is in the variable
 # TENANT_REPO_CREDENTIAL_<TENANT> (capitals, _ for -): a read-only token for https://, or a private key for ssh://
@@ -80,24 +81,31 @@ tenants_credentials() {
   done < <(_tenant_repos "$1")
 }
 
-tenants_unreadable() {
-  local tenant secret url credential field dir
-  dir="$(mktemp -d)"
-  # Git asks this for the password. Without the owner's own Git configuration and credentials: Argo CD doesn't have them.
+# <tenant> <URL> <arguments of git>...: git with the credential of this repo, given or on the cluster. Without the owner's
+# own Git configuration and credentials, because Argo CD doesn't have them.
+tenant_git() (
+  tenant="$1" url="$2"; shift 2
+  umask 077
+  dir="$(mktemp -d)"; trap 'rm -rf "$dir"' EXIT
+  credential="$(_tenant_credential "$tenant")"
+  if [[ "$url" == https://* ]]; then field=password; else field=sshPrivateKey; fi
+  [[ -n "$credential" ]] || credential="$(kubectl -n argocd get secrets -l "$TENANT_LABEL=$tenant,argocd.argoproj.io/secret-type=repository" -o json 2>/dev/null \
+    | jq -r --arg field "$field" --arg url "$url" '[.items[] | select((.data.url | @base64d) == $url) | .data[$field] // "" | @base64d][0] // ""')" || true
+  printf '%s\n' "$credential" >"$dir/credential"
+  # Git asks this for the password.
   printf '#!/bin/sh\ncase "$1" in Username*) echo git ;; *) cat "%s/credential" ;; esac\n' "$dir" >"$dir/ask"
   chmod 700 "$dir/ask"
-  while read -r tenant secret url _; do
-    credential="$(_tenant_credential "$tenant")"
-    if [[ "$url" == https://* ]]; then field=password; else field=sshPrivateKey; fi
-    [[ -n "$credential" ]] || credential="$(kubectl -n argocd get secret "$secret" -o json 2>/dev/null \
-      | jq -r --arg field "$field" --arg url "$url" 'select((.data.url | @base64d) == $url) | .data[$field] // "" | @base64d')" || true
-    (umask 077; printf '%s\n' "$credential" >"$dir/credential")
-    if ! GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$dir/ask" \
-      GIT_SSH_COMMAND="ssh -F /dev/null -i $dir/credential -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new" \
-      git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=15 ls-remote "$url" HEAD >/dev/null 2>"$dir/error" </dev/null; then
-      echo "    $tenant: $url can't be read from here: $(tail -1 "$dir/error")"
-      [[ -n "$credential" ]] || echo "      For a private repo: TENANT_REPO_CREDENTIAL_$(tr 'a-z-' 'A-Z_' <<<"$tenant")=<read-only token or private key>"
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$dir/ask"
+  export GIT_SSH_COMMAND="ssh -F /dev/null -i $dir/credential -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
+  git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=15 "$@" </dev/null
+)
+
+tenants_unreadable() {
+  local tenant url error
+  while read -r tenant _ url _; do
+    if ! error="$(tenant_git "$tenant" "$url" ls-remote "$url" HEAD 2>&1 >/dev/null)"; then
+      echo "    $tenant: $url can't be read from here: $(tail -1 <<<"$error")"
+      echo "      If it is private and Argo CD can't read it either: TENANT_REPO_CREDENTIAL_$(tr 'a-z-' 'A-Z_' <<<"$tenant")=<read-only token or private key>"
     fi
   done < <(_tenant_repos "$1")
-  rm -rf "$dir"
 }

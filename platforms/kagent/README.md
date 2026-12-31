@@ -157,6 +157,10 @@ Without `resourceNames`, a policy in that namespace could send out any of its
 Secrets. First one: karchistrate-workloads `examples/06-egress-and-secrets`, which
 also tests both grants.
 
+**A tenant's agent namespace** ([ADR 0014](../../docs/adr/0014-workload-tenancy-and-delivery-contract.md)) needs none of these
+edits: `runs: [agents]` in the tenant document does all of it, and the platform creates the `WorkerPool`, named `agents`, because
+whoever may write one can take over a node. What follows is for the examples, until they are a tenant too (Step E.9).
+
 The **application** then owns everything inside the namespace and syncs it
 with its own Argo CD Application: a `Harness` (snapshot location
 `gs://ate-snapshots/<ns>/`), a `WorkerPool` with its worker ServiceAccount and

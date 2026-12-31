@@ -133,10 +133,9 @@ This installs Argo CD via the bootstrap chart (settings `environments/prod/setti
 overlay `environments/prod/bootstrap/values.yaml`). Its root Application deploys the static
 ApplicationSets. From there it is pure GitOps: merge, and it is deployed. Every product by
 default; `applicationSets.products: [kagent]` next to the settings deploys only kagent and
-what it needs. The script takes only files that are committed, here or in a private repo
-(`SETTINGS_FILE=<file>`), and `--check` compares the cluster with them. Branch-test with
-`ARGOCD_TARGET_REVISION=<branch>` exactly as on kind (see
-[`UPGRADING.md`](../../UPGRADING.md)).
+what it needs. The script takes only files that are as on `main` of their repo on the server, here or in a private repo
+(`SETTINGS_FILE=<file>`), and `--check` compares the cluster with them. There is no branch test on prod: the script refuses
+`ARGOCD_TARGET_REVISION`. Test on kind or dev (see [`UPGRADING.md`](../../UPGRADING.md)), and change `revision` in the settings.
 
 ## Still placeholder (wire before go-live)
 
