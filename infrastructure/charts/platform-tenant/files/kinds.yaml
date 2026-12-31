@@ -74,7 +74,7 @@ spark:
   spark.apache.org:
     SparkApplication: sparkapplications
 
-# In the namespace of a product, with the grant of the same name. Which names and contents: policies (step 1.3).
+# In the namespace of a product, with the grant of the same name. Which names and contents: the policies (templates/_policies*.tpl).
 kafka:
   kafka.strimzi.io:
     KafkaTopic: kafkatopics

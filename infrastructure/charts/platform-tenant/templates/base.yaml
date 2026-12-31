@@ -2,6 +2,10 @@
 {{- $tenant := .Values.tenant.metadata.name }}
 {{- $grants := .Values.tenant.spec.grants }}
 {{- $quota := $grants.namespaces.quota }}
+{{- /* Before the account and its rights. In a later wave than these nothing of the tenant exists. */}}
+{{- include "tenant.policies" (dict "root" $ "wave" "-4" "namespaces" (dict "platform.karchistrate.dev/tenant" $tenant)
+      "names" (list "platform" "pods" "images" "network" "monitoring" "routes" "gateway" "agents" "spark" "databases")) }}
+---
 # The tenant's account. In a namespace of its own, because the tenant's pods could use it in one of theirs.
 apiVersion: v1
 kind: Namespace
@@ -33,6 +37,9 @@ rules:
     resources: [serviceaccounts]
     resourceNames: [deployer]
     verbs: [impersonate]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list, watch, create, update, patch, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -55,6 +62,19 @@ metadata:
   labels:
     {{- include "tenant.labels" . | nindent 4 }}
 automountServiceAccountToken: false
+---
+# Which version of the contract this cluster has: karchistrate-workloads and others pin its Git tag.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-contract
+  namespace: tenant-{{ $tenant }}
+  labels:
+    {{- include "tenant.labels" . | nindent 4 }}
+data:
+  {{- $contract := .Files.Get "files/contract.yaml" | fromYaml }}
+  version: {{ $contract.version }}
+  tag: contract-{{ $contract.version }}
 {{- range $namespace := $grants.namespaces.names }}
 {{- $runs := $namespace.runs | default list }}
 {{- $agents := has "agents" $runs }}

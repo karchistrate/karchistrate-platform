@@ -1,0 +1,32 @@
+- case: a ConfigMap
+  as: acme
+  object: &map {apiVersion: v1, kind: ConfigMap, metadata: {name: ok, namespace: acme-shop, labels: {app: x}}, data: {a: b}}
+- case: a dashboard
+  as: acme
+  object: {<<: *map, metadata: {name: dashboard, namespace: acme-shop, labels: {grafana_dashboard: "1"}}}
+  refused: may not have the label grafana_dashboard
+- case: turn a ConfigMap into a dashboard
+  as: acme
+  operation: update
+  old: {<<: *map, metadata: {name: turn, namespace: acme-shop}}
+  object: {<<: *map, metadata: {name: turn, namespace: acme-shop, labels: {grafana_dashboard: "1"}}}
+  refused: may not have the label grafana_dashboard
+- case: metrics of its own pods
+  as: acme
+  object: &monitor {apiVersion: monitoring.coreos.com/v1, kind: PodMonitor, metadata: {name: ok, namespace: acme-shop}, spec: {selector: {matchLabels: {app: ok}}, namespaceSelector: {matchNames: [acme-shop]}, podMetricsEndpoints: [{port: metrics, relabelings: [{targetLabel: shop, replacement: a}]}]}}
+- case: metrics of every namespace
+  as: acme
+  object: {<<: *monitor, metadata: {name: any, namespace: acme-shop}, spec: {selector: {}, namespaceSelector: {any: true}, podMetricsEndpoints: [{port: metrics}]}}
+  refused: may only select pods of its own namespace
+- case: metrics of the neighbour
+  as: acme
+  object: {<<: *monitor, metadata: {name: neighbour, namespace: acme-shop}, spec: {selector: {}, namespaceSelector: {matchNames: [globex-shop]}, podMetricsEndpoints: [{port: metrics}]}}
+  refused: may only select pods of its own namespace
+- case: another address
+  as: acme
+  object: {<<: *monitor, metadata: {name: address, namespace: acme-shop}, spec: {selector: {}, podMetricsEndpoints: [{port: metrics, relabelings: [{targetLabel: __address__, replacement: "agentregistry.agentregistry.svc:8080"}]}]}}
+  refused: may not change the address
+- case: metrics under the name of somebody else
+  as: acme
+  object: {<<: *monitor, metadata: {name: honor, namespace: acme-shop}, spec: {selector: {}, podMetricsEndpoints: [{port: metrics, honorLabels: true}]}}
+  refused: could look like somebody else's

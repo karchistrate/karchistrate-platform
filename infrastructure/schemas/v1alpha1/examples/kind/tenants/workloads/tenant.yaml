@@ -29,6 +29,8 @@ spec:
       users: [wl-]
       operations: [Read, Write, Create, Describe, DescribeConfigs]
       clusterOperations: [Describe]
+    images:                         # besides the installation's own registry
+      repositories: [ghcr.io/karchistrate/workloads/]
     opensearch:
       indexPatterns: [wl-*]
     keycloak:

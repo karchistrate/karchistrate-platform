@@ -1,0 +1,76 @@
+- case: a backend for its own tools
+  as: acme
+  object: &backend {apiVersion: agentgateway.dev/v1alpha1, kind: AgentgatewayBackend, metadata: {name: notes, namespace: acme-shop}, spec: {mcp: {targets: [{name: notes, static: {host: notes.acme-shop.svc.cluster.local, port: 8080, path: /mcp, protocol: StreamableHTTP, policies: {auth: {passthrough: {}}}}}]}}}
+- case: where the keys of Substrate's tokens are
+  as: acme
+  object: {<<: *backend, metadata: {name: substrate-idp, namespace: acme-shop}, spec: {static: {host: idp.ate-system.svc.cluster.local, port: 443}, policies: {tls: {sni: idp.ate-system.svc, caCertificateRefs: [{kind: ConfigMap, name: substrate-ca-bundle}]}}}}
+- case: an address of the grant
+  as: acme
+  object: {<<: *backend, metadata: {name: github, namespace: acme-shop}, spec: {static: {host: api.github.com, port: 443}}}
+- case: Agent Registry, which trusts the gateway
+  as: acme
+  object: {<<: *backend, metadata: {name: registry, namespace: acme-shop}, spec: {mcp: {targets: [{name: r, static: {host: agentregistry.agentregistry.svc.cluster.local, port: 31313}}]}}}
+  refused: "The backend leads to agentregistry.agentregistry.svc.cluster.local:31313: it has to be a Service of the tenant"
+- case: an address without the grant
+  as: globex
+  object: {<<: *backend, metadata: {name: github, namespace: globex-shop}, spec: {static: {host: api.github.com, port: 443}}}
+  refused: "The backend leads to api.github.com:443"
+- case: a proxy to everywhere
+  as: acme
+  object: {<<: *backend, metadata: {name: proxy, namespace: acme-shop}, spec: {dynamicForwardProxy: {}}}
+  refused: may not have dynamicForwardProxy
+- case: tools from other namespaces
+  as: acme
+  object: {<<: *backend, metadata: {name: select, namespace: acme-shop}, spec: {mcp: {targets: [{name: all, selector: {namespaces: {}, services: {}}}]}}}
+  refused: may not have mcp.targets.selector.namespaces
+- case: the identity of the gateway at AWS
+  as: acme
+  object: {<<: *backend, metadata: {name: aws, namespace: acme-shop}, spec: {static: {host: api.github.com, port: 443}, policies: {auth: {aws: {}}}}}
+  refused: may not have auth.aws
+- case: a policy that checks tokens
+  as: acme
+  object: &policy
+    apiVersion: agentgateway.dev/v1alpha1
+    kind: AgentgatewayPolicy
+    metadata: {name: ok, namespace: acme-shop}
+    spec:
+      targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: tools}]
+      traffic:
+        jwtAuthentication: {mode: Strict, providers: [{issuer: "https://idp.ate-system.svc", audiences: [acme-notes], jwks: {remote: {backendRef: {group: agentgateway.dev, kind: AgentgatewayBackend, name: substrate-idp}, jwksPath: openid/v1/jwks}}}]}
+        rateLimit: {local: [{requests: 4, unit: Minutes}]}
+- case: another service decides about requests
+  as: acme
+  object: {<<: *policy, metadata: {name: extauth, namespace: acme-shop}, spec: {targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: tools}], traffic: {extAuth: {backendRef: {name: x, port: 80}, grpc: {}}}}}
+  refused: may not have traffic.extAuth
+- case: the keys from anywhere
+  as: acme
+  object: {<<: *policy, metadata: {name: keys, namespace: acme-shop}, spec: {targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: tools}], traffic: {jwtAuthentication: {mode: Strict, providers: [{issuer: x, jwks: {remote: {url: "http://rustfs.rustfs.svc.cluster.local:9000/x"}}}]}}}}
+  refused: The keys for tokens come from http://rustfs.rustfs.svc.cluster.local:9000/x
+- case: tokens of Keycloak at the edge
+  as: acme
+  object: &extension
+    apiVersion: gateway.kgateway.dev/v1alpha1
+    kind: GatewayExtension
+    metadata: {name: ok, namespace: acme-shop}
+    spec: {jwt: {validationMode: Strict, providers: [{name: keycloak, issuer: "https://iam.kind.karchistrate.dev/realms/platform", audiences: [acme], jwks: {remote: {url: "http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs", cacheDuration: 5m, backendRef: {group: "", kind: Service, name: keycloak-service, namespace: keycloak, port: 8080}}}}]}}
+- case: another service at the edge
+  as: acme
+  object: {<<: *extension, metadata: {name: extauth, namespace: acme-shop}, spec: {extAuth: {grpcService: {backendRef: {name: x, namespace: jaeger, port: 80}}}}}
+  refused: may not have extAuth
+- case: use its extension
+  as: acme
+  object: &traffic {apiVersion: gateway.kgateway.dev/v1alpha1, kind: TrafficPolicy, metadata: {name: ok, namespace: acme-shop}, spec: {targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: ok}], jwtAuth: {extensionRef: {name: ok}}}}
+- case: use an extension of the platform
+  as: acme
+  object: {<<: *traffic, metadata: {name: foreign, namespace: acme-shop}, spec: {targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: ok}], jwtAuth: {extensionRef: {name: keycloak-jwt, namespace: spark}}}}
+  refused: may only refer to its own namespace
+- case: send a Secret of the platform as a header
+  as: acme
+  object: {<<: *traffic, metadata: {name: header, namespace: acme-shop}, spec: {targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: ok}], headerModifiers: {request: {set: [{name: x, secretRef: {name: llm-openai, namespace: agentgateway, key: k}}]}}}}
+  refused: may only refer to its own namespace
+- case: lead a backend elsewhere later
+  as: acme
+  operation: update
+  old: {<<: *backend, metadata: {name: later, namespace: acme-shop}}
+  object: {<<: *backend, metadata: {name: later, namespace: acme-shop}, spec: {static: {host: rustfs.rustfs.svc.cluster.local, port: 9000}}}
+  refused: The backend leads to rustfs.rustfs.svc.cluster.local:9000

@@ -1,0 +1,57 @@
+- case: snapshots in its own folder
+  as: acme
+  object: &harness {apiVersion: api.kagent.dev/v1alpha3, kind: Harness, metadata: {name: ok, namespace: acme-bot}, spec: {kagent: {}, substrate: {workerPoolRef: {name: agents}, snapshotPolicy: {location: "gs://ate-snapshots/acme-bot/"}}}}
+- case: snapshots in the folder of the neighbour
+  as: acme
+  object: {<<: *harness, metadata: {name: neighbour, namespace: acme-bot}, spec: {kagent: {}, substrate: {workerPoolRef: {name: agents}, snapshotPolicy: {location: "gs://ate-snapshots/globex-bot/"}}}}
+  refused: "in the folder of its own namespace: gs://ate-snapshots/acme-bot/ and not gs://ate-snapshots/globex-bot/"
+- case: a folder that only begins the same
+  as: acme
+  object: {<<: *harness, metadata: {name: begins, namespace: acme-bot}, spec: {kagent: {}, substrate: {workerPoolRef: {name: agents}, snapshotPolicy: {location: "gs://ate-snapshots/acme-bot2"}}}}
+  refused: in the folder of its own namespace
+- case: a way out of its folder
+  as: acme
+  object: {<<: *harness, metadata: {name: dots, namespace: acme-bot}, spec: {kagent: {}, substrate: {workerPoolRef: {name: agents}, snapshotPolicy: {location: "gs://ate-snapshots/acme-bot/../globex-bot/"}}}}
+  refused: in the folder of its own namespace
+- case: move the snapshots later
+  as: globex
+  operation: update
+  old: {<<: *harness, metadata: {name: later, namespace: globex-bot}, spec: {kagent: {}, substrate: {workerPoolRef: {name: agents}, snapshotPolicy: {location: "gs://ate-snapshots/globex-bot/"}}}}
+  object: {<<: *harness, metadata: {name: later, namespace: globex-bot}, spec: {kagent: {}, substrate: {workerPoolRef: {name: agents}, snapshotPolicy: {location: "gs://ate-snapshots/kagent/"}}}}
+  refused: in the folder of its own namespace
+- case: addresses of the grant and of the cluster
+  as: acme
+  object: &egress {apiVersion: api.kagent.dev/v1alpha3, kind: EgressPolicy, metadata: {name: ok, namespace: acme-bot}, spec: {destinations: [{origin: "https://api.github.com"}, {origin: "https://api.example.com:8443"}, {origin: "http://agentgateway.agentgateway.svc.cluster.local:8080"}]}}
+- case: an address without the grant
+  as: acme
+  object: {<<: *egress, metadata: {name: other, namespace: acme-bot}, spec: {destinations: [{origin: "https://evil.example.com"}]}}
+  refused: "The EgressPolicy other leads to https://evil.example.com: it has to be a Service of the cluster"
+- case: tools behind agentgateway
+  as: globex
+  object: &tools {apiVersion: api.kagent.dev/v1alpha3, kind: RemoteMCPServer, metadata: {name: ok, namespace: globex-bot}, spec: {description: x, url: "http://agentgateway.agentgateway.svc.cluster.local:8080/mcp/actors/globex-notes"}}
+- case: tools from the internet without the grant
+  as: globex
+  object: {<<: *tools, metadata: {name: internet, namespace: globex-bot}, spec: {description: x, url: "https://api.github.com/mcp"}}
+  refused: "(none)"
+- case: its own address as the user of a foreign one
+  as: acme
+  object: {<<: *tools, metadata: {name: at, namespace: acme-bot}, spec: {description: x, url: "https://api.github.com@evil.example.com/mcp"}}
+  refused: The RemoteMCPServer at leads to
+- case: a model through the platform's gateway
+  as: globex
+  object: &model {apiVersion: api.kagent.dev/v1alpha3, kind: ModelConfig, metadata: {name: ok, namespace: globex-bot}, spec: {provider: OpenAI, model: x, openAI: {baseUrl: "http://agentgateway.agentgateway.svc.cluster.local:8080/llm/openai/v1"}}}
+- case: a model at its usual address, without the grant
+  as: globex
+  object: {<<: *model, metadata: {name: usual, namespace: globex-bot}, spec: {provider: Anthropic, model: x}}
+  refused: "The ModelConfig usual leads to https://api.anthropic.com"
+- case: a provider whose address isn't in the object
+  as: acme
+  object: {<<: *model, metadata: {name: bedrock, namespace: acme-bot}, spec: {provider: Bedrock, model: x, bedrock: {region: us-east-2}}}
+  refused: "The address of this model provider isn't in the ModelConfig"
+- case: an agent
+  as: acme
+  object: &agent {apiVersion: api.kagent.dev/v1alpha3, kind: Agent, metadata: {name: ok, namespace: acme-bot}, spec: {harnessRef: {name: ok}, template: {inline: {description: x, modelConfig: {name: shared-openai, namespace: kagent}, systemPrompt: x}}}}
+- case: a skill from elsewhere
+  as: globex
+  object: {<<: *agent, metadata: {name: skill, namespace: globex-bot}, spec: {harnessRef: {name: ok}, template: {inline: {description: x, modelConfig: {name: shared-openai, namespace: kagent}, systemPrompt: x, skills: [{name: s, source: {git: {url: "https://github.com/x/y", commit: "0123456789012345678901234567890123456789"}}}]}}}}
+  refused: "A skill or plugin comes from https://github.com, and the grant egress.origins has none"

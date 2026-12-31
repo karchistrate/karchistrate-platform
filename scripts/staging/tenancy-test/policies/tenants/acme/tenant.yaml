@@ -1,0 +1,22 @@
+# The tenants of scripts/staging/test-policies.py. acme has every grant.
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata: {name: acme}
+spec:
+  description: A dummy with every grant
+  environment: kind
+  sources: [{repoURL: "https://example.com/acme/workloads.git", revision: main, units: ["apps/*"]}]
+  grants:
+    autonomy: A0
+    namespaces:
+      prefixes: [acme-]
+      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
+      names:
+        - {name: acme-shop}
+        - {name: acme-bot, runs: [agents]}
+        - {name: acme-lake, runs: [kafkaConnect, spark]}
+    kafka: {prefixes: [acme.], users: [acme-], operations: [Read, Write, Describe], clusterOperations: [Describe]}
+    keycloak: {clients: [acme-], realmRoles: [polaris-lakehouse-reader]}
+    images: {repositories: [ghcr.io/acme/apps/]}
+    egress: {origins: ["https://api.github.com", "https://api.example.com:8443"]}
+    gateway: {hostnames: [acme-*, shop]}

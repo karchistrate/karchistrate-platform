@@ -1,0 +1,73 @@
+- case: images of the platform and of the grant
+  as: acme
+  object: &deployment
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: ok, namespace: acme-shop, labels: {app.kubernetes.io/name: ok}}
+    spec:
+      selector: {matchLabels: {app: ok}}
+      template:
+        metadata: {labels: {app: ok}}
+        spec:
+          initContainers: [{name: wait, image: "ghcr.io/karchistrate/images/busybox:1.37.0"}]
+          containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]
+- case: an image from Docker Hub
+  as: acme
+  object: {<<: *deployment, metadata: {name: hub, namespace: acme-shop, labels: {app.kubernetes.io/name: hub}}, spec: {selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {containers: [{name: app, image: nginx}]}}}}
+  refused: "The image nginx isn't from an allowed registry: allowed are ghcr.io/karchistrate/images/, ghcr.io/acme/apps/ and what the grant images.repositories adds"
+- case: a registry that only begins the same
+  as: acme
+  object: {<<: *deployment, metadata: {name: begins, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {containers: [{name: app, image: "ghcr.io/karchistrate/images-evil/x"}]}}}}
+  refused: isn't from an allowed registry
+- case: the images of the neighbour
+  as: globex
+  object: {<<: *deployment, metadata: {name: acmes, namespace: globex-shop, labels: {app.kubernetes.io/name: x}}, spec: {selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]}}}}
+  refused: "allowed are ghcr.io/karchistrate/images/ and"
+- case: a foreign init container
+  as: acme
+  object: {<<: *deployment, metadata: {name: init, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {initContainers: [{name: i, image: evil.example.com/x}], containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]}}}}
+  refused: The image evil.example.com/x
+- case: a foreign image as a volume
+  as: acme
+  object: {<<: *deployment, metadata: {name: volume, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {volumes: [{name: v, image: {reference: evil.example.com/x}}], containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]}}}}
+  refused: The image evil.example.com/x
+- case: a CronJob with a foreign image
+  as: acme
+  object: {apiVersion: batch/v1, kind: CronJob, metadata: {name: cron, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {schedule: "0 0 * * *", jobTemplate: {spec: {template: {spec: {restartPolicy: Never, containers: [{name: a, image: evil.example.com/x}]}}}}}}
+  refused: The image evil.example.com/x
+- case: a CronJob with its own image
+  as: acme
+  object: {apiVersion: batch/v1, kind: CronJob, metadata: {name: cron-ok, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {schedule: "0 0 * * *", jobTemplate: {spec: {template: {spec: {restartPolicy: Never, containers: [{name: a, image: ghcr.io/acme/apps/x}]}}}}}}
+- case: a pod with a foreign image, whoever starts it
+  as: system:serviceaccount:argo-workflows-system:argo-workflows-workflow-controller
+  object: &pod {apiVersion: v1, kind: Pod, metadata: {name: step, namespace: acme-shop}, spec: {containers: [{name: main, image: evil.example.com/x}]}}
+  refused: The image evil.example.com/x
+- case: a pod of an operator with an image of the platform
+  as: system:serviceaccount:cnpg-system:cloudnative-pg
+  object: {<<: *pod, metadata: {name: db-1, namespace: acme-shop}, spec: {containers: [{name: main, image: "ghcr.io/karchistrate/images/postgresql:18.4"}]}}
+- case: the platform's worker next to agents
+  as: system:serviceaccount:kube-system:replicaset-controller
+  object: {<<: *pod, metadata: {name: worker, namespace: acme-bot}, spec: {priorityClassName: system-node-critical, containers: [{name: main, image: "registry.example.com/ateworker"}]}}
+- case: a priority over the platform
+  as: acme
+  object: {<<: *deployment, metadata: {name: priority, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {priorityClassName: system-node-critical, containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]}}}}
+  refused: may not have a priority class
+- case: a node of its choice
+  as: acme
+  object: {<<: *deployment, metadata: {name: node, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {nodeName: control-plane, containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]}}}}
+  refused: may not choose its node
+- case: change the image to a foreign one
+  as: acme
+  operation: update
+  old: {<<: *deployment, metadata: {name: change, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {replicas: 0, selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]}}}}
+  object: {<<: *deployment, metadata: {name: change, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {replicas: 0, selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {containers: [{name: app, image: "evil.example.com/shop"}]}}}}
+  refused: The image evil.example.com/shop
+- case: scale it
+  as: acme
+  operation: update
+  old: {<<: *deployment, metadata: {name: scale, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {replicas: 0, selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]}}}}
+  object: {<<: *deployment, metadata: {name: scale, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {replicas: 0, minReadySeconds: 1, selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]}}}}
+- case: delete it
+  as: acme
+  operation: delete
+  old: {<<: *deployment, metadata: {name: gone, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {replicas: 0, selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]}}}}

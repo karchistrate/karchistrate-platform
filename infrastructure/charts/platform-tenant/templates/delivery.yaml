@@ -11,9 +11,13 @@
 {{-   $namespaces = append $namespaces .name }}
 {{-   $lists = concat $lists (has "agents" (.runs | default list) | ternary (list) (list "workloads")) (.runs | default list) }}
 {{- end }}
+{{- /* Also for a product without a grant: then the policy refuses everything. Before the rights. */}}
+{{- range $product := list "kafka" "keycloak" }}
+{{- include "tenant.policies" (dict "root" $ "wave" "-1" "namespaces" (dict "kubernetes.io/metadata.name" $product) "names" (list $product)) }}
+{{- end }}
+---
 {{- range $grant := $shared }}
-# The grant `{{ $grant }}`: its kinds in the product's namespace. RBAC doesn't know names, so until the policies of
-# step 1.3 the tenant can also change what isn't its own there.
+# The grant `{{ $grant }}`: its kinds in the product's namespace. RBAC doesn't know names: that is what the policy is for.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:

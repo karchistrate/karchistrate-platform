@@ -1,0 +1,95 @@
+- case: a database
+  as: acme
+  object: &db {apiVersion: postgresql.cnpg.io/v1, kind: Cluster, metadata: {name: new, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}, spec: {instances: 1, imageName: "ghcr.io/karchistrate/images/postgresql:18.4", storage: {size: 1Gi}}}
+- case: change it
+  as: acme
+  operation: update
+  old: {<<: *db, metadata: {name: change, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}}
+  object: {<<: *db, metadata: {name: change, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}, spec: {instances: 2, imageName: "ghcr.io/karchistrate/images/postgresql:18.4", storage: {size: 1Gi}}}
+- case: delete it
+  as: acme
+  operation: delete
+  old: {<<: *db, metadata: {name: gone, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}}
+  refused: "scripts/bootstrap/clean-tenant.sh confirm acme-shop cluster/gone"
+- case: an administrator deletes it by mistake
+  as: admin
+  operation: delete
+  old: {<<: *db, metadata: {name: mistake, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}}
+  refused: the platform's owner has to confirm its deletion
+- case: an administrator deletes all databases at once
+  as: admin
+  operation: deletecollection
+  path: /apis/postgresql.cnpg.io/v1/namespaces/acme-shop/clusters
+  old: {<<: *db, metadata: {name: every, namespace: acme-shop, labels: {app.kubernetes.io/name: db, case: every}}}
+  refused: The Cluster every is a database
+- case: an administrator confirms it
+  as: admin
+  operation: update
+  old: {<<: *db, metadata: {name: confirm, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}}
+  object: {<<: *db, metadata: {name: confirm, namespace: acme-shop, labels: {app.kubernetes.io/name: db}, annotations: {platform.karchistrate.dev/confirm-delete: confirm}}}
+- case: the tenant deletes it after that
+  as: acme
+  operation: delete
+  old: {<<: *db, metadata: {name: confirmed, namespace: acme-shop, labels: {app.kubernetes.io/name: db}, annotations: {platform.karchistrate.dev/confirm-delete: confirmed}}}
+- case: a confirmation for another one
+  as: acme
+  operation: delete
+  old: {<<: *db, metadata: {name: another, namespace: acme-shop, labels: {app.kubernetes.io/name: db}, annotations: {platform.karchistrate.dev/confirm-delete: other}}}
+  refused: has to confirm its deletion
+- case: the tenant confirms it itself
+  as: acme
+  operation: update
+  old: {<<: *db, metadata: {name: self, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}}
+  object: {<<: *db, metadata: {name: self, namespace: acme-shop, labels: {app.kubernetes.io/name: db}, annotations: {platform.karchistrate.dev/confirm-delete: self}}}
+  refused: Only a person can confirm a deletion
+- case: a confirmation from the beginning
+  as: acme
+  object: {<<: *db, metadata: {name: beginning, namespace: acme-shop, labels: {app.kubernetes.io/name: db}, annotations: {platform.karchistrate.dev/confirm-delete: beginning}}}
+  refused: Only a person can confirm a deletion
+- case: the emergency exit
+  as: break-glass
+  operation: delete
+  old: {<<: *db, metadata: {name: emergency, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}}
+- case: delete its backup schedule
+  as: acme
+  operation: delete
+  old: {apiVersion: postgresql.cnpg.io/v1, kind: ScheduledBackup, metadata: {name: daily, namespace: acme-shop}, spec: {schedule: "0 0 0 * * *", cluster: {name: gone}}}
+  refused: "clean-tenant.sh confirm acme-shop scheduledbackup/daily"
+- case: delete where its backups are
+  as: acme
+  operation: delete
+  old: &store {apiVersion: barmancloud.cnpg.io/v1, kind: ObjectStore, metadata: {name: store, namespace: acme-shop}, spec: {retentionPolicy: 30d, configuration: {destinationPath: "s3://acme-db/"}}}
+  refused: has to confirm its deletion
+- case: keep backups for a shorter time
+  as: acme
+  operation: update
+  old: {<<: *store, metadata: {name: shorter, namespace: acme-shop}}
+  object: {<<: *store, metadata: {name: shorter, namespace: acme-shop}, spec: {retentionPolicy: 1w, configuration: {destinationPath: "s3://acme-db/"}}}
+  refused: A shorter retentionPolicy deletes backups
+- case: keep backups for a longer time
+  as: acme
+  operation: update
+  old: {<<: *store, metadata: {name: longer, namespace: acme-shop}}
+  object: {<<: *store, metadata: {name: longer, namespace: acme-shop}, spec: {retentionPolicy: 2m, configuration: {destinationPath: "s3://acme-db/"}}}
+- case: an administrator shortens it
+  as: admin
+  operation: update
+  old: {<<: *store, metadata: {name: admins, namespace: acme-shop}}
+  object: {<<: *store, metadata: {name: admins, namespace: acme-shop}, spec: {retentionPolicy: 1w, configuration: {destinationPath: "s3://acme-db/"}}}
+- case: delete the volume of a database
+  as: acme
+  operation: delete
+  old: &volume {apiVersion: v1, kind: PersistentVolumeClaim, metadata: {name: gone-1, namespace: acme-shop, labels: {cnpg.io/cluster: gone}}, spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}}
+  refused: has to confirm its deletion
+- case: the operator replaces a volume
+  as: system:serviceaccount:cnpg-system:cloudnative-pg
+  operation: delete
+  old: {<<: *volume, metadata: {name: gone-2, namespace: acme-shop, labels: {cnpg.io/cluster: gone}}}
+- case: delete a volume of its own
+  as: acme
+  operation: delete
+  old: {<<: *volume, metadata: {name: files, namespace: acme-shop}}
+- case: a database of the platform
+  as: admin
+  operation: delete
+  old: {<<: *db, metadata: {name: platform-db, namespace: keycloak}}

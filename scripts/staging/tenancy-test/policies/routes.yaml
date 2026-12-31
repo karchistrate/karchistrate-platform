@@ -1,0 +1,72 @@
+- case: a route with its own hostnames
+  as: acme
+  object: &route {apiVersion: gateway.networking.k8s.io/v1, kind: HTTPRoute, metadata: {name: ok, namespace: acme-shop}, spec: {parentRefs: [{name: platform-gateway, namespace: kgateway-system, sectionName: https}], hostnames: [acme-shop.kind.karchistrate.dev, shop.kind.karchistrate.dev], rules: [{backendRefs: [{name: ok, port: 80}]}]}}
+- case: the hostname of Keycloak
+  as: acme
+  object: {<<: *route, metadata: {name: iam, namespace: acme-shop}, spec: {parentRefs: [{name: platform-gateway, namespace: kgateway-system}], hostnames: [iam.kind.karchistrate.dev]}}
+  refused: "The route takes the hostname iam.kind.karchistrate.dev, and the grant gateway.hostnames has only acme-*.kind.karchistrate.dev, shop.kind.karchistrate.dev"
+- case: its own hostname below another one
+  as: acme
+  object: {<<: *route, metadata: {name: below, namespace: acme-shop}, spec: {parentRefs: [{name: platform-gateway, namespace: kgateway-system}], hostnames: [acme-x.argo.kind.karchistrate.dev]}}
+  refused: The route takes the hostname
+- case: no hostname, so all of them
+  as: acme
+  object: {<<: *route, metadata: {name: all, namespace: acme-shop}, spec: {parentRefs: [{name: platform-gateway, namespace: kgateway-system}], rules: [{backendRefs: [{name: ok, port: 80}]}]}}
+  refused: without a hostname would take all of them
+- case: a hostname without the grant
+  as: globex
+  object: {<<: *route, metadata: {name: none, namespace: globex-shop}, spec: {parentRefs: [{name: platform-gateway, namespace: kgateway-system}], hostnames: [globex-shop.kind.karchistrate.dev]}}
+  refused: has only none
+- case: another gateway
+  as: acme
+  object: {<<: *route, metadata: {name: other, namespace: acme-shop}, spec: {parentRefs: [{name: spark-connect, namespace: spark}], hostnames: [acme-shop.kind.karchistrate.dev]}}
+  refused: has to name its gateway
+- case: a Service of the platform as the parent
+  as: acme
+  object: {<<: *route, metadata: {name: mesh, namespace: acme-shop}, spec: {parentRefs: [{group: "", kind: Service, name: platform-gateway, namespace: kgateway-system}], hostnames: [acme-shop.kind.karchistrate.dev]}}
+  refused: has to name its gateway
+- case: tools on agentgateway
+  as: acme
+  object: {<<: *route, metadata: {name: tools, namespace: acme-shop}, spec: {parentRefs: [{name: agentgateway, namespace: agentgateway, sectionName: http}], rules: [{matches: [{path: {type: PathPrefix, value: /mcp/acme-notes}}, {path: {value: /mcp/actors/acme-notes}}], backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: notes}]}]}}
+- case: the path of the platform's tools
+  as: acme
+  object: {<<: *route, metadata: {name: opensearch, namespace: acme-shop}, spec: {parentRefs: [{name: agentgateway, namespace: agentgateway}], rules: [{matches: [{path: {type: PathPrefix, value: /mcp/opensearch}}], backendRefs: [{name: ok, port: 80}]}]}}
+  refused: needs a path under /mcp/<name>
+- case: a path that leads out of its own
+  as: acme
+  object: {<<: *route, metadata: {name: dots, namespace: acme-shop}, spec: {parentRefs: [{name: agentgateway, namespace: agentgateway}], rules: [{matches: [{path: {type: PathPrefix, value: /mcp/acme-notes/%2e%2e/opensearch}}], backendRefs: [{name: ok, port: 80}]}]}}
+  refused: needs a path under /mcp/<name>
+- case: every path of agentgateway
+  as: globex
+  object: {<<: *route, metadata: {name: every, namespace: globex-shop}, spec: {parentRefs: [{name: agentgateway, namespace: agentgateway}], rules: [{backendRefs: [{name: ok, port: 80}]}]}}
+  refused: needs a path under /mcp/<name>
+- case: a backend of somebody else
+  as: acme
+  object: {<<: *route, metadata: {name: backend, namespace: acme-shop}, spec: {parentRefs: [{name: platform-gateway, namespace: kgateway-system}], hostnames: [acme-shop.kind.karchistrate.dev], rules: [{backendRefs: [{name: keycloak-service, namespace: keycloak, port: 8080}]}]}}
+  refused: may only lead to backends in its own namespace
+- case: a copy of the traffic to somebody else
+  as: acme
+  object: {<<: *route, metadata: {name: mirror, namespace: acme-shop}, spec: {parentRefs: [{name: platform-gateway, namespace: kgateway-system}], hostnames: [acme-shop.kind.karchistrate.dev], rules: [{filters: [{type: RequestMirror, requestMirror: {backendRef: {name: x, namespace: globex-shop, port: 80}}}], backendRefs: [{name: ok, port: 80}]}]}}
+  refused: may only lead to backends in its own namespace
+- case: a DNS name by annotation
+  as: acme
+  object: {<<: *route, metadata: {name: dns, namespace: acme-shop, annotations: {external-dns.alpha.kubernetes.io/hostname: iam.kind.karchistrate.dev}}}
+  refused: can't ask for a DNS name
+- case: a route that Spark's operator makes for the tenant
+  as: system:serviceaccount:spark-system:spark-operator
+  object: {<<: *route, metadata: {name: spark-ui, namespace: acme-lake}, spec: {parentRefs: [{name: platform-gateway, namespace: kgateway-system}], hostnames: [spark.kind.karchistrate.dev]}}
+  refused: The route takes the hostname spark.kind.karchistrate.dev
+- case: an Ingress that an operator makes for the tenant
+  as: system:serviceaccount:spark-system:spark-operator
+  object: {apiVersion: networking.k8s.io/v1, kind: Ingress, metadata: {name: ui, namespace: acme-lake}, spec: {defaultBackend: {service: {name: x, port: {number: 80}}}}}
+  refused: may not have a Ingress, only HTTPRoute and GRPCRoute
+- case: take another hostname later
+  as: acme
+  operation: update
+  old: {<<: *route, metadata: {name: later, namespace: acme-shop}}
+  object: {<<: *route, metadata: {name: later, namespace: acme-shop}, spec: {parentRefs: [{name: platform-gateway, namespace: kgateway-system}], hostnames: [grafana.kind.karchistrate.dev]}}
+  refused: The route takes the hostname grafana.kind.karchistrate.dev
+- case: delete its route
+  as: acme
+  operation: delete
+  old: {<<: *route, metadata: {name: gone, namespace: acme-shop}}
