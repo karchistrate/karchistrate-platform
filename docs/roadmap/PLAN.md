@@ -2681,8 +2681,8 @@ deps: 1.0a · **required before 1.0d**
 
 | Session | Size | What | Ends with |
 |---|---|---|---|
-| **1.0d1** 🔒 Account | S · E, human-led | **First discuss with the owner: an existing AWS account, or a new one named `karchistrate` or similar (D65).** Then D.0, and the vCPU quota request: `terraform/TODO.md` asks for 24 + 6 vCPUs in dev, which a new account rarely has. Decide D64. **Can be done at any time**, and early is better: a quota request can take days. The settings part of D.0 waits for 1.0b | budget alert received, quota granted, `dev.karchistrate.dev` delegated |
-| **1.0d2** Terraform | L · R | D.1. First the inputs that `terraform/TODO.md` lists as unfixed, and Graviton node groups (D48) | `apply`, a node test, and a clean `destroy`, both by script |
+| **1.0d1** 🔒 Account | S · E, human-led | **First discuss with the owner: an existing AWS account, or a new one named `karchistrate` or similar (D65).** Then D.0, and the vCPU quota request: `terraform/TODO.md` asks for 24 + 6 vCPUs in dev, which a new account rarely has. Decide D64. **Can be done at any time**, and early is better: a quota request can take days. The settings part of D.0 waits for 1.0b. **Done (2026-12-30):** [handoffs/1.0d1.md](handoffs/1.0d1.md) | budget alert received, quota granted, `dev.karchistrate.dev` delegated |
+| **1.0d2** Terraform | L · R | D.1. First the inputs that `terraform/TODO.md` lists as unfixed, the region `us-east-2`, and Graviton node groups (D48). The DNS zone exists already and has to survive `destroy` | `apply`, a node test, and a clean `destroy`, both by script |
 | **1.0d3** Prerequisites | L · R | D.2–D.4: gateway, load balancer, DNS, certificates, images and gVisor assets, secrets. Also the Argo CD client secret from Secrets Manager (left over from 0.8c2) | every script ran against the cluster; no `change-me-*` value is used |
 | **1.0d4** Bring-up | L · R | D.5 for the core, then the other tiers | see *Done when* |
 | **1.0d5** Teardown | S · E | record the evidence (screenshots, versions, application list), `destroy`, look for leftovers, compare the cost | nothing left that costs money |
@@ -2973,6 +2973,8 @@ add **kind → dev promotion**. prod stays design-only (D5) until you decide oth
   Center), and the Route 53 delegation of `dev.karchistrate.dev` from Cloudflare (Step 0.7).
 * Create the private configuration repo (1.0c) and put the real domain, account ID and region into dev's settings there. They replace every
   `example.com` and `111122223333`.
+* **Result (2026-12-30, in 1.0d1):** all of it is done, see [handoffs/1.0d1.md](handoffs/1.0d1.md). The account, the budget, the sign-in, the DNS zone and the
+  private repo stay after the proof of concept, so Phase D only checks them.
 
 **D.1 Terraform substrate** · L · R · deps: D.0, 1.0b
 * Terraform reads the same settings and writes its outputs (role ARNs, buckets, registry) to the settings file of the installation (ADR 0013), in the private
@@ -3273,7 +3275,7 @@ tenant (§1.5 terminology note).
 
 ## 6. Decision log (open; ★ = recommended default this plan assumes)
 The decisions of the first weeks are in the tables at the top of this file; later ones are in the second table here. **Next to
-decide:** D64 and D65, in 1.0d1, then D8, D10 and D11, in 1.1 and 1.3.
+decide:** D8, D10 and D11, in 1.1 and 1.3. D64 and D65 were decided in 1.0d1.
 
 | ID | Decision | Options | ★ Recommendation |
 |---|---|---|---|
@@ -3299,8 +3301,6 @@ decide:** D64 and D65, in 1.0d1, then D8, D10 and D11, in 1.1 and 1.3.
 | D37 | Recovery gaps (Kafka, RustFS host data, OpenSearch, Velero) | decided in 9.0 | — |
 | D38 | Matrix room → agent authorization | room membership + agent identity, approvals for destructive actions ★ / token exchange on behalf of the speaker | ★ simpler, auditable |
 | D48 | EKS node architecture | **Graviton arm64** ★ / x86_64 / mixed | ★ same arch as the Macs, cheaper; multi-arch images anyway |
-| D64 | Registry for dev EKS | GHCR, as on kind ★ / ECR mirror | ★ for 1.0d: nothing to copy, and the images are public. ECR brings pulls inside AWS and no dependency on GitHub; look at it again in Phase D |
-| D65 | AWS account for the proof of concept | a new, dedicated account, named `karchistrate` or similar ★ / an existing account of the owner | **discuss with the owner before 1.0d1 starts.** ★ keeps its cost, limits and leftovers apart and can be closed afterwards; an existing one may already have a higher vCPU quota, billing and sign-in set up |
 | D49 | dev EKS cost model | on-demand apply/destroy with AWS Budgets ★ / always-on | ★; 1.0d5 measures the first real cost, D.8 decides |
 | D50 | SaaS customer isolation | silo (installation per customer) / pool (workload tenants per customer) / virtual control planes / hybrid tiers | decided in S.1 |
 | D45 | Matrix homeserver (decided in 8.1) | **tuwunel** (Rust, Apache-2.0) ★ / Synapse (Python, + MAS, AGPL) kept in the comparison | ★ tuwunel if it passes the 8.1 checks; Synapse remains a live option |
@@ -3321,6 +3321,8 @@ decide:** D64 and D65, in 1.0d1, then D8, D10 and D11, in 1.1 and 1.3.
 | D57 | People's SQL access to ClickHouse | personal SQL users (password ★ or client cert) via kgateway for DBeaver/`clickhouse-client` + Grafana SSO / JWT SSO (Cloud and Private only) | ★ open-source ClickHouse has no JWT sign-in; password users, both routes on 443; Grafana (own organization) stays the SSO path; decided in ADR 0009 |
 | D58 | Strategy text in the public roadmap | leave it, and write new strategy in a private place ★ / rewrite the history into new repos and lose the PRs | ★ nothing in it is secret, and the PRs are part of the portfolio; confirmed by the owner (2026-12-24) |
 | D59 | Third repo for the product | private `karchistrate-autonomous`, created at 7.0 ★ / now / keep karchistrate-workloads private instead | ★ §3.5, confirmed by the owner (2026-12-24); the workloads building blocks are empty today, so the cut costs nothing |
+| D64 | Registry for dev EKS | GHCR, as on kind ★ / ECR mirror | ★ for 1.0d (owner, 2026-12-30): nothing to copy, and the images are public. ECR brings pulls inside AWS and no dependency on GitHub; look at it again in Phase D |
+| D65 | AWS account for the proof of concept | a new, dedicated account, named `karchistrate` or similar ★ / an existing account of the owner / a new member account in an organization of the owner's existing account | the third (owner, 2026-12-30): the account `karchistrate` has its own costs, limits and leftovers and can be closed, without a second sign-up. IAM Identity Center needs an organization anyway. Region: `us-east-2` |
 
 ---
 
@@ -3422,8 +3424,10 @@ decide:** D64 and D65, in 1.0d1, then D8, D10 and D11, in 1.1 and 1.3.
 | 1.0a | **done** (2026-12-30) | branch `se3/1.0a-delivery-model` in both repos; part 1 of the combined step 1.0a–1.0c. [ADR 0013](../adr/0013-installation-settings-and-product-dependencies.md) (accepted): `infrastructure/environments` is a Helm chart that the root Application renders; it fills in `${settings.…}`, selects the products by their `requires`, and pins every Application to a commit. kagent is converted, with identical manifests in kind, dev and prod. Prototype on a local kind cluster: `products: [kagent]` deploys exactly 8 products, sign-in works. Found: RollingSync never syncs a change that comes without a commit (argo-cd#30556), so the bootstrap does. See [handoffs/1.0a.md](handoffs/1.0a.md). |
 | 1.0b | **done** (2026-12-30), with one open point | branch `se3/1.0b-central-settings`; part 2 of the combined step 1.0a–1.0c. All 18 products take their settings from one file, one commit each with an identical render on kind, and declare what they need. Scripts use the same file. Kafka is in wave 3, Cruise Control's switch survives a merge, and kind needs 2.6 GiB less (measured). CI checks names, needs and a made-up installation. On a local cluster under another domain and prefix: 8 products (kagent and what it needs), 64 Applications Synced/Healthy, sign-in with Keycloak on Argo CD and kagent. The suites passed on the Mac (see 1.0c). **Open:** the other nine products on a cluster under another domain. See [handoffs/1.0b.md](handoffs/1.0b.md). |
 | 1.0c | **done** (2026-12-30) | branch `se3/1.0c-profiles` in both repos; part 3 of the combined step 1.0a–1.0c. `products: [kagent]` or a profile deploys products with everything they need, `quickstart.sh up kagent` too. `kind-integrations` is dissolved. dev and prod take only committed settings, and `deploy-argo-cd.sh <env> --check` compares a cluster with them. The weekly fresh run builds the profile `light`. On a local cluster: the move from part 2 kept every pod, and a fresh cluster with kagent alone got exactly 8 products and passed the 7 suites that fit. On the Mac: the cluster rebuilt from this branch in 20 minutes, 6 databases restored, 163/163 Synced/Healthy, 14 of 14 suites (565 ok, 0 failed, 2 skipped; the 30-minute wait of the approval gate left out). See [handoffs/1.0c.md](handoffs/1.0c.md). |
-| 1.0d | not started | proof of concept on AWS EKS, 1.0d1–1.0d5; after 1.0c and before 1.1 (owner, 2026-12-29). The account part of 1.0d1 can be done at any time |
+| 1.0d1 | done (2026-12-30) | branch `se3/1.0d1-aws-account`. The member account `karchistrate` with a budget whose alerts go to the owner (a test alert arrived from the management account), sign-in through IAM Identity Center without access keys, 32 On-Demand vCPUs in `us-east-2`, `dev.karchistrate.dev` delegated to Route 53, and dev's real settings in the private repo `karchistrate/karchistrate-configuration`. D64: GHCR. D65: a new member account. Nothing was applied with Terraform. See [handoffs/1.0d1.md](handoffs/1.0d1.md). |
+| 1.0d2 – 1.0d5 | not started | proof of concept on AWS EKS; after 1.0c and before 1.1 (owner, 2026-12-29). Next: 1.0d2, Terraform |
 | 1.1 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13 |
-| D.0 – D.5 | not started | built in 1.0d, run again after the kind MVP |
+| D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
+| D.1 – D.5 | not started | built in 1.0d, run again after the kind MVP |
 | D.6 – D.8 | not started | after the kind MVP |
 | S.0 – S.7 | not started | SaaS customer tenancy (added 2026-12-13); after Phase D, prod EKS and 11.4 |
