@@ -142,11 +142,13 @@
                 "properties": {
                   "name": { "$ref": "#/$defs/namespace" },
                   "runs": {
-                    "description": "What a platform controller has to run here. Each adds the namespace to the list of that controller. agents: also one worker pod, which always runs.",
+                    "description": "What a platform controller has to run here. Each adds the namespace to the list of that controller. agents: only agents, no pods of the tenant's own, and one worker pod of the platform, which always runs.",
                     "type": "array",
                     "minItems": 1,
                     "uniqueItems": true,
-                    "items": { "enum": ["agents", "kafkaConnect", "spark"] }
+                    "items": { "enum": ["agents", "kafkaConnect", "spark"] },
+                    "if": { "contains": { "const": "agents" } },
+                    "then": { "maxItems": 1 }
                   }
                 }
               }

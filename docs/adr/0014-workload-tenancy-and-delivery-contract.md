@@ -1,0 +1,277 @@
+# 0014. Workload tenancy and the delivery contract
+
+* **Status:** Proposed
+* **Date:** 2026-12-31
+* **Roadmap step:** 1.1 (built in 1.2 to 1.4b)
+* **Decides:** D8 (how a tenant's applications are delivered) and D10 (how many namespaces). D11, the policy engine, stays open for 1.3
+* **Amends:** [ADR 0013](0013-installation-settings-and-product-dependencies.md): an installation's configuration repo also has its tenants
+
+## Context
+A **tenant** is a team or a repo that delivers into one installation of the platform, within limits that the platform's owner sets. The first one is
+karchistrate-workloads. A paying customer is something else (Phase S).
+
+Today a workload outside of the platform's own repo is an example. Its scripts run as an administrator: they create objects in the namespaces of Kafka and
+Keycloak, and Argo CD applies the rest with rights on nearly everything. That is fine for our own examples. It isn't for agents that write
+their own deployments (Phase 7).
+
+The plan (§1.5) had the pattern *the platform owns tenancy, tenants own delivery*: a document per tenant with its grants, and
+Applications that Argo CD applies with the tenant's rights. Three things have changed since:
+
+* **This repo is public and installed by others.** The plan put the tenants into `infrastructure/tenants/`. Every installation would get ours.
+* **ADR 0013** replaced the include list. The root Application renders a chart from one installation's settings and products.
+* **1.0d4** showed on EKS that one Application that never gets healthy stops the whole rollout.
+
+## Options
+
+### Where the tenant documents live
+
+| Option | For | Against |
+|---|---|---|
+| **In this repo** (the plan) | one repo | everybody's installation gets our tenants, or everybody has a fork. D63 rules out forks |
+| **In the installation's configuration repo** ★ | it exists since 1.0c: private, one per owner, with the settings and products. This repo has only the schema, the charts, the policies and an example | the owner of an installation keeps a second repo, as for dev and prod already |
+| **In the tenant's own repo** | nothing to coordinate | the tenant would set its own limits |
+
+### How they reach the cluster
+
+| Option | For | Against |
+|---|---|---|
+| **A. `deploy-argo-cd.sh` puts them into the root Application's values**, like the settings ★ | validated before anything changes; one wrong document changes nothing; the chart knows the tenants when it renders kagent, Strimzi and Spark, which need their namespaces; no token for a private repo in the cluster | a changed grant needs a merge **and** a run of the script, like every setting |
+| **B. Argo CD reads the configuration repo** (`tenantsRepoURL`, an ApplicationSet with a Git generator) | a merge is enough | the root chart doesn't see the tenants, so kagent's, Strimzi's and Spark's lists would need a second mechanism. In the trial one malformed document stopped the changes of *all* tenants. The cluster needs a token for the private repo |
+
+### Who applies a tenant's manifests (D8)
+
+| Option | For | Against |
+|---|---|---|
+| **1. ApplicationSets of the platform, with sync impersonation** ★ | the tenant can't choose its project, destination or account; a unit is a folder | a feature that Argo CD calls beta |
+| **2. ApplicationSets of the tenant in its own namespace** (*apps in any namespace*) | a tenant decides how it delivers | more to secure: the tenant writes Applications, and each check of theirs has to be right. For a second human team |
+| **3. The project's limits only**, without impersonation | nothing new | the project's list of kinds counts for all its namespaces: who may write a `KafkaTopic` into `kafka` may write every kind on that list there |
+
+### How many namespaces (D10)
+
+| Option | For | Against |
+|---|---|---|
+| **One per unit**, created by the platform from a list ★ | rights, quotas and Substrate's authorization are per namespace; the owner sees every one before it exists | a new unit needs a line in the tenant document |
+| **One per unit, created for each folder** in the tenant's repo | a new unit needs nothing | unlimited in number and cost. The lists of kagent, Strimzi and Spark can't follow |
+| **One per tenant or system** | fewer namespaces | all units share their Secrets, quota and rights. An agent could read a database password of another unit |
+
+## Decision
+**The tenant documents are in the installation's configuration repo, and the deploy script passes them on (A). The platform's ApplicationSets deliver, as an
+account of the tenant (1). A namespace per unit.**
+
+### The document
+1. **`tenants/<tenant>/tenant.yaml` in the configuration repo**, one per tenant for all environments of that owner. **This repo has no tenant, and
+   none is the default.** Otherwise every stranger's cluster would run what is on the `main` of our karchistrate-workloads. An example is in
+   [`infrastructure/schemas/v1alpha1/examples/`](../../infrastructure/schemas/v1alpha1/examples/tenants/workloads/tenant.yaml); nothing deploys it.
+2. **The schema is [`tenant.json`](../../infrastructure/schemas/v1alpha1/tenant.json).** A grant that isn't in the document isn't given, and an unknown field is an
+   error. `check-tenants.py` also checks what a schema can't: names are within the tenant's prefixes, and prefixes don't overlap with those of
+   another tenant or with the platform's own names.
+3. **`deploy-argo-cd.sh` validates the documents** and puts them into the values of the root Application. For dev and prod it takes only committed files and
+   records the commit, and `--check` compares them with the cluster, all as for the settings. On kind any folder will do.
+4. **No domain, bucket name of AWS or account is in a document.** It says `wl-*`, and the installation makes `wl-*.<domain>` of it.
+
+### The delivery
+5. **Two Applications of the platform per tenant,** which the root chart renders from a template, not from a file in `appsets/`:
+   * *base*, before all products: the namespaces with their quota, limits and network rules, and the tenant's account with its rights there
+   * *delivery*, after all products: the rights in the namespaces of products, the project `tenant-<name>`, and the ApplicationSet of the units
+
+   The namespaces come first because kagent, Strimzi and Spark create Roles in them. Neither is in a RollingSync, so nothing waits for their health. If a product is faster
+   than *base*, its sync is retried. Both have a project of their own (`tenancy`), which can create only the kinds that they need.
+6. **The tenant's ApplicationSet** finds the units by their folders, `<unit>/deploy/envs/<environment>`. The project, the destination and the account
+   are written in it, not read from the tenant's repo.
+
+### The account (impersonation)
+7. **One account per tenant, `tenant-<name>/deployer`,** in a namespace where the tenant can't run anything. In one of its own namespaces, any of
+   its pods could use the account. Argo CD's controller may impersonate exactly this account, by a Role in that namespace.
+8. **The account has the listed kinds in the tenant's namespaces, and single kinds in namespaces of products** (`KafkaTopic` and `KafkaUser` in `kafka`). It has no
+   `bind` or `escalate`, so it can't hand out more than it has. It can't write Secrets, SecretStores, namespaces, quotas, WorkerPools or anything of Argo CD.
+9. **Existing applications keep Argo CD's own rights:** each of today's projects maps all destinations to `argocd-application-controller`.
+   First comes the mapping, then the switch. `enabled` and `enforced` are both written out as `true`.
+
+   This is needed. With impersonation on, an Application whose project has no `destinationServiceAccounts` **doesn't sync any more**
+   (`controller/sync.go`, and the trial). `enforced: false` would avoid that, but then a tenant with a forgotten mapping would get Argo CD's rights,
+   and only a line in the log would tell. CI has to check that every project has a mapping (1.2).
+
+### The namespaces
+10. **The platform creates every namespace, from the list in the document.** Its name is the tenant's prefix and the unit's folder: `apps/ledger` is in `wl-ledger`. A
+    unit may have more than one, for parts that need different rights.
+11. **A namespace with agents has only agents.** Substrate's worker pod runs as root with `SYS_ADMIN`, without seccomp and AppArmor, and with a folder of the
+    node (`workerpool_apply.go`, 1.0.1). Its image is a field of the `WorkerPool`: whoever may write one can take over the node. So the platform creates the
+    `WorkerPool`, and the tenant creates no pods there. All other namespaces of tenants refuse such pods (Pod Security, `baseline`).
+
+### The version of the contract
+12. **`apiVersion` says what fits together, a Git tag says what is there.** The contract is the schemas, the names and labels that tenants rely on, the rights of
+    the account, and the policies.
+    * Something new and optional: the next tag, `contract-v1alpha1.<N>`
+    * A document or manifest that was right would be refused: a new `apiVersion`, and the platform reads both until no tenant uses the old one
+    * Closing a security hole is the exception: at once, and announced in the release notes
+
+    karchistrate-workloads pins a tag in `platform-contract.lock`, and its CI checks against that. The cluster shows its own version in a
+    ConfigMap in `tenant-<name>`. The first tag comes with the policies (1.3).
+
+## What each grant becomes
+*RBAC* works from 1.2 on. *Policy* means that RBAC can't check it, because it knows kinds but not names or contents.
+
+| Grant | Enforced by | kind and EKS |
+|---|---|---|
+| namespaces, quota | the platform creates them | the same |
+| Kafka prefix, operations | RBAC for the kinds, policy for names and ACLs | the same |
+| OpenSearch index pattern | a role in OpenSearch, one per tenant (1.4b) | the same |
+| Keycloak clients, realm roles | RBAC for the kind, policy for names, redirects and roles (1.3, 1.4a) | the same |
+| gateway hostnames | policy. **Until then a route can take any address of the platform:** the gateways accept routes from all namespaces | the policy is the same. kind has a list of hostnames (`KIND_HOSTNAMES`), on EKS ExternalDNS makes a public record for every one |
+| buckets | the object store | **different:** RustFS's `iam.yaml` and web identity on kind; Terraform and a Pod Identity role per ServiceAccount on EKS |
+| secrets | the platform creates the tenant's store, the tenant only `ExternalSecret`s | **different:** a vault namespace on kind, Secrets Manager with a path of the tenant on EKS |
+| egress | for agents: Substrate, and policy for the `EgressPolicy`. **For other pods only "the internet or not":** a NetworkPolicy doesn't know hostnames | the same rules, but another network plugin |
+| autonomy | the charter compiler and policy (Phase 5) | the same |
+
+**Secrets on EKS need a change first.** The store `aws-secrets-manager` has no `conditions`, so an `ExternalSecret` in any namespace can read
+every secret of the platform. And a `SecretStore` without `auth` uses the AWS role of External Secrets itself (its documentation, `aws-access.md`). So the
+platform's store gets `conditions` before a tenant exists on EKS, and tenants can't create stores.
+
+**What 1.1 needs from D11 (1.3):** no engine in particular, but policies for names and contents, with the grants as parameters. Until they exist,
+only the dummy tenant of 1.2 is let in. A real tenant (2.2) needs them for route hostnames, Kafka names and ACLs, Keycloak clients, `NetworkPolicy`, image registries
+and protected deletion.
+
+## Questions
+
+### What if a grant's product isn't deployed?
+Example: Kafka, with `products: [kagent]`. A grant is a permission, not a need. It doesn't deploy the product, because then a tenant document would decide what runs. And it
+isn't an error, because the same document is used in environments with different products. The chart leaves the grant out, and `deploy-argo-cd.sh` names it. The unit
+that needs a topic fails alone, with an error that names the missing kind.
+
+### Can a broken tenant stop the platform?
+No, as long as nothing in the platform's order waits for something of a tenant. Argo CD waits for the health of a wave before it starts the next one, so:
+* a tenant's units are Applications of a separate ApplicationSet, which the root Application doesn't wait for
+* *base* and *delivery* have only files of the platform, and *delivery* is in the last wave
+* a tenant's repo is read only by its own ApplicationSet
+
+The trial also shows the opposite: an ApplicationSet with an unreachable tenant repo in an early wave stopped every product after it.
+
+What remains shared are the nodes, Kafka, Keycloak and Argo CD itself. Quotas limit a tenant's pods, but not its load on those.
+
+### What does a namespace cost?
+* **Nothing** without agents.
+* **One pod that always runs** with agents, because a worker pool belongs to one namespace. It idles at 1m CPU and 15 MiB.
+* On EKS a node takes 29 pods, so four nodes take 116. The core uses about 85. **So there is room for about 30 agent namespaces,** and less with
+  every further product. Two more nodes add 58 pods. A setting of the network plugin (prefix delegation) raises the limit; we never tried it.
+
+**This doesn't change D10.** Agents with the same rights may share a namespace; agents with different rights may not (D23). The document shows which
+namespaces have agents, so each of these pods is approved.
+
+### Who creates and deletes, and what protects the data?
+The platform creates, and **nothing that is taken out of a document or a repo deletes data**:
+
+| Taken away | What happens |
+|---|---|
+| a unit's folder in the tenant's repo | its Application and everything in it stay. Files inside of a folder that stays are pruned, as everywhere |
+| a namespace in the document | it stays with its contents. Argo CD shows that it isn't in Git any more |
+| a grant | the right goes at once, the objects stay: topics, clients and buckets |
+| the whole tenant | **everything stays, also its rights, and its units are still updated.** The document says who may come in, but taking it away doesn't remove anybody |
+
+Removing a tenant is an administrator's job with a runbook (1.7). First its namespace `tenant-<name>` is deleted: the right to impersonate is in it, so nothing of the
+tenant syncs any more, and its data isn't touched. Then come the backup, the Applications and the namespaces. `deploy-argo-cd.sh` has to name every tenant and
+namespace on the cluster that has no document any more, so that nobody believes they are gone. Protection of databases inside of a unit (`Prune=confirm`, a policy against deletion) is 1.3. Buckets on EKS get
+`prevent_destroy`.
+
+### Do the grants cover the examples 01, 08 and 11?
+Their own namespaces, topics, clients and routes: yes. What doesn't fit, and the step that solves it:
+
+* **All with agents:** they write their own `WorkerPool` → the platform's (1.2). The Role for Argo CD in their namespace isn't needed any more.
+* **01:** a throwaway Keycloak user. Not a grant: people aren't a tenant's to create. It stays a step of the test script.
+* **08:**
+  * its MCP server is next to the agent → a namespace of its own (E.9), as in 02, 03, 05 and 07
+  * a realm role for approvers, its group and its place in the token → 1.4a. *Who* approves stays with the platform
+  * the secret of its Keycloak client has to be in the namespace `keycloak`, where a tenant can't write one → 1.4a. The same in 11
+  * the approver's account in `argo-workflows-system` and two cluster-wide policies ([ADR 0011](0011-approval-gates-for-application-workflows.md)) → 1.3, with the gate as
+    a part of the platform
+  * Roles that its own pods need (create workflows, write a ConfigMap) → the account has to have these rights itself to hand them out (1.2)
+* **11:**
+  * names with `ex11.` and `ex-11-…` → a second prefix, or a tenant `examples` (E.9)
+  * a consumer group of ClickHouse (`clickhouse.ex11_markets`) → groups of the platform's ClickHouse get the tenant's prefix (1.4b)
+  * bucket policies, Polaris principals and roles, a ClickHouse database and user → 1.4b. The document has **no grant for Polaris and ClickHouse yet**; 1.4b
+    adds them, as optional fields
+  * its console reads `KafkaTopic`s and the cluster's state in `kafka` → a read-only Role with the Kafka grant (1.2)
+  * a copy of Kafka's CA → a trust bundle for namespaces with a Kafka grant (1.4b)
+  * its own hostname `kafka-lab` → fits, as an exact name
+  * network access to Prometheus, Polaris, ClickHouse and RustFS → by label (1.4b)
+
+### Does this block Phase S?
+No. A pooled customer can be a tenant, and a silo is an installation with its own configuration repo. Three points for S.1: a worker pod per agent
+namespace is a cost per customer; all tenants share one Keycloak realm, so a customer with its own needs a new field; and somebody has to write the documents, which
+a service would do instead of a person.
+
+## Trial
+On 2026-12-31, on a throwaway kind cluster on the workstation (Kubernetes 1.37.0, amd64), deleted afterwards. It had Argo CD 3.5.2 from the real
+bootstrap chart with kind's values, its real rights and projects, the real chart `infrastructure/environments` with four small dummy products, and one
+dummy tenant. The tenant chart was a prototype.
+
+**Existing applications**
+
+| State | Result |
+|---|---|
+| impersonation off | all synced |
+| on, no mapping | the next commit isn't deployed: `no matching service account found for destination server … and namespace argocd` |
+| on, `enforced: false`, no mapping | they sync, as Argo CD's controller. But a tenant project without a mapping then wrote into a namespace of the platform |
+| **on and enforced, today's projects mapped to the controller** | **they sync,** and five new versions of the products were rolled out |
+
+**The tenant**
+
+| Attempt | Result |
+|---|---|
+| deploy into its own namespace, and the one granted kind into a product's | works |
+| write into another namespace | refused by the project |
+| write another kind into the product's namespace | refused by RBAC. The project alone would have allowed it |
+| create a ClusterRole or a namespace | refused by the project |
+| choose another project: an `Application` with `project: kind` in its repo | refused by the project. The ApplicationSet reads only folder names from the repo |
+| hand out more rights than its account has | refused by RBAC |
+| read Secrets, start pods or get a token in `tenant-<name>` | not allowed (`kubectl auth can-i`) |
+
+**Things that go wrong**
+
+| Case | Result |
+|---|---|
+| five broken units while the platform rolls out | the platform's rollout finished |
+| the tenant's repo is gone | its ApplicationSet is Degraded, the platform's rollout finished |
+| control: the same in an early wave | the products after it stayed on the old version, until an administrator stopped the sync |
+| folder, namespace, grant or tenant taken away | as in the table above; the namespace kept its UID and contents |
+| option B, one malformed document | the change of another tenant didn't arrive |
+
+Learned on the way:
+* The account needs `get` on its namespaces, because Argo CD applies Roles with `kubectl auth reconcile`.
+* A failed sync isn't tried again at the same commit. After a grant is raised, the unit needs a new commit or a manual sync.
+* A changed grant that changes a product's list needs `sync-changed-apps.sh`, as every change without a commit (ADR 0013).
+* With impersonation on, Argo CD's UI can't show live objects in `argocd` any more. Applications and their state are still there.
+* `project` in a `templatePatch` is ignored by Argo CD on purpose. So **our own Keycloak applications run in the privileged project** and not in `keycloak-tenant`,
+  although `kind-keycloak.yaml` says so for six of them, and dev and prod too. 1.2 sets the project in the template.
+
+### Assumptions
+* **Nothing of this ran on EKS.** Namespaces, projects, impersonation and policies are parts of Kubernetes and Argo CD, so we expect the same there.
+* Buckets through Pod Identity: the mechanism works on EKS for the platform's own controllers (1.0d), but not yet for a workload's bucket.
+* The tenant's path in Secrets Manager, `conditions` on the store, and hostnames of tenants through ExternalDNS: read, not tried.
+* Pod Security `baseline` fits Spark, Kafka Connect and databases: not tried. That agents work with a `WorkerPool` of the platform, in a namespace without pods of the
+  tenant: neither.
+* Stopping a tenant by deleting its namespace `tenant-<name>`: follows from how the rights are built, not tried.
+* The trial had dummy products. kagent, Strimzi and Spark with namespaces from a tenant document come with 1.2 and 1.4b.
+
+## Consequences
+* **Raising a grant is a pull request in the configuration repo and a run of `deploy-argo-cd.sh`.** Both are a person's decision. An agent may propose it. Everything
+  within a grant needs only a merge in the tenant's repo.
+* That is slower than a merge alone. If it becomes a burden (Phase 7), a job can run the script after the merge. The documents don't change for that.
+* A new unit needs a line in the document. Preview environments (2.4) need namespaces that come and go, so that step has to add them within a prefix and a limit.
+* The configuration repo decides who gets which rights. It should have a ruleset for its `main`, like this repo.
+* This repo has the schema, and no private data. Names of teams and repos stay with the owner of the installation.
+* Impersonation is beta in Argo CD, so every upgrade has to repeat the negative tests (1.2 makes them a script).
+
+**Hard to change later:**
+* **The prefixes.** Topics, client IDs, buckets and indices can't be renamed, only copied. That is why each prefix is a list: a second one allows a move.
+* **The namespace per unit.** Volumes, databases and AWS roles are bound to the namespace.
+* **The tenant's name:** it is in the project, the account and the path of its secrets.
+* **The fields of the document,** once a second owner uses them.
+
+**Easy to change:** how the documents reach the cluster (A or B), the policy engine, quotas, and the number of agents per namespace.
+
+## References
+* The schema, the example and the invalid ones: `infrastructure/schemas/v1alpha1/`. The check: `scripts/staging/check-tenants.py`, `.github/workflows/tenants.yml`
+* [ADR 0002](0002-static-applicationsets.md), [0004](0004-product-owned-keycloak-clients.md), [0008](0008-kagent-agents-in-application-namespaces.md),
+  [0010](0010-data-plane-grants-for-application-namespaces.md), [0011](0011-approval-gates-for-application-workflows.md), [0013](0013-installation-settings-and-product-dependencies.md)
+* Plan §1.5, §1.6, §1.16 and steps 1.2 to 1.7, E.9
+* Argo CD 3.5.2: `util/settings/impersonation.go`, `controller/sync.go`, `applicationset/controllers/template/patch.go`

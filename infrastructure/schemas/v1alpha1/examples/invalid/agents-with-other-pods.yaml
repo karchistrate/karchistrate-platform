@@ -1,0 +1,17 @@
+# expect: at '/spec/grants/namespaces/names/0/runs': maxItems: got 2, want 1
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  description: Agents and other pods in one namespace
+  sources:
+    - repoURL: https://example.com/acme/workloads.git
+      units: ["apps/*"]
+  environments:
+    kind: {revision: main, autonomy: A2}
+  grants:
+    namespaces:
+      prefixes: [acme-]
+      names: [{name: acme-shop, runs: [agents, spark]}]
+      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
