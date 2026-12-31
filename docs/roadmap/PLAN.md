@@ -227,7 +227,7 @@ kagent, Strimzi and Spark need the namespaces by name before they start.
 ```mermaid
 flowchart LR
   subgraph C[configuration repo of the installation, private]
-    T[tenants/&lt;tenant&gt;/tenant.yaml<br/>grants: namespaces, kafka prefix, index pattern,<br/>keycloak roles, buckets, egress, autonomy ceiling]
+    T[&lt;env&gt;/tenants/&lt;tenant&gt;/tenant.yaml<br/>grants: namespaces, kafka prefix, index pattern,<br/>keycloak roles, buckets, egress, autonomy ceiling]
   end
   subgraph P[karchistrate-platform repo, no tenant]
     ROOT[root chart<br/>infrastructure/environments]
@@ -269,7 +269,7 @@ flowchart LR
 | Concern | Lives in | Example |
 |---|---|---|
 | **Capability** (how Kafka/Keycloak/CNPG/OpenSearch are offered) | platform | the products themselves, plus golden-path charts published as OCI |
-| **Grant** (what a tenant *may* use) | the installation's configuration repo, `tenants/<t>/tenant.yaml` (🔒 human-reviewed); the schema is in the platform | `kafka.prefixes: [wl.]`, `opensearch.indexPatterns: [wl-*]`, `keycloak.realmRoles: [...]`, `autonomy: A3` |
+| **Grant** (what a tenant *may* use) | the installation's configuration repo, `<env>/tenants/<t>/tenant.yaml`, one per environment (🔒 human-reviewed); the schema is in the platform | `kafka.prefixes: [wl.]`, `opensearch.indexPatterns: [wl-*]`, `keycloak.realmRoles: [...]`, `autonomy: A3` |
 | **Claim** (what a workload *does* use) | workloads unit `deploy/` | a `KafkaTopic wl.sdlc.requests.v1`, a CNPG `Cluster`, a `KeycloakOIDCClient wl-ledger-ui` |
 | **Guardrail** (claim ⊆ grant; safe defaults) | platform `policies/` → VAP in cluster, and the same policies in workloads CI | deny a topic outside the prefix; deny deleting a CNPG Cluster without an approval annotation |
 
@@ -813,7 +813,7 @@ one and rendering dev in CI continuously. A short **proof of concept (1.0d)** th
 
 | Plan component | kind | dev/prod EKS | Ports cleanly? |
 |---|---|---|---|
-| Tenancy (Phase 1): tenant ApplicationSet, AppProjects, impersonation, VAPs | same | same (Kubernetes/Argo CD-native) | ✅ expected; tried on kind only (1.1). One tenant document covers all environments |
+| Tenancy (Phase 1): tenant ApplicationSet, AppProjects, impersonation, VAPs | same | same (Kubernetes/Argo CD-native) | ✅ expected; tried on kind only (1.1). One tenant document per environment |
 | Golden-path charts, charter compiler output | env overlay `kind` | env overlay `dev`/`prod` | ✅ if every chart ships all overlays (rule below) |
 | Object storage for workloads | RustFS + web-identity MAP | S3 + **EKS Pod Identity** (Terraform role per SA) | ✅ same SDK settings; the grant moves from `iam.yaml` to Terraform |
 | Secrets | in-cluster mock vault | AWS SM via `ClusterSecretStore` | ✅ ExternalSecret names stay the same; tenant prefix `karchistrate-<env>/tenants/<t>/*`. ⚠ The platform's store needs `conditions` first: today any namespace can read every secret through it (1.1) |
@@ -911,7 +911,7 @@ docs/roadmap/PLAN.md            # this plan
 docs/adr/NNNN-*.md              # architecture decision records
 scripts/prereqs/                # platform CLIs (moved from scripts/local_installs)
 ```
-The tenants themselves are not here but in the installation's configuration repo, `tenants/<tenant>/tenant.yaml` ([ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md)).
+The tenants themselves are not here but in the installation's configuration repo, `<env>/tenants/<tenant>/tenant.yaml` ([ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md)).
 
 The **platform contract** is versioned with git tags `contract-v1alpha1.N`. Workloads pin one in
 `platform-contract.lock`. `N` counts additions; a change that breaks something needs a new `apiVersion`. The first tag comes with 1.3.
@@ -1652,8 +1652,10 @@ client. The scheduled half needs a different security decision, because kagent c
 * The precursor to the HITL hub (5.3) and approval-gated actions (5.4).
 
 **E.9 Migrate examples onto tenancy** · M · E · deps: 1.2–1.4
-* Point the examples' Applications at the `tenant-workloads` project with sync impersonation. Or a tenant `examples` of its own, which can keep the
-  names `ex-…` and `ex11.…` (decide here; found in 1.1).
+* Point the examples' Applications at the `tenant-workloads` project with sync impersonation. **Decided in 1.1 (owner):** a tenant `examples` of its own with the prefix `ex-`, because the examples
+  have to show how a real workload works. So: the same document, account, policies and golden-path charts, and nothing that only examples may do.
+* One example comes from a **private repo**, with a token from the platform's secrets. A Git server in the cluster can stand for it, so that nobody needs a private repo to try it.
+* Decide how an example is still deployed on demand, although a tenant's ApplicationSet deploys every folder that it finds: all of them at once don't fit on a small cluster.
 * Move the MCP servers of 02, 03, 05, 07 and 08 out of the agents' namespaces, and take the `WorkerPool`s from the platform (ADR 0014, point 11).
 * ADR 0014 lists what 01, 08 and 11 use that no grant covers yet, and the step that solves it. Creating throwaway users in Keycloak stays with the test scripts.
 * Replace the imperative platform-namespace prereqs with grant-checked claims.
@@ -2738,6 +2740,10 @@ it takes into account
 * The tenant's ApplicationSet has `applicationsSync: create-update` and `preserveResourcesOnDeletion: true`. Its Applications have `FailOnSharedResource=true`, so that two of them can't
   fight over one object in a shared namespace (a second line behind the policies of 1.3). No right to `deletecollection`.
 * A private tenant repo: a repository Secret with `project: tenant-<name>`, from the platform's secrets and never from the document. The deploy script names a repo that it can't read.
+  The dummy tenant comes from a private repo, so that this path is tested.
+* **A script that cleans up a unit, a namespace or a tenant:** it shows what it will delete, asks, and keeps the order of ADR 0014 (the tenant's account last, because Argo CD deletes with it).
+* `deploy-argo-cd.sh` takes tenant documents, and everything for prod, only from `main` of the configuration repo. Today any committed file will do, so the ruleset there could be bypassed.
+  That repo also gets a CI check of its tenant documents with `check-tenants.py`, as a required check.
 * Fill kagent's watch list, Substrate's policies, Strimzi's and Spark's lists from `runs` in the document, and create the `WorkerPool` of each agent namespace.
 * The names in the documents of an installation can collide with a new product of the platform: the deploy script checks it, because CI here can't.
 * Create a dummy tenant to prove a tenant Application can't write outside its namespaces (negative tests), as a script that every Argo CD upgrade repeats,
@@ -2756,7 +2762,7 @@ it takes into account
   * `NetworkPolicy` egress of tenants within their grant (a tenant can add an allowing policy to the baseline; hostnames can't be checked there, only the internet or not)
   * the approval gate of ADR 0011 as a part of the platform, not of one example
 * Pod security: agent namespaces have worker pods that no Pod Security level allows. 1.2 gives the tenant no right to create pods there. A policy could allow harmless ones.
-* Then the first tag, `contract-v1alpha1.1`.
+* Then the first tag, `contract-v1alpha1.1`. From then on CI validates the examples of the last tag with the new schema.
 * Parameters come from the tenant grants (`paramKind`; 1.1 found that writing them into the policy is safer, see the next point).
 * **Shared namespaces (`kafka`, `keycloak`), from the trial of 1.1:** check CREATE, UPDATE and DELETE, the old and the new object, and the name that counts (`spec.topicName` of a `KafkaTopic`).
   Refuse an account without a grant. A missing grants object must not stop the platform's own objects. `matchConditions` belong to the policy; a binding has none.
@@ -2811,7 +2817,7 @@ tenancy).
 * CI: path-filtered lint/test/build; image build → **cosign keyless sign + SBOM (syft) + provenance** → GHCR; run the
   compiler and fail if `deploy/generated/` is stale (D32); policy check against the pinned contract.
 
-**2.2 🔒 Register tenant `workloads`** (in the owner's configuration repo, which then needs a ruleset) · S · E · deps: 2.1, 1.3 · *Done when:* Argo CD discovers units and the deny tests pass.
+**2.2 🔒 Register tenant `workloads`** (in the owner's configuration repo, which has a ruleset since 1.1; its prefix `wl` still has to be confirmed by the owner) · S · E · deps: 2.1, 1.3 · *Done when:* Argo CD discovers units and the deny tests pass.
 
 **2.3 Reference app `ledger` (financial-services flavored)** · L · R+E (pair with you) · deps: 2.2
 * A Rust/axum service plus a small UI:
@@ -3017,7 +3023,8 @@ add **kind → dev promotion**. prod stays design-only (D5) until you decide oth
 
 **D.1 Terraform substrate** · L · R · deps: D.0, 1.0b
 * Terraform reads the same settings and writes its outputs (role ARNs, buckets, registry) to the settings file of the installation (ADR 0013), in the private
-  configuration repo. They are reviewed and committed there before `deploy-argo-cd.sh` reads them with `SETTINGS_FILE`. A new output needs a new key in `infrastructure/bootstrap/values.schema.json`.
+  configuration repo. They are reviewed and committed there before `deploy-argo-cd.sh` reads them with `SETTINGS_FILE`. *Change it here (1.1):* these values
+  aren't decisions but facts that AWS makes up for each cluster, and with the ruleset every `up.sh` and `down.sh` would need a pull request. The deploy script should read them from Terraform's outputs. A new output needs a new key in `infrastructure/bootstrap/values.schema.json`.
 * Initialize remote state (the `global/remote-state` S3 bucket).
 * `terraform apply` dev: VPC, EKS ≥ 1.37, node groups (**Graviton arm64 ★**, D48), Pod Identity roles, buckets, and
   ECR repos if D64 chooses ECR.

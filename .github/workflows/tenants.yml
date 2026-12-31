@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------
 # Check the schema of tenant documents (docs/adr/0014), on PRs via the ci.yml gate (workflow_call): the valid
-# example passes, and each invalid one is refused for its own reason. This repo has no real tenant.
+# examples pass, and each invalid one is refused for its own reason. This repo has no real tenant.
 # Locally: scripts/staging/check-tenants.py test
 # ---------------------------------------------------------------------------
 name: tenants

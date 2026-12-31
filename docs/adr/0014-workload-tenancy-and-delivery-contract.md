@@ -59,14 +59,16 @@ Applications that Argo CD applies with the tenant's rights. Three things have ch
 account of the tenant (1). A namespace per unit.**
 
 ### The document
-1. **`tenants/<tenant>/tenant.yaml` in the configuration repo**, one per tenant for all environments of that owner. **This repo has no tenant, and
-   none is the default.** Otherwise every stranger's cluster would run what is on the `main` of our karchistrate-workloads. An example is in
-   [`infrastructure/schemas/v1alpha1/examples/`](../../infrastructure/schemas/v1alpha1/examples/tenants/workloads/tenant.yaml); nothing deploys it.
+1. **`<environment>/tenants/<tenant>/tenant.yaml` in the configuration repo**, next to that environment's settings: one document per tenant and environment. So a grant can be
+   tried in dev without giving it in prod, and a tenant without a document isn't let into that environment. A document says which environment it is for, so a
+   copy in the wrong folder is refused. **This repo has no tenant, and none is the default.** Otherwise every stranger's cluster would run what is on the `main` of our
+   karchistrate-workloads. Examples for kind and dev are in
+   [`infrastructure/schemas/v1alpha1/examples/`](../../infrastructure/schemas/v1alpha1/examples/kind/tenants/workloads/tenant.yaml); nothing deploys them.
 2. **The schema is [`tenant.json`](../../infrastructure/schemas/v1alpha1/tenant.json).** A grant that isn't in the document isn't given, and an unknown field is an
    error. `check-tenants.py` also checks what a schema can't: names are within the tenant's prefixes, and prefixes don't overlap with those of
-   another tenant or with the platform's own names.
-3. **`deploy-argo-cd.sh` validates the documents** and puts them into the values of the root Application. For dev and prod it takes only committed files and
-   records the commit, and `--check` compares them with the cluster, all as for the settings. On kind any folder will do.
+   another tenant or with the platform's own names. **The schema is meant to grow:** a new grant is a new optional field, and existing documents stay valid (point 12).
+3. **`deploy-argo-cd.sh` validates the documents** and puts them into the values of the root Application, **in every environment: kind, dev and prod**. For dev and prod it takes only
+   committed files and records the commit, and `--check` compares them with the cluster, all as for the settings. On kind any folder will do.
 4. **No domain, bucket name of AWS or account is in a document.** It says `wl-*`, and the installation makes `wl-*.<domain>` of it.
 
 ### The delivery
@@ -82,8 +84,9 @@ account of the tenant (1). A namespace per unit.**
    unreachable repo would stop the changes of every tenant. Two settings protect what is deployed: `applicationsSync: create-update` never deletes an Application, and `preserveResourcesOnDeletion: true`
    keeps its objects if somebody deletes it.
    * **A private tenant repo needs a token for Argo CD.** It is never in the document. The platform puts it into a repository Secret with `project: tenant-<name>`,
-     so that no other project can use it. Argo CD's Git generator accepts such a Secret because the project isn't templated. `deploy-argo-cd.sh` names a repo that it
-     can't read. karchistrate-workloads is public and needs none.
+     so that the token is for this tenant only. Argo CD's Git generator accepts such a Secret because the project isn't templated. `deploy-argo-cd.sh` names a repo that it
+     can't read. karchistrate-workloads is public and needs none. The Secret doesn't protect the content: Argo CD's cache is per repo, not per project. What
+     keeps a tenant out of another one's repo is `sourceRepos` in its project, which comes from its document.
 
 ### The account (impersonation)
 7. **One account per tenant, `tenant-<name>/deployer`,** in a namespace where the tenant can't run anything. In one of its own namespaces, any of
@@ -111,6 +114,8 @@ account of the tenant (1). A namespace per unit.**
     * Something new and optional: the next tag, `contract-v1alpha1.<N>`
     * A document or manifest that was right would be refused: a new `apiVersion`, and the platform reads both until no tenant uses the old one
     * Closing a security hole is the exception: at once, and announced in the release notes
+
+    From the first tag on, CI validates the examples of the last tag with the new schema, so that a change can't break existing documents by accident (1.3).
 
     karchistrate-workloads pins a tag in `platform-contract.lock`, and its CI checks against that. The cluster shows its own version in a
     ConfigMap in `tenant-<name>`. The first tag comes with the policies (1.3).
@@ -187,13 +192,35 @@ The platform creates, and **nothing that is taken out of a document or a repo de
 | a grant | the right goes at once, the objects stay: topics, clients and buckets |
 | the whole tenant | **everything stays, also its rights, and its units are still updated.** The document says who may come in, but taking it away doesn't remove anybody |
 
-Removing a tenant is an administrator's job with a runbook (1.7). First its namespace `tenant-<name>` is deleted: the right to impersonate is in it, so nothing of the
-tenant syncs any more, and its data isn't touched. Then come the backup, the Applications and the namespaces. `deploy-argo-cd.sh` has to name every tenant and
-namespace on the cluster that has no document any more, so that nobody believes they are gone. Protection of databases inside of a unit (`Prune=confirm`, a policy against deletion) is 1.3. Buckets on EKS get
-`prevent_destroy`.
+**Cleaning up is a second step, on purpose** (tried, see Trial). Taking something out of Git never deletes data. Somebody has to say so:
+
+1. *One object:* take its file out of the unit's folder. Argo CD deletes it. Databases and the like ask for a confirmation first (1.3).
+2. *A unit:* take its folder out of the repo, then delete its Application **with cascade** (`argocd app delete <tenant>-<unit>`). This deletes all that the unit made, also its topics
+   and clients in namespaces of products. `preserveResourcesOnDeletion` doesn't stand in the way: it only means that a plain deletion deletes no objects. If the folder is still there, the
+   Application comes back. Objects with `Delete=false` stay until the next step.
+3. *A namespace:* take it out of the document, run `deploy-argo-cd.sh`, then delete the namespace with everything in it.
+4. *A tenant:* backup, then all its units as in 2, then its document, because the platform would make the namespaces again. Then its namespaces and buckets, its ApplicationSet and project, and
+   **`tenant-<name>` last**. Argo CD deletes with the tenant's account too: without that namespace the Applications can't be deleted, and topics and clients would be left over.
+
+**To stop a tenant at once,** without deleting anything, delete only the namespace `tenant-<name>`: the right to impersonate is in it. If its document still exists, take that away first, or the namespace
+comes back. To clean up later, put the document back.
+
+These steps become a script that shows what it will delete and asks (1.2), and a runbook (1.7). `deploy-argo-cd.sh` names every tenant and namespace on the cluster that has no document any
+more, so that nobody believes they are gone. Buckets on EKS get `prevent_destroy`.
+
+### How is a tenant added to a running platform?
+The same way as the first one, at any time and without an interruption:
+1. a pull request in the configuration repo with `<environment>/tenants/<tenant>/tenant.yaml`; for a private repo, also its token in the platform's secrets
+2. `deploy-argo-cd.sh <environment>`, which checks the document against the other tenants and the platform's names before it changes anything
+3. *base*, *delivery* and the units come up by themselves. If the tenant has agents, Kafka Connect or Spark, the script also syncs those products, because their lists of namespaces change
+
+In the trial a second tenant's unit was there within seconds, and nothing of the first one was synced or changed.
 
 ### Do the grants cover the examples 01, 08 and 11?
-Their own namespaces, topics, clients and routes: yes. What doesn't fit, and the step that solves it:
+**The examples become a tenant of their own, `examples`, with the prefix `ex-`** (owner, 2026-12-31). They go the same way as a real workload: document, account, policies and
+charts, and one of them comes from a private repo. So they show what the platform does, and not a special case of it.
+
+Their own namespaces, topics, clients and routes fit the grants. What doesn't fit, and the step that solves it:
 
 * **All with agents:** they write their own `WorkerPool` → the platform's (1.2). The Role for Argo CD in their namespace isn't needed any more.
 * **01:** a throwaway Keycloak user. Not a grant: people aren't a tenant's to create. It stays a step of the test script.
@@ -205,7 +232,7 @@ Their own namespaces, topics, clients and routes: yes. What doesn't fit, and the
     a part of the platform
   * Roles that its own pods need (create workflows, write a ConfigMap) → the account has to have these rights itself to hand them out (1.2)
 * **11:**
-  * names with `ex11.` and `ex-11-…` → a second prefix, or a tenant `examples` (E.9)
+  * names with `ex11.` and `ex-11-…` → the tenant `examples` (E.9)
   * a consumer group of ClickHouse (`clickhouse.ex11_markets`) → groups of the platform's ClickHouse get the tenant's prefix (1.4b)
   * bucket policies, Polaris principals and roles, a ClickHouse database and user → 1.4b. The document has **no grant for Polaris and ClickHouse yet**; 1.4b
     adds them, as optional fields
@@ -266,6 +293,19 @@ tenants A, B and C, of which C has no grant:
 | one ConfigMap per tenant, selected by label, with `matchConditions` that compare the account | works for A and B. **C isn't checked at all** and took a name of B |
 | the grants are written into the policy | works for A and B, C is refused, the platform isn't affected, and nothing can be missing |
 
+**Adding, cleaning up, private repos.** On a third throwaway cluster (Argo CD 3.5.2 from the bootstrap chart, impersonation enforced), with tenants A and B, each with a private repo of its own.
+A `Service` stood for an object in a namespace that tenants share:
+
+| Case | Result |
+|---|---|
+| a private repo without a Secret | the ApplicationSet reports an error, and makes no Application |
+| with a Secret for the tenant's project | its units are synced |
+| tenant C may use B's repo by its project, but only B has a Secret | **C could read it from Argo CD's cache.** So `sourceRepos` is the limit, not the Secret |
+| B is added while A runs | B's unit is synced within seconds; A's objects are the same, without a new sync |
+| delete an Application whose folder still exists | its objects stay, and the ApplicationSet makes it again |
+| folder out of the repo, then delete with cascade | the unit's objects are gone, also the one in the shared namespace. The one with `Delete=false` and the namespace stay |
+| `tenant-a` deleted first, then the Application | **the deletion hangs:** `cannot impersonate`. Everything stays, and is deleted once the account is back |
+
 Learned on the way:
 * The account needs `get` on its namespaces, because Argo CD applies Roles with `kubectl auth reconcile`.
 * A failed sync isn't tried again at the same commit. After a grant is raised, the unit needs a new commit or a manual sync.
@@ -280,8 +320,8 @@ Learned on the way:
 * The tenant's path in Secrets Manager, `conditions` on the store, and hostnames of tenants through ExternalDNS: read, not tried.
 * Pod Security `baseline` fits Spark, Kafka Connect and databases: not tried. That agents work with a `WorkerPool` of the platform, in a namespace without pods of the
   tenant: neither.
-* The policies together with Argo CD, and for other kinds than `KafkaTopic`: not tried. Neither is a repository Secret for one project.
-* Stopping a tenant by deleting its namespace `tenant-<name>`: follows from how the rights are built, not tried.
+* The policies together with Argo CD, and for other kinds than `KafkaTopic`: not tried.
+* Removing a whole tenant, with its namespaces and buckets, in the order above: the parts were tried, not the whole.
 * The trial had dummy products. kagent, Strimzi and Spark with namespaces from a tenant document come with 1.2 and 1.4b.
 
 ## Consequences
@@ -289,7 +329,8 @@ Learned on the way:
   within a grant needs only a merge in the tenant's repo.
 * That is slower than a merge alone. If it becomes a burden (Phase 7), a job can run the script after the merge. The documents don't change for that.
 * A new unit needs a line in the document. Preview environments (2.4) need namespaces that come and go, so that step has to add them within a prefix and a limit.
-* The configuration repo decides who gets which rights. It should have a ruleset for its `main`, like this repo.
+* The configuration repo decides who gets which rights. Ours has a ruleset since 2026-12-31: `main` changes only through a pull request. **That isn't enough:** today `deploy-argo-cd.sh` takes any committed
+  file, also from a branch, and only warns if it isn't pushed. For tenant documents, and for prod, it has to refuse what isn't on `main` (1.2).
 * This repo has the schema, and no private data. Names of teams and repos stay with the owner of the installation.
 * All tenants get the same chart, so a mistake in it reaches all of them at once. With one tenant that is no problem. With more, the script can update one first.
 * Impersonation is beta in Argo CD, so every upgrade has to repeat the negative tests (1.2 makes them a script).
