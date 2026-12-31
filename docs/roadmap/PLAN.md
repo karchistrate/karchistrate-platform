@@ -2782,6 +2782,8 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * **Shared namespaces (`kafka`, `keycloak`), from the trial of 1.1:** check CREATE, UPDATE and DELETE, the old and the new object, and the name that counts (`spec.topicName` of a `KafkaTopic`).
   Refuse an account without a grant. A missing grants object must not stop the platform's own objects. `matchConditions` belong to the policy; a binding has none.
 * CI: run the `kyverno` CLI against VAPs offline. Then verify live with allowed and denied fixtures.
+* *Result:* 12 policies per tenant, from the chart `platform-tenant`, see [handoffs/1.3a.md](handoffs/1.3a.md) and [TENANTS.md](../../infrastructure/TENANTS.md). Grants are written into them, not read with `paramKind`. Only the owner can confirm the deletion of a database.
+  New optional grant `images.repositories`. Not covered yet: Kafka, kagent and Spark with the products themselves (1.3c).
 
 **1.3b The approval gate as a part of the platform** · M · R · deps: 1.3a
 * Policies:
@@ -2789,6 +2791,7 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 
 **1.3c Verify 1.3a and 1.3b on the Mac** · S · E · deps: 1.3a, 1.3b · one deployment and one full run, together with 1.2d and the step that makes Claude the default model
 * `scripts/staging/tenancy-test.sh run` with all products, and `verify-all.sh --quick` in karchistrate-workloads. Then the tag `contract-v1alpha1.1`.
+* The AppProject `tenancy` changed in the bootstrap chart, so `deploy-argo-cd.sh kind` runs before the first tenant.
 
 **1.4a De-imperative Keycloak for tenants** · M · R · deps: 1.1
 * Run keycloak-config-cli as a PostSync step (AUTH.md backlog), or a tiny reconciler, so tenant service-account roles
@@ -3553,7 +3556,7 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 1.2a | done (2026-12-31) | merged as #36. Impersonation is enforced, with an account for every project and a check in CI; Keycloak's six applications really run in `keycloak-tenant`; the `platform-tenant` chart, `TENANTS_DIR` for the deploy script, credentials for private repos, and `tenancy-test.sh` with the negative tests. Proven on a throwaway kind cluster with `products: [keycloak]`, and in 1.2c on the Mac; not on EKS. See [handoffs/1.2a.md](handoffs/1.2a.md) |
 | 1.2b | done (2026-12-31) | merged as #38 (#37 went into the branch of 1.2a by mistake); the CI check of the documents is merged as karchistrate/karchistrate-configuration#5, and is a required check there. `runs` fills the lists of kagent, Substrate, Strimzi and Spark, each agent namespace gets a `WorkerPool` `agents`, `clean-tenant.sh`, and dev and prod take tenant documents, and prod everything, only from `main`. See [handoffs/1.2b.md](handoffs/1.2b.md) |
 | 1.2c | done (2026-12-31) | branch `se3/1.2c-verify`. The Mac runs `main` with impersonation enforced: 163 applications Synced and Healthy, and only Argo CD's own pods were replaced. `tenancy-test.sh run` with all products: 50 checks, 0 failed, nothing left over. `verify-all.sh --quick`: 14 suites, all passed. ADR 0014 corrected in three places. See [handoffs/1.2c.md](handoffs/1.2c.md). Next, in the owner's order: neutral defaults for kind (1.2d), Claude as the default model, 1.3 |
-| 1.3a | in progress (2026-12-31) | branch `se3/1.3a-tenant-policies`: the policies for tenants |
+| 1.3a | built (2026-12-31), PR #42 open | branch `se3/1.3a-tenant-policies`. 12 `ValidatingAdmissionPolicy` per tenant, one wave before its rights; 179 cases in CI, with the kyverno CLI and on a small kind cluster; the owner confirms the deletion of a database; an optional grant for image registries; the version of the contract. ADR 0014 corrected: one set of policies per tenant. Proven on throwaway kind clusters, also with Argo CD and Keycloak; not on the Mac, not on EKS. No real tenant before 1.3c. See [handoffs/1.3a.md](handoffs/1.3a.md). Next: 1.3b |
 | 1.3b, 1.3c | not started | the approval gate as a part of the platform, then one verify session on the Mac for 1.2d, the Claude step, 1.3a and 1.3b |
 | 1.4a – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |

@@ -88,9 +88,10 @@ protected() {
 # what belongs to another one, isn't in the list: Argo CD writes the owner on each object.
 own_objects() {
   local namespace resource name
-  application "$1" | jq -r '.status.resources // [] | .[] | "\(.namespace // "") \(.kind)\(if .group then ".\(.version).\(.group)" else "" end) \(.name)"' \
+  application "$1" | jq -r '.status.resources // [] | .[] | select(.namespace) | "\(.namespace) \(.kind)\(if .group then ".\(.version).\(.group)" else "" end) \(.name)"' \
     | while read -r namespace resource name; do
-      kubectl -n "$namespace" get "$resource" "$name" --ignore-not-found -o json </dev/null \
+      # Also a kind that this cluster doesn't have, or something without a namespace, can be in the list: nothing came of it.
+      { kubectl -n "$namespace" get "$resource" "$name" --ignore-not-found -o json </dev/null 2>/dev/null || true; } \
         | jq -r --arg app "$1:" --arg resource "$resource" 'select(.metadata.annotations["argocd.argoproj.io/tracking-id"] // "" | startswith($app))
           | "\(.metadata.namespace) \($resource) \(.metadata.name)"'
     done
