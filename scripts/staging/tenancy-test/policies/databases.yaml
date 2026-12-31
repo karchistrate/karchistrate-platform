@@ -1,11 +1,11 @@
 - case: a database
   as: acme
-  object: &db {apiVersion: postgresql.cnpg.io/v1, kind: Cluster, metadata: {name: new, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}, spec: {instances: 1, imageName: "ghcr.io/karchistrate/images/postgresql:18.4", storage: {size: 1Gi}}}
+  object: &db {apiVersion: postgresql.cnpg.io/v1, kind: Cluster, metadata: {name: new, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}, spec: {instances: 1, imageName: "registry.example.test/platform/postgresql:18.4", storage: {size: 1Gi}}}
 - case: change it
   as: acme
   operation: update
   old: {<<: *db, metadata: {name: change, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}}
-  object: {<<: *db, metadata: {name: change, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}, spec: {instances: 2, imageName: "ghcr.io/karchistrate/images/postgresql:18.4", storage: {size: 1Gi}}}
+  object: {<<: *db, metadata: {name: change, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}, spec: {instances: 2, imageName: "registry.example.test/platform/postgresql:18.4", storage: {size: 1Gi}}}
 - case: delete it
   as: acme
   operation: delete

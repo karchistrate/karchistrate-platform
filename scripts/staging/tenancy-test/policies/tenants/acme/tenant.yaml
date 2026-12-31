@@ -5,7 +5,7 @@ metadata: {name: acme}
 spec:
   description: A dummy with every grant
   environment: kind
-  sources: [{repoURL: "https://example.com/acme/workloads.git", revision: main, units: ["apps/*"]}]
+  sources: [{repoURL: "https://example.test/acme/workloads.git", revision: main, units: ["apps/*"]}]
   grants:
     autonomy: A0
     namespaces:
@@ -18,5 +18,5 @@ spec:
     kafka: {prefixes: [acme.], users: [acme-], operations: [Read, Write, Describe], clusterOperations: [Describe]}
     keycloak: {clients: [acme-], realmRoles: [polaris-lakehouse-reader]}
     images: {repositories: [ghcr.io/acme/apps/]}
-    egress: {origins: ["https://api.github.com", "https://api.example.com:8443"]}
+    egress: {origins: ["https://api.github.com", "https://api.example.test:8443"]}
     gateway: {hostnames: [acme-*, shop]}

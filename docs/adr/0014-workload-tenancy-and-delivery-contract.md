@@ -3,8 +3,9 @@
 * **Status:** Accepted (owner, 2026-12-31)
 * **Date:** 2026-12-31
 * **Roadmap step:** 1.1 (built in 1.2 to 1.4b)
-* **Decides:** D8 (how a tenant's applications are delivered) and D10 (how many namespaces). D11, the policy engine, stays open for 1.3
-* **Corrected:** 2026-12-31 after building it in 1.2 (owner agreed): what waits for a tenant's health, names that overlap, and the order of cleaning up a tenant
+* **Decides:** D8 (how a tenant's applications are delivered) and D10 (how many namespaces). D11, the policy engine, was decided for 1.3: Kubernetes' own policies
+* **Corrected:** 2026-12-31 after building it in 1.2 (owner agreed): what waits for a tenant's health, names that overlap, and the order of cleaning up a tenant. Again on
+  2026-12-31 while building 1.3a (owner agreed): one set of policies per tenant and not one for all, a grant for image registries, who confirms the deletion of a database
 * **Amends:** [ADR 0013](0013-installation-settings-and-product-dependencies.md): an installation's configuration repo also has its tenants
 
 ## Context
@@ -133,7 +134,8 @@ account of the tenant (1). A namespace per unit.**
 | Kafka prefix, operations | RBAC for the kinds, policy for names and ACLs, also when something is changed or deleted | the same |
 | OpenSearch index pattern | a role in OpenSearch, one per tenant (1.4b) | the same |
 | Keycloak clients, realm roles | RBAC for the kind, policy for names, redirects and roles, also when something is changed or deleted (1.3, 1.4a) | the same |
-| gateway hostnames | policy. **Until then a route can take any address of the platform:** the gateways accept routes from all namespaces | the policy is the same. kind has a list of hostnames (`KIND_HOSTNAMES`), on EKS ExternalDNS makes a public record for every one |
+| images (optional) | policy. The installation's own registry is always allowed. The grant adds repositories, for example those that a tenant's own CI pushes to | the same |
+| gateway hostnames | policy, because the gateways accept routes from all namespaces | the policy is the same. kind has a list of hostnames (`KIND_HOSTNAMES`), on EKS ExternalDNS makes a public record for every one |
 | buckets | the object store | **different:** RustFS's `iam.yaml` and web identity on kind; Terraform and a Pod Identity role per ServiceAccount on EKS |
 | secrets | the platform creates the tenant's store, the tenant only `ExternalSecret`s | **different:** a vault namespace on kind, Secrets Manager with a path of the tenant on EKS |
 | egress | for agents: Substrate, and policy for the `EgressPolicy`. **For other pods only "the internet or not":** a NetworkPolicy doesn't know hostnames | the same rules, but another network plugin |
@@ -143,9 +145,9 @@ account of the tenant (1). A namespace per unit.**
 every secret of the platform. And a `SecretStore` without `auth` uses the AWS role of External Secrets itself (its documentation, `aws-access.md`). So the
 platform's store gets `conditions` before a tenant exists on EKS, and tenants can't create stores.
 
-**What 1.1 needs from D11 (1.3):** no engine in particular, but policies for names and contents, with the grants as parameters. Until they exist,
-only the dummy tenant of 1.2 is let in. A real tenant (2.2) needs them for route hostnames, Kafka names and ACLs, Keycloak clients, `NetworkPolicy`, image registries
-and protected deletion.
+**The policies are Kubernetes' own** (`ValidatingAdmissionPolicy`, D11), so nothing runs for them in the cluster, and nothing can be down. They cover route hostnames,
+Kafka names and ACLs, Keycloak clients, `NetworkPolicy`, image registries, what a tenant's objects make the platform's operators and gateways do, and the deletion of databases. What each one allows is in
+[TENANTS.md](../../infrastructure/TENANTS.md). Until all of 1.3 is verified, only dummy tenants are let in.
 
 **In `kafka` and `keycloak`, which all tenants share, the policy is the only thing between them.** RBAC gives a tenant every object of the kind there, also those of others and of the
 platform. So a policy for a shared namespace has to (each point was tried, see Trial):
@@ -153,7 +155,11 @@ platform. So a policy for a shared namespace has to (each point was tried, see T
 * check **the name that counts**. A `KafkaTopic` has a second one, `spec.topicName`: `wl.x` can stand for a topic of somebody else
 * find the tenant by its account, and **refuse an account without a grant**
 * **not depend on an object that can be missing.** With the grants in a ConfigMap (`paramRef`) and `parameterNotFoundAction: Deny`, a missing ConfigMap also stopped the platform's own
-  topics. So the chart writes the grants into the policy when it is rendered. That is one policy for all tenants, and it has to be there before the first tenant gets its rights
+  topics. So the chart writes the grants into the policy when it is rendered
+
+**Each tenant has its own set of policies,** in its two Applications, one sync wave before the rights that they limit. They stay as long as the rights do, and `clean-tenant.sh` deletes them after the account.
+This ADR first wanted one policy for all tenants, written from the documents. That can't work with the way a tenant is cleaned up: its document goes first, the policy would then refuse its account, and
+Argo CD deletes with that account. A set per tenant also means that a mistake in one tenant's policies stops only this tenant.
 
 In a tenant's own namespaces, a policy goes by the namespace and not by the account, because the tenant's pods can have rights there too.
 
@@ -199,7 +205,10 @@ The platform creates, and **nothing that is taken out of a document or a repo de
 
 **Cleaning up is a second step, on purpose** (tried, see Trial). Taking something out of Git never deletes data. Somebody has to say so:
 
-1. *One object:* take its file out of the unit's folder. Argo CD deletes it. Databases and the like ask for a confirmation first (1.3).
+1. *One object:* take its file out of the unit's folder. Argo CD deletes it. **Only the platform's owner can confirm the deletion of a database**, its backup schedule, its volumes or the store of its backups
+   (owner, 2026-12-31): Argo CD is refused until then, and so is an administrator's `kubectl delete`. An agent that merges its own changes can't delete a database alone. The confirmation is an annotation that no
+   program's account can set: `clean-tenant.sh confirm`. For emergencies the group `karchistrate:break-glass` is exempt ([TENANTS.md](../../infrastructure/TENANTS.md#deleting-a-database)). A deleted namespace takes its
+   databases with it, because deleting a namespace is an administrator's decision already.
 2. *A unit:* take its folder out of the repo, then delete its Application **with cascade** (`argocd app delete <tenant>-<unit>`). This deletes all that the unit made, also its topics
    and clients in namespaces of products. `preserveResourcesOnDeletion` doesn't stand in the way: it only means that a plain deletion deletes no objects. If the folder is still there, the
    Application comes back. Objects with `Delete=false` stay until the next step.
@@ -326,7 +335,8 @@ Learned on the way:
 * The tenant's path in Secrets Manager, `conditions` on the store, and hostnames of tenants through ExternalDNS: read, not tried.
 * Pod Security `baseline` fits Spark, Kafka Connect and databases: not tried. That agents work with a `WorkerPool` of the platform, in a namespace without pods of the
   tenant: neither.
-* The policies together with Argo CD, and for other kinds than `KafkaTopic`: not tried.
+* That the policies work on EKS, and the break-glass group there: they are parts of Kubernetes, but it wasn't tried.
+* What Spark's operator and kagent do with some fields that the policies refuse was read in their CRDs and charts, not tried. If a field is harmless, it can be allowed later.
 * Removing a whole tenant, with its namespaces and buckets, in the order above: the parts were tried, not the whole.
 * The trial had dummy products. kagent, Strimzi and Spark with namespaces from a tenant document come with 1.2 and 1.4b.
 
@@ -338,6 +348,7 @@ Learned on the way:
 * The configuration repo decides who gets which rights. Ours has a ruleset since 2026-12-31: `main` changes only through a pull request. **That isn't enough:** today `deploy-argo-cd.sh` takes any committed
   file, also from a branch, and only warns if it isn't pushed. For tenant documents, and for prod, it has to refuse what isn't on `main` (1.2).
 * This repo has the schema, and no private data. Names of teams and repos stay with the owner of the installation.
+* **What was allowed can't be refused later without a new `apiVersion`.** So the policies began strict: a field of a gateway that isn't known to be harmless is refused, and allowing it is only a new version.
 * All tenants get the same chart, so a mistake in it reaches all of them at once. With one tenant that is no problem. With more, the script can update one first.
 * Impersonation is beta in Argo CD, so every upgrade has to repeat the negative tests (1.2 makes them a script).
 

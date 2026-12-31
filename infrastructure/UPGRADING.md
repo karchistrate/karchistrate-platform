@@ -752,6 +752,10 @@ build` will refuse to run against a stale lock.
    line says `FAIL`, the upgrade doesn't go to `dev` or `prod`**: Argo CD may still work, but a tenant could have the
    rights of the platform.
 
+**A new version of Kubernetes, or of a product whose kinds tenants use** (kagent, Strimzi, CloudNativePG, kgateway, agentgateway, Keycloak, Spark, Argo Workflows): a new field can let a tenant do more than its
+grants say, or have a new name that a policy doesn't know. Look at the changes of the CRDs against [`_policies*.tpl`](charts/platform-tenant/templates/), and run `scripts/staging/test-policies.py cli` and
+`live` ([TENANTS.md](TENANTS.md#changing-a-policy)). CI runs both.
+
 ### Can I point Argo CD *itself* at a branch before merging to main?
 
 **Short answer: section E does NOT move Argo CD's own install.** It moves the products only. Argo CD itself is rendered by

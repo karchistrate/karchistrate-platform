@@ -10,11 +10,11 @@
       client:
         displayName: Shop
         enabled: true
-        appUrl: https://acme-shop.kind.karchistrate.dev
+        appUrl: https://acme-shop.kind.example.test
         auth: {method: client-secret, secretRef: {name: acme-shop-oidc-client, key: client-secret}}
         loginFlows: [STANDARD, SERVICE_ACCOUNT]
-        redirectUris: ["https://acme-shop.kind.karchistrate.dev/oauth2/callback", "https://shop.kind.karchistrate.dev/*"]
-        webOrigins: ["+", "https://acme-shop.kind.karchistrate.dev"]
+        redirectUris: ["https://acme-shop.kind.example.test/oauth2/callback", "https://shop.kind.example.test/*"]
+        webOrigins: ["+", "https://acme-shop.kind.example.test"]
 - case: a client without addresses
   as: globex
   object: {<<: *client, metadata: {name: globex-job, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, loginFlows: [SERVICE_ACCOUNT]}}}
@@ -28,15 +28,15 @@
   refused: has to be in the realm platform
 - case: a foreign redirect address
   as: acme
-  object: {<<: *client, metadata: {name: acme-evil, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://evil.example.com/cb"]}}}
-  refused: "uses the address https://evil.example.com/cb, and the grant gateway.hostnames has only"
+  object: {<<: *client, metadata: {name: acme-evil, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://evil.example.test/cb"]}}}
+  refused: "uses the address https://evil.example.test/cb, and the grant gateway.hostnames has only"
 - case: its own hostname as the user of a foreign one
   as: acme
-  object: {<<: *client, metadata: {name: acme-at, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://acme-shop.kind.karchistrate.dev@evil.example.com/"]}}}
+  object: {<<: *client, metadata: {name: acme-at, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://acme-shop.kind.example.test@evil.example.test/"]}}}
   refused: uses the address
 - case: its own hostname as the beginning of a foreign one
   as: acme
-  object: {<<: *client, metadata: {name: acme-suffix, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://acme-shop.kind.karchistrate.dev.evil.example.com/"]}}}
+  object: {<<: *client, metadata: {name: acme-suffix, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://acme-shop.kind.example.test.evil.example.test/"]}}}
   refused: uses the address
 - case: every redirect address
   as: acme
@@ -48,7 +48,7 @@
   refused: uses the address *
 - case: a redirect address without the grant gateway
   as: globex
-  object: {<<: *client, metadata: {name: globex-web, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://globex-web.kind.karchistrate.dev/"]}}}
+  object: {<<: *client, metadata: {name: globex-web, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://globex-web.kind.example.test/"]}}}
   refused: "has only https:// with: none"
 - case: a realm role by annotation
   as: acme
@@ -68,7 +68,7 @@
   refused: it has no grant keycloak
 - case: the platform's own client
   as: system:serviceaccount:argocd:argocd-application-controller
-  object: {<<: *client, metadata: {name: kafka-app, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://workflows.argo.kind.karchistrate.dev/cb"]}}}
+  object: {<<: *client, metadata: {name: kafka-app, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://workflows.argo.kind.example.test/cb"]}}}
 - case: change the redirect address of a client of the neighbour
   as: globex
   operation: update

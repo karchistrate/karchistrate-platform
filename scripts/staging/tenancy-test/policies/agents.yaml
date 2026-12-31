@@ -21,11 +21,11 @@
   refused: in the folder of its own namespace
 - case: addresses of the grant and of the cluster
   as: acme
-  object: &egress {apiVersion: api.kagent.dev/v1alpha3, kind: EgressPolicy, metadata: {name: ok, namespace: acme-bot}, spec: {destinations: [{origin: "https://api.github.com"}, {origin: "https://api.example.com:8443"}, {origin: "http://agentgateway.agentgateway.svc.cluster.local:8080"}]}}
+  object: &egress {apiVersion: api.kagent.dev/v1alpha3, kind: EgressPolicy, metadata: {name: ok, namespace: acme-bot}, spec: {destinations: [{origin: "https://api.github.com"}, {origin: "https://api.example.test:8443"}, {origin: "http://agentgateway.agentgateway.svc.cluster.local:8080"}]}}
 - case: an address without the grant
   as: acme
-  object: {<<: *egress, metadata: {name: other, namespace: acme-bot}, spec: {destinations: [{origin: "https://evil.example.com"}]}}
-  refused: "The EgressPolicy other leads to https://evil.example.com: it has to be a Service of the cluster"
+  object: {<<: *egress, metadata: {name: other, namespace: acme-bot}, spec: {destinations: [{origin: "https://evil.example.test"}]}}
+  refused: "The EgressPolicy other leads to https://evil.example.test: it has to be a Service of the cluster"
 - case: tools behind agentgateway
   as: globex
   object: &tools {apiVersion: api.kagent.dev/v1alpha3, kind: RemoteMCPServer, metadata: {name: ok, namespace: globex-bot}, spec: {description: x, url: "http://agentgateway.agentgateway.svc.cluster.local:8080/mcp/actors/globex-notes"}}
@@ -35,7 +35,7 @@
   refused: "(none)"
 - case: its own address as the user of a foreign one
   as: acme
-  object: {<<: *tools, metadata: {name: at, namespace: acme-bot}, spec: {description: x, url: "https://api.github.com@evil.example.com/mcp"}}
+  object: {<<: *tools, metadata: {name: at, namespace: acme-bot}, spec: {description: x, url: "https://api.github.com@evil.example.test/mcp"}}
   refused: The RemoteMCPServer at leads to
 - case: a model through the platform's gateway
   as: globex

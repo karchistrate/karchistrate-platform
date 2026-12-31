@@ -48,6 +48,7 @@ Read [README.md](README.md) for the overview. This file is the operating manual.
 
 * Adding a product: [infrastructure/ADDING-A-PRODUCT.md](infrastructure/ADDING-A-PRODUCT.md)
 * Upgrading a chart or image: [infrastructure/UPGRADING.md](infrastructure/UPGRADING.md)
+* What a tenant may do, and why something of it is refused: [infrastructure/TENANTS.md](infrastructure/TENANTS.md)
 * Auth patterns: [infrastructure/AUTH.md](infrastructure/AUTH.md). Users, clients and agents:
   [infrastructure/IDENTITIES.md](infrastructure/IDENTITIES.md)
 * Layout rationale: [infrastructure/FOLDERS.md](infrastructure/FOLDERS.md)
@@ -59,6 +60,7 @@ Read [README.md](README.md) for the overview. This file is the operating manual.
 ```bash
 scripts/staging/validate-helm.sh kind dev prod             # charts, values, environment manifests
 scripts/staging/check-tenants.py test                      # the schema of tenant documents and its examples
+scripts/staging/test-policies.py cli                       # the policies that limit tenants (install-kyverno.sh)
 terraform fmt -check -recursive infrastructure/terraform   # terraform changes (then `terraform validate` per root)
 DRY_RUN=1 scripts/staging/build-images.sh <component>      # platform-built image changes
 ```

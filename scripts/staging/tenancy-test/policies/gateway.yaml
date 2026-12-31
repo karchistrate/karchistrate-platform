@@ -52,7 +52,7 @@
     apiVersion: gateway.kgateway.dev/v1alpha1
     kind: GatewayExtension
     metadata: {name: ok, namespace: acme-shop}
-    spec: {jwt: {validationMode: Strict, providers: [{name: keycloak, issuer: "https://iam.kind.karchistrate.dev/realms/platform", audiences: [acme], jwks: {remote: {url: "http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs", cacheDuration: 5m, backendRef: {group: "", kind: Service, name: keycloak-service, namespace: keycloak, port: 8080}}}}]}}
+    spec: {jwt: {validationMode: Strict, providers: [{name: keycloak, issuer: "https://iam.kind.example.test/realms/platform", audiences: [acme], jwks: {remote: {url: "http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs", cacheDuration: 5m, backendRef: {group: "", kind: Service, name: keycloak-service, namespace: keycloak, port: 8080}}}}]}}
 - case: another service at the edge
   as: acme
   object: {<<: *extension, metadata: {name: extauth, namespace: acme-shop}, spec: {extAuth: {grpcService: {backendRef: {name: x, namespace: jaeger, port: 80}}}}}

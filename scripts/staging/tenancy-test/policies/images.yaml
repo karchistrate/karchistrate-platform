@@ -1,6 +1,6 @@
 - case: a database with the platform's image
   as: acme
-  object: &cluster {apiVersion: postgresql.cnpg.io/v1, kind: Cluster, metadata: {name: ok, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}, spec: {instances: 1, imageName: "ghcr.io/karchistrate/images/postgresql:18.4", storage: {size: 1Gi}}}
+  object: &cluster {apiVersion: postgresql.cnpg.io/v1, kind: Cluster, metadata: {name: ok, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}, spec: {instances: 1, imageName: "registry.example.test/platform/postgresql:18.4", storage: {size: 1Gi}}}
 - case: a database without an image
   as: acme
   object: {<<: *cluster, metadata: {name: none, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}, spec: {instances: 1, storage: {size: 1Gi}}}
@@ -18,16 +18,16 @@
   refused: The KafkaConnect none names no image
 - case: Connect that builds its image
   as: acme
-  object: {<<: *connect, metadata: {name: build, namespace: acme-lake, labels: {app.kubernetes.io/name: connect}}, spec: {replicas: 1, image: ghcr.io/acme/apps/connect, build: {output: {type: docker, image: ghcr.io/acme/apps/connect}, plugins: [{name: jar, artifacts: [{type: jar, url: "https://example.com/x.jar"}]}]}, bootstrapServers: "kafka:9093", groupId: acme.c, configStorageTopic: acme.a, offsetStorageTopic: acme.b, statusStorageTopic: acme.s}}
+  object: {<<: *connect, metadata: {name: build, namespace: acme-lake, labels: {app.kubernetes.io/name: connect}}, spec: {replicas: 1, image: ghcr.io/acme/apps/connect, build: {output: {type: docker, image: ghcr.io/acme/apps/connect}, plugins: [{name: jar, artifacts: [{type: jar, url: "https://example.test/x.jar"}]}]}, bootstrapServers: "kafka:9093", groupId: acme.c, configStorageTopic: acme.a, offsetStorageTopic: acme.b, statusStorageTopic: acme.s}}
   refused: may not build its image in the cluster
 - case: a workflow with its own images, one of them a parameter
   as: acme
   object: &workflow {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTemplate, metadata: {name: ok, namespace: acme-shop}, spec: {entrypoint: a, templates: [{name: a, container: {image: ghcr.io/acme/apps/x}}, {name: b, script: {image: "{{inputs.parameters.image}}", source: x}}, {name: c, suspend: {}}]}}
 - case: a workflow with a foreign script
   as: acme
-  object: {<<: *workflow, metadata: {name: script, namespace: acme-shop}, spec: {entrypoint: a, templates: [{name: a, script: {image: evil.example.com/x, source: x}}]}}
-  refused: The image evil.example.com/x
+  object: {<<: *workflow, metadata: {name: script, namespace: acme-shop}, spec: {entrypoint: a, templates: [{name: a, script: {image: evil.example.test/x, source: x}}]}}
+  refused: The image evil.example.test/x
 - case: a CronWorkflow with a foreign sidecar
   as: acme
-  object: {apiVersion: argoproj.io/v1alpha1, kind: CronWorkflow, metadata: {name: sidecar, namespace: acme-shop}, spec: {schedules: ["0 0 * * *"], workflowSpec: {entrypoint: a, templates: [{name: a, container: {image: ghcr.io/acme/apps/x}, sidecars: [{name: s, image: evil.example.com/x}]}]}}}
-  refused: The image evil.example.com/x
+  object: {apiVersion: argoproj.io/v1alpha1, kind: CronWorkflow, metadata: {name: sidecar, namespace: acme-shop}, spec: {schedules: ["0 0 * * *"], workflowSpec: {entrypoint: a, templates: [{name: a, container: {image: ghcr.io/acme/apps/x}, sidecars: [{name: s, image: evil.example.test/x}]}]}}}
+  refused: The image evil.example.test/x

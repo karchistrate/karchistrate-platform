@@ -34,9 +34,9 @@ CHARTS = f"{ROOT}/infrastructure/charts"
 TENANT = "platform.karchistrate.dev/tenant"
 ADMIN = {"username": "somebody", "groups": ["system:masters", "system:authenticated"]}
 # What the root Application passes on for kind (environments/templates/_tenants.tpl).
-VALUES = {"environment": "kind", "domain": "kind.karchistrate.dev", "registry": "ghcr.io/karchistrate/images",
+VALUES = {"environment": "kind", "domain": "kind.example.test", "registry": "registry.example.test/platform",
           "snapshots": "gs://ate-snapshots/", "products": ["kafka", "keycloak", "kagent", "spark"],
-          "workerPool": {"workerImage": "ghcr.io/karchistrate/images/ateworker-gvisor:v1.0.1"}}
+          "workerPool": {"workerImage": "registry.example.test/platform/ateworker-gvisor:v1.0.1"}}
 
 
 def run(*args, stdin=None, check=True, timeout=300):
@@ -230,7 +230,7 @@ def manifests(folder, out):
     for policy, item, _, message in refused:
         print(f"  FAIL  {policy} refuses {' '.join(item)}: {message}")
     # The same run has to see something that isn't allowed, or it proves nothing.
-    control = {"apiVersion": "v1", "kind": "Service", "metadata": {"name": "control", "namespace": "acme-shop"}, "spec": {"type": "ExternalName", "externalName": "x.example.com"}}
+    control = {"apiVersion": "v1", "kind": "Service", "metadata": {"name": "control", "namespace": "acme-shop"}, "spec": {"type": "ExternalName", "externalName": "x.example.test"}}
     seen = [result for result in kyverno(folder, crd_file, policies, [control], controller, labels(rendered)) if result[2] == "fail"]
     if not seen:
         print("  FAIL  the control wasn't refused")

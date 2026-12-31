@@ -1,7 +1,11 @@
 # ---------------------------------------------------------------------------
-# Check the schema of tenant documents (docs/adr/0014), on PRs via the ci.yml gate (workflow_call): the valid
-# examples pass, and each invalid one is refused for its own reason. This repo has no real tenant.
-# Locally: scripts/staging/check-tenants.py test
+# What a tenant may ask for and do (docs/adr/0014), on PRs via the ci.yml gate (workflow_call):
+#   - examples: the schema of tenant documents. The valid examples pass, and each invalid one is refused for its own
+#     reason. What the contract's last tag allowed is allowed still. This repo has no real tenant
+#   - policies: their cases with the kyverno CLI, which treats every request as a creation
+#   - live: the same cases on a kind cluster with only the CRDs, also changes and deletions
+#   - manifests: the policies refuse nothing that the platform deploys itself
+# Locally: scripts/staging/check-tenants.py, scripts/staging/test-policies.py
 # ---------------------------------------------------------------------------
 name: tenants
 
@@ -15,16 +19,70 @@ permissions:
 env:
   HELM_VERSION: v4.1.1
   YQ_VERSION: v4.53.3
+  KIND_VERSION: v0.33.0
+  KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
 
 jobs:
   examples:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # with the tags of the contract
       - name: Install helm + yq
-        run: |
+        run: &tools |
           set -euo pipefail
           curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" | sudo tar -xz -C /usr/local/bin --strip-components=1 linux-amd64/helm
           sudo curl -fsSL -o /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64"
           sudo chmod +x /usr/local/bin/yq
       - run: scripts/staging/check-tenants.py test
+      - run: scripts/staging/check-tenants.py contract
+
+  policies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install helm + yq
+        run: *tools
+      - name: Install kyverno
+        run: INSTALL_DIR=/usr/local/bin scripts/prereqs/install-kyverno.sh
+      - run: scripts/staging/test-policies.py cli
+      - name: What the last tag of the contract allowed
+        run: |
+          set -euo pipefail
+          tag="$(git tag --list 'contract-*' --merged HEAD --sort=-version:refname | head -1)"
+          if [[ -z "$tag" ]]; then echo "There is no tag yet."; exit 0; fi
+          git archive "$tag" scripts/staging/tenancy-test/policies | tar -x -C "$RUNNER_TEMP"
+          scripts/staging/test-policies.py cli "$RUNNER_TEMP/scripts/staging/tenancy-test/policies"
+
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install helm + yq
+        run: *tools
+      - name: Install kind
+        run: |
+          set -euo pipefail
+          curl -fsSLo /tmp/kind "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+          echo "${KIND_SHA256}  /tmp/kind" | sha256sum -c -
+          sudo install -m 0755 /tmp/kind /usr/local/bin/kind
+      - run: kind create cluster --name policies --config scripts/staging/tenancy-test/policies/kind.yaml
+      - run: scripts/staging/test-policies.py live
+
+  manifests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [kind, dev, prod]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install helm + yq
+        run: *tools
+      - name: Install kyverno
+        run: INSTALL_DIR=/usr/local/bin scripts/prereqs/install-kyverno.sh
+      - run: scripts/staging/render-apps.sh ${{ matrix.environment }} "$RUNNER_TEMP/rendered"
+      - run: scripts/staging/test-policies.py manifests "$RUNNER_TEMP/rendered"

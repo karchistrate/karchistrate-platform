@@ -5,7 +5,7 @@ metadata: {name: umbrella}
 spec:
   description: A dummy without grants
   environment: kind
-  sources: [{repoURL: "https://example.com/umbrella/workloads.git", revision: main, units: ["apps/*"]}]
+  sources: [{repoURL: "https://example.test/umbrella/workloads.git", revision: main, units: ["apps/*"]}]
   grants:
     autonomy: A0
     namespaces:

@@ -70,8 +70,8 @@ Argo CD syncs as the account that the AppProject names, and refuses a project th
 A tenant is a team or repo that brings its own workloads
 ([ADR 0014](../../docs/adr/0014-workload-tenancy-and-delivery-contract.md)). It is a document, `<tenant>/tenant.yaml`, in the
 configuration repo of the installation and never in this one. The schema and an example are in
-[`schemas/v1alpha1/`](../schemas/v1alpha1/). **No real tenant before Step 1.3:** until then nothing checks the hostnames of its
-routes, for example.
+[`schemas/v1alpha1/`](../schemas/v1alpha1/). What a tenant may do with its grants, and how to read a refusal:
+[TENANTS.md](../TENANTS.md). **No real tenant before all of Step 1.3 is verified.**
 
 ```
 TENANTS_DIR=<configuration repo>/<env>/tenants \
@@ -103,10 +103,12 @@ TENANT_REPO_CREDENTIAL_<TENANT>=<read-only token> \
 **Cleaning up** is a second step, because taking something out of Git deletes nothing.
 [`scripts/bootstrap/clean-tenant.sh`](../../scripts/bootstrap/clean-tenant.sh) shows what it will delete, and asks:
 
+0. a single database: take its file out of the tenant's repo, then `clean-tenant.sh confirm <namespace> cluster/<name>`
+   ([why](../TENANTS.md#deleting-a-database))
 1. a unit: take its folder out of the tenant's repo, then `clean-tenant.sh unit <tenant> <unit>`
 2. a namespace: clean its units, take it out of the document, run `deploy-argo-cd.sh`, then `clean-tenant.sh namespace <namespace>`
-3. a tenant: back up, take its document away, run `deploy-argo-cd.sh`, then `clean-tenant.sh tenant <tenant>`. The account goes last,
-   because Argo CD deletes with it
+3. a tenant: back up, take its document away, run `deploy-argo-cd.sh`, then `clean-tenant.sh tenant <tenant>`. The account goes after the
+   units, because Argo CD deletes with it, and the policies go last
 
 It refuses what would come back, because it is still in Git. To stop a tenant at once and keep its data: take its document away,
 run `deploy-argo-cd.sh`, and `kubectl delete namespace tenant-<tenant>`.

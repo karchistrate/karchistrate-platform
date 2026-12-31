@@ -8,14 +8,14 @@
       mainClass: x
       jars: local:///opt/app.jar
       runtimeVersions: {sparkVersion: 4.0.4}
-      sparkConf: {spark.kubernetes.container.image: "ghcr.io/karchistrate/images/spark:4.0.4-1", spark.kubernetes.driver.request.cores: 100m, spark.kubernetes.authenticate.driver.serviceAccountName: spark, spark.sql.shuffle.partitions: "4"}
+      sparkConf: {spark.kubernetes.container.image: "registry.example.test/platform/spark:4.0.4-1", spark.kubernetes.driver.request.cores: 100m, spark.kubernetes.authenticate.driver.serviceAccountName: spark, spark.sql.shuffle.partitions: "4"}
 - case: a driver in another namespace
   as: acme
-  object: {<<: *app, metadata: {name: ns, namespace: acme-lake, labels: {app.kubernetes.io/name: app}}, spec: {mainClass: x, runtimeVersions: {sparkVersion: 4.0.4}, sparkConf: {spark.kubernetes.container.image: "ghcr.io/karchistrate/images/spark:4.0.4-1", spark.kubernetes.namespace: spark}}}
+  object: {<<: *app, metadata: {name: ns, namespace: acme-lake, labels: {app.kubernetes.io/name: app}}, spec: {mainClass: x, runtimeVersions: {sparkVersion: 4.0.4}, sparkConf: {spark.kubernetes.container.image: "registry.example.test/platform/spark:4.0.4-1", spark.kubernetes.namespace: spark}}}
   refused: The sparkConf spark.kubernetes.namespace isn't allowed
 - case: upload files of the operator
   as: acme
-  object: {<<: *app, metadata: {name: upload, namespace: acme-lake, labels: {app.kubernetes.io/name: app}}, spec: {mainClass: x, runtimeVersions: {sparkVersion: 4.0.4}, files: "file:///var/run/secrets/kubernetes.io/serviceaccount/token", sparkConf: {spark.kubernetes.container.image: "ghcr.io/karchistrate/images/spark:4.0.4-1"}}}
+  object: {<<: *app, metadata: {name: upload, namespace: acme-lake, labels: {app.kubernetes.io/name: app}}, spec: {mainClass: x, runtimeVersions: {sparkVersion: 4.0.4}, files: "file:///var/run/secrets/kubernetes.io/serviceaccount/token", sparkConf: {spark.kubernetes.container.image: "registry.example.test/platform/spark:4.0.4-1"}}}
   refused: "Spark's operator would read file:///var/run/secrets/kubernetes.io/serviceaccount/token from its own pod"
 - case: a foreign image
   as: acme
@@ -23,5 +23,5 @@
   refused: The image apache/spark:4.0.4
 - case: an Ingress
   as: acme
-  object: {<<: *app, metadata: {name: ingress, namespace: acme-lake, labels: {app.kubernetes.io/name: app}}, spec: {mainClass: x, runtimeVersions: {sparkVersion: 4.0.4}, driverServiceIngressList: [{serviceMetadata: {name: x}, serviceSpec: {ports: [{port: 80}]}, ingressMetadata: {name: x}, ingressSpec: {rules: [{host: x.example.com}]}}], sparkConf: {spark.kubernetes.container.image: "ghcr.io/karchistrate/images/spark:4.0.4-1"}}}
+  object: {<<: *app, metadata: {name: ingress, namespace: acme-lake, labels: {app.kubernetes.io/name: app}}, spec: {mainClass: x, runtimeVersions: {sparkVersion: 4.0.4}, driverServiceIngressList: [{serviceMetadata: {name: x}, serviceSpec: {ports: [{port: 80}]}, ingressMetadata: {name: x}, ingressSpec: {rules: [{host: x.example.test}]}}], sparkConf: {spark.kubernetes.container.image: "registry.example.test/platform/spark:4.0.4-1"}}}
   refused: may not ask for an Ingress

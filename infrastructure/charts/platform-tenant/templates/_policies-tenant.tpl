@@ -130,5 +130,5 @@ validations:
   - expression: >-
       request.operation != "UPDATE" || !request.userInfo.username.startsWith("system:serviceaccount:")
       || variables.retention[1] == 0 || (variables.retention[0] != 0 && variables.retention[1] >= variables.retention[0])
-    message: "A shorter retentionPolicy deletes backups, so the platform's owner has to set it on the cluster first (infrastructure/TENANTS.md)."
+    message: "A shorter retentionPolicy deletes backups, so the platform's owner has to set the same value on the cluster (infrastructure/TENANTS.md)."
 {{- end }}
