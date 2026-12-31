@@ -2764,7 +2764,10 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * Then the owner merges both pull requests, and `deploy-argo-cd.sh kind` runs once more from `main`: a merge alone doesn't turn impersonation on.
 * *Result:* passed, from `main`. ADR 0014 is corrected in three places. See [handoffs/1.2c.md](handoffs/1.2c.md).
 
-**1.3 Guardrail policies (VAP/MAP)** · M · R · deps: 1.2, D11
+**1.3 Guardrail policies (VAP/MAP)** · M · R · deps: 1.2, D11 · split into 1.3a and 1.3b, each a build session, and 1.3c, one verify session on the Mac (owner, 2026-12-31).
+**No real tenant before all of 1.3 is verified.** D11 is decided: Kubernetes' own policies, a MutatingAdmissionPolicy only where it is really needed, and the `kyverno` CLI only for tests.
+
+**1.3a The policies for tenants, their tests and the contract** · L · R · deps: 1.2, D11
 * Policies:
   * claims within grants (KafkaTopic/KafkaUser names and ACLs, KeycloakOIDCClient prefix/redirects/roles annotation,
     HTTPRoute hostnames/parents)
@@ -2773,13 +2776,19 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
   * required labels
   * **protected-delete** for CNPG/backup kinds
   * `NetworkPolicy` egress of tenants within their grant (a tenant can add an allowing policy to the baseline; hostnames can't be checked there, only the internet or not)
-  * the approval gate of ADR 0011 as a part of the platform, not of one example
 * Pod security: agent namespaces have worker pods that no Pod Security level allows. 1.2 gives the tenant no right to create pods there. A policy could allow harmless ones.
-* Then the first tag, `contract-v1alpha1.1`. From then on CI validates the examples of the last tag with the new schema.
+* Then the first tag, `contract-v1alpha1.1`. From then on CI validates the examples of the last tag with the new schema. 1.3a prepares it; the tag itself comes after 1.3c.
 * Parameters come from the tenant grants (`paramKind`; 1.1 found that writing them into the policy is safer, see the next point).
 * **Shared namespaces (`kafka`, `keycloak`), from the trial of 1.1:** check CREATE, UPDATE and DELETE, the old and the new object, and the name that counts (`spec.topicName` of a `KafkaTopic`).
   Refuse an account without a grant. A missing grants object must not stop the platform's own objects. `matchConditions` belong to the policy; a binding has none.
 * CI: run the `kyverno` CLI against VAPs offline. Then verify live with allowed and denied fixtures.
+
+**1.3b The approval gate as a part of the platform** · M · R · deps: 1.3a
+* Policies:
+  * the approval gate of ADR 0011 as a part of the platform, not of one example
+
+**1.3c Verify 1.3a and 1.3b on the Mac** · S · E · deps: 1.3a, 1.3b · one deployment and one full run, together with 1.2d and the step that makes Claude the default model
+* `scripts/staging/tenancy-test.sh run` with all products, and `verify-all.sh --quick` in karchistrate-workloads. Then the tag `contract-v1alpha1.1`.
 
 **1.4a De-imperative Keycloak for tenants** · M · R · deps: 1.1
 * Run keycloak-config-cli as a PostSync step (AUTH.md backlog), or a tiny reconciler, so tenant service-account roles
@@ -3544,7 +3553,9 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 1.2a | done (2026-12-31) | merged as #36. Impersonation is enforced, with an account for every project and a check in CI; Keycloak's six applications really run in `keycloak-tenant`; the `platform-tenant` chart, `TENANTS_DIR` for the deploy script, credentials for private repos, and `tenancy-test.sh` with the negative tests. Proven on a throwaway kind cluster with `products: [keycloak]`, and in 1.2c on the Mac; not on EKS. See [handoffs/1.2a.md](handoffs/1.2a.md) |
 | 1.2b | done (2026-12-31) | merged as #38 (#37 went into the branch of 1.2a by mistake); the CI check of the documents is merged as karchistrate/karchistrate-configuration#5, and is a required check there. `runs` fills the lists of kagent, Substrate, Strimzi and Spark, each agent namespace gets a `WorkerPool` `agents`, `clean-tenant.sh`, and dev and prod take tenant documents, and prod everything, only from `main`. See [handoffs/1.2b.md](handoffs/1.2b.md) |
 | 1.2c | done (2026-12-31) | branch `se3/1.2c-verify`. The Mac runs `main` with impersonation enforced: 163 applications Synced and Healthy, and only Argo CD's own pods were replaced. `tenancy-test.sh run` with all products: 50 checks, 0 failed, nothing left over. `verify-all.sh --quick`: 14 suites, all passed. ADR 0014 corrected in three places. See [handoffs/1.2c.md](handoffs/1.2c.md). Next, in the owner's order: neutral defaults for kind (1.2d), Claude as the default model, 1.3 |
-| 1.3 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
+| 1.3a | in progress (2026-12-31) | branch `se3/1.3a-tenant-policies`: the policies for tenants |
+| 1.3b, 1.3c | not started | the approval gate as a part of the platform, then one verify session on the Mac for 1.2d, the Claude step, 1.3a and 1.3b |
+| 1.4a – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
 | D.2 – D.4 | built (2026-12-30) | in 1.0d3; run again after the kind MVP |
