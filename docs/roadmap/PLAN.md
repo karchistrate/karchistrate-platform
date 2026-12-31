@@ -3078,6 +3078,7 @@ add **kind → dev promotion**. prod stays design-only (D5) until you decide oth
   * the tiers that never ran on EKS: agentregistry, argo-workflows, clickhouse, jaeger, kafka, monitoring, opensearch, polaris and spark. Their secrets
     need `kind_of()` in `seed-aws-secrets.sh`, and OpenSearch and Spark their node groups and more vCPUs
   * the Cluster Autoscaler, the loss of a node, and an upgrade
+  * tenancy (1.2), which ran only on kind: impersonation, and the credential of a private tenant repo from Secrets Manager instead of a variable
   * the parts of `down.sh` that nothing has needed yet: its own deletion of DNS records, its second try, `--delete-secrets`
 
 **D.6 dev backups and restore** · M · R · deps: D.5, 1.5
@@ -3211,7 +3212,41 @@ redaction.
   * **Links:** Auth (AUTH.md), Identities (IDENTITIES.md), Adding a product, Upgrading.
 * *Done when:* you approve the README. Every claim it makes is backed by a verified step or a linked doc.
 
-* **11.1** Docs site (mkdocs-material on GitHub Pages) across the repos, an ADR index, architecture diagrams.
+**11.0b The operator's manual** · L · R (your review after the outline and after each part) · deps: 1.7, 7.6, D.5–D.7, 10, 11.0 · added 2026-12-31 (owner)
+* **One Markdown file, `docs/OPERATORS-MANUAL.md`,** with everything that an operator has to know about the cluster: how it is built, how to run it, and how to do platform
+  engineering on it, build a new application and add a tenant. As a Word document it would have 20 to 50 pages. Its pictures are in `docs/assets/operators-manual/`.
+* **Not before the large parts of the platform are done** (owner), so that little of it has to be rewritten: tenancy and the golden path, the agentic SDLC on kind, and dev on EKS
+  with backups and promotion. Until then every step keeps its own README and handoff up to date, and nobody starts this file. Matrix (8) and the SRE agents (9) are written
+  into it if they are done by then; otherwise they add their chapter themselves.
+* **The reader** knows Kubernetes at a basic to intermediate level: pods, Deployments, Services, namespaces, RBAC, `kubectl`. Nothing else is assumed. Argo CD, Helm, Keycloak and OIDC, operators,
+  Kafka, Substrate and agents are each explained at their first use, in a few sentences and with a link to more. A glossary is at the end.
+* **Chapters (a first list; the outline is agreed with you before anything is written):**
+  1. What the platform is, and a map of it: every product, what it is for, and what it needs
+  2. The ideas behind it: GitOps, environments, settings and the private configuration repo, waves, identities, secrets, tenants
+  3. Installing it: kind on one machine, and EKS, from nothing to the first sign-in
+  4. A tour of the web UIs, with screenshots
+  5. Daily work: is everything healthy, changing a setting, choosing products, syncing, logs, metrics, traces, users and roles
+  6. Changing the platform: adding a product, upgrading one, chart patches, images, going back
+  7. **Building a new application,** from an empty folder to a route with sign-in, a database and a topic
+  8. **Adding a tenant:** its document, what each grant allows, a private repo, changing and removing it
+  9. Agents: models and their cost, tools, approvals, egress, and what an agent must not do
+  10. Data: databases, Kafka, object storage and the lakehouse; backup, restore, and a drill of it
+  11. Security: who may do what, certificates, rotating credentials, policies and their messages
+  12. When something is wrong: symptoms, what to look at, what to do, and recovery of the whole cluster
+  13. kind and EKS: what is different, what EKS costs, bringing it up and taking it down
+  14. Reference: scripts, variables, ports and hostnames, links, glossary
+* **Pictures:** Mermaid for the architecture, the way of a request, of a sign-in, of a secret and of a change from Git to the cluster, and for the decisions in chapter 12. Screenshots come from an
+  installation with the defaults and test users, so that nothing private is in them.
+* **How it is written:** each task has the same form: what it is for, before you start, the steps, how to see that it worked, and how to go back. Plain English and short sentences, for people whose
+  first language isn't English, too. It explains, and links to AUTH.md, IDENTITIES.md, ADDING-A-PRODUCT.md, ADDING-A-TENANT.md and UPGRADING.md for the details, so that nothing is maintained twice.
+* **Sessions:** the outline with one chapter as a sample; then the chapters in three or four parts; then the test below.
+* *Done when:*
+  * every command in it ran on a fresh kind cluster as it is written, and those for EKS on dev
+  * a reader without knowledge of this project installs the platform, deploys an application, adds a tenant and restores a database with the manual alone, and what they stumble over is corrected
+  * CI checks the links and that every Mermaid diagram renders
+  * AGENTS.md says which changes have to update it, and you approve it
+
+* **11.1** Docs site (mkdocs-material on GitHub Pages) across the repos, with the operator's manual (11.0b), an ADR index, architecture diagrams.
 * **11.2** Demo scripts and recordings, plus write-ups:
   * "Per-agent identity for MCP with actor JWTs"
   * "Agent charters: governance as code"
@@ -3509,7 +3544,7 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 1.2a | done (2026-12-31) | merged as #36. Impersonation is enforced, with an account for every project and a check in CI; Keycloak's six applications really run in `keycloak-tenant`; the `platform-tenant` chart, `TENANTS_DIR` for the deploy script, credentials for private repos, and `tenancy-test.sh` with the negative tests. Proven on a throwaway kind cluster with `products: [keycloak]`, and in 1.2c on the Mac; not on EKS. See [handoffs/1.2a.md](handoffs/1.2a.md) |
 | 1.2b | done (2026-12-31) | merged as #38 (#37 went into the branch of 1.2a by mistake); the CI check of the documents is merged as karchistrate/karchistrate-configuration#5, and is a required check there. `runs` fills the lists of kagent, Substrate, Strimzi and Spark, each agent namespace gets a `WorkerPool` `agents`, `clean-tenant.sh`, and dev and prod take tenant documents, and prod everything, only from `main`. See [handoffs/1.2b.md](handoffs/1.2b.md) |
 | 1.2c | done (2026-12-31) | branch `se3/1.2c-verify`. The Mac runs `main` with impersonation enforced: 163 applications Synced and Healthy, and only Argo CD's own pods were replaced. `tenancy-test.sh run` with all products: 50 checks, 0 failed, nothing left over. `verify-all.sh --quick`: 14 suites, all passed. ADR 0014 corrected in three places. See [handoffs/1.2c.md](handoffs/1.2c.md). Next, in the owner's order: neutral defaults for kind (1.2d), Claude as the default model, 1.3 |
-| 1.3 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13 |
+| 1.3 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
 | D.2 – D.4 | built (2026-12-30) | in 1.0d3; run again after the kind MVP |
