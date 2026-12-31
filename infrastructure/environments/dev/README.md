@@ -38,8 +38,9 @@ environments/dev/
 | Storage | static local-path PVs pinned to workers | **gp3** EBS, dynamically provisioned (Retain for roots of trust) |
 | Image registry | GHCR mirror (`ghcr.io/karchistrate/images/...`) | the setting `registry`: the same GHCR images (D64), or **ECR** (`<account>.dkr.ecr.<region>.amazonaws.com/karchistrate-dev/...`) |
 | Image pull auth | kubelet `config.json` | node IAM role (`AmazonEC2ContainerRegistryReadOnly`) |
-| Hostnames | `*.kind.karchistrate.dev` (Cloudflare DNS only → LAN IP, or `/etc/hosts`) | `*.dev.example.com` (Route53 + ACM/CA-signed TLS) |
-| Argo CD OIDC | Let's Encrypt cert, verified | CA-signed cert, no skip-verify |
+| Hostnames | `*.kind.karchistrate.dev` (Cloudflare DNS only → LAN IP, or `/etc/hosts`) | `*.dev.example.com` (Route 53 records by ExternalDNS, public network load balancer) |
+| Gateway certificate | Let's Encrypt, DNS-01 through Cloudflare, or a local CA | Let's Encrypt, DNS-01 through Route 53 |
+| Argo CD OIDC | Let's Encrypt cert, verified; client secret from the local vault | the same; client secret from AWS SM via ESO |
 | Argo Workflows SSO | local dev client secret, Let's Encrypt cert verified | client secret from AWS SM via ESO, CA-signed cert |
 | Argo Workflows artifacts | none | **S3** (`karchistrate-dev-argo-workflows-artifacts`) via EKS Pod Identity |
 | OpenSearch placement | one node per kind worker | dedicated tainted node group `opensearch` (Terraform), 3 dedicated cluster managers + 3 data nodes across 3 AZs, zone awareness |
@@ -56,7 +57,8 @@ Because ESO uses one **ClusterSecretStore**, dev drops all the per-namespace
 ## Prerequisites (before `deploy-argo-cd.sh dev`)
 
 The owner's installation has its real settings (domain, account, region, registry, products) in the private repo
-`karchistrate/karchistrate-configuration`, in `dev/settings.yaml`; the ones here are placeholders. With a clone next to this one:
+`karchistrate/karchistrate-configuration`, in `dev/settings.yaml`. [`settings.yaml`](settings.yaml) here is the template for such a
+file, and says how to set up a private repo of your own. With a clone next to this one:
 `export SETTINGS_FILE=../karchistrate-configuration/dev/settings.yaml`. It uses GHCR and `us-east-2`, so skip the ECR part of
 item 2 and use its region in the commands below.
 
@@ -71,18 +73,32 @@ item 2 and use its region in the commands below.
 2. **Mirror images into ECR** — push every tag the dev values reference into the
    ECR repos Terraform created (`karchistrate-dev/<image>`). (A dev/prod analog of
    `scripts/staging/mirror-images.sh`; wire an ECR target before go-live.)
-   Also mirror Agent Substrate's sandbox assets (gVisor) into the S3 assets
-   bucket — `scripts/staging/mirror-substrate-assets.sh dev` — before the
-   substrate tier syncs (atelet has no internet fallback for `s3://` assets).
-3. **Install kgateway + the Kubernetes Gateway API CRDs** out-of-band (the dev
-   analog of `kind/scripts/deploy-kgateway.sh`), plus the AWS Load Balancer
-   Controller / ExternalDNS so the `platform-gateway` gets a real LB + DNS.
-4. **Create the AWS Secrets Manager secrets** ESO reads (JSON documents). These
-   are the dev replacement for kind's mock vault — **never commit their values**:
+   **Agent Substrate's gVisor files** go to S3 whatever the registry is, because atelet has no fallback to the internet:
+   `scripts/staging/mirror-substrate-assets.sh dev`, before the substrate tier syncs. `--check` compares what is in the bucket
+   with the pinned checksums. `down.sh` deletes the bucket with its files, so run it for every new cluster.
+3. **Install what comes before Argo CD:**
+   ```bash
+   scripts/aws/deploy-prereqs.sh dev   # Gateway API, kgateway, AWS Load Balancer Controller, ExternalDNS, certificate, gateway
+   ```
+   Its files are in [`prereqs/`](prereqs). The `platform-gateway` gets a public network load balancer, every hostname of an
+   HTTPRoute at it gets a record in Route 53, and TLS ends at kgateway, as on kind. The certificate for `*.<domain>` is from
+   Let's Encrypt: cert-manager proves the domain with a TXT record, with an IAM role that may write no other record. It is
+   saved in `~/.local/state/karchistrate/tls/` and used for the next cluster, because Let's Encrypt gives out only 5
+   identical ones a week.
+4. **Create the AWS Secrets Manager secrets** ESO reads (JSON documents), the dev replacement for kind's mock vault:
+   ```bash
+   scripts/bootstrap/seed-aws-secrets.sh dev           # generates what is missing, asks for your OpenAI key
+   scripts/bootstrap/seed-aws-secrets.sh dev --check   # only lists the keys
+   scripts/aws/prereqs-test.sh dev                     # tests items 2 to 4 on the cluster
+   ```
+   It creates the keys that the ExternalSecrets of the selected products read, never changes one that exists, and never
+   prints a value. It knows the products of `products: [kagent]`; for others it stops and names the keys that `kind_of()` in
+   it lacks. The secrets cost $0.40 a month each (list price) and stay after `down.sh`; `down.sh --delete-secrets` deletes
+   them. **Never commit their values.** All of them:
 
    | Secret name | JSON keys |
    | --- | --- |
-   | `karchistrate-dev/keycloak` | `db-username`, `db-password`, `db-superuser-username`, `db-superuser-password`, `admin-username`, `admin-password`, `operator-client-id`, `operator-client-secret` |
+   | `karchistrate-dev/keycloak` | `db-username`, `db-password`, `db-superuser-username`, `db-superuser-password`, `admin-username`, `admin-password`, `operator-client-id`, `operator-client-secret`, `argocd-oidc-client-secret` (item 5) |
    | `karchistrate-dev/kafka` | `client-secret` |
    | `karchistrate-dev/kagent` | `OPENAI_API_KEY` (also injected by agentgateway's OpenAI LLM egress), `oidc-client-secret` (the `kagent` UI SSO client), `oidc-cookie-secret`, `KAGENT_DB_OWNER_PASSWORD` + `KAGENT_DB_READWRITE_PASSWORD` (kagent 1.0 DB logins; `openssl rand -hex 32`) |
    | `karchistrate-dev/substrate` | `SUBSTRATE_DB_OWNER_PASSWORD`, `SUBSTRATE_DB_READWRITE_PASSWORD` (`openssl rand -hex 32`; hex keeps the connection URLs valid). Substrate's CA pools / JWT keys are generated in-cluster, and its S3 bucket uses Pod Identity — nothing else to store |
@@ -94,15 +110,9 @@ item 2 and use its region in the commands below.
    | `karchistrate-dev/jaeger` | `oidc-client-secret` (Keycloak `jaeger` client — feeds both the client and `jaeger-oauth2-proxy`), `cookie-secret` (oauth2-proxy, 16/24/32 bytes) |
    | `karchistrate-dev/agentregistry` | `oidc-client-secret` (Keycloak `agentregistry` client — feeds both the client and `agentregistry-oauth2-proxy`), `cookie-secret` (oauth2-proxy, 16/24/32 bytes) |
 
-   Example:
-   ```bash
-   aws secretsmanager create-secret --name karchistrate-dev/kagent \
-     --secret-string '{"OPENAI_API_KEY":"sk-...","oidc-client-secret":"...","oidc-cookie-secret":"..."}'
-   ```
-5. **Argo CD OIDC client secret** — seed `oidc.keycloak.clientSecret` into
-   `argocd-secret` at bootstrap (from `karchistrate-dev/keycloak` or a dedicated entry),
-   matching the `argocd` client in `keycloak/manifests/realm-import.yaml`. The
-   placeholder in `bootstrap/values.yaml` must be replaced for real SSO.
+5. **Argo CD OIDC client secret:** nothing to do. It is the key `argocd-oidc-client-secret` of `karchistrate-dev/keycloak`.
+   External Secrets writes it to `argocd/argocd-oidc-client`, which Argo CD reads, and to `keycloak/keycloak-realm-seed`,
+   which the realm import takes it from.
 6. **Argo Workflows SSO + artifacts.** The UI logs in via the product-owned
    `argo-workflows` Keycloak client (`argo-workflows/manifests/keycloak-client.yaml`)
    at `https://workflows.dev.example.com/argo-workflows`; admins need the
@@ -208,7 +218,6 @@ what it needs. The script takes only files that are committed, here or in a priv
   in-cluster Prometheus exists now, a client-cert ServiceMonitor is still to do
   (see [platforms/opensearch/README.md §2](../../../platforms/opensearch/README.md)).
   cert-manager's metrics are scraped by the monitoring tier's ServiceMonitor.
-- ESO secret values, ACM/CA certificates, Route53 hosted zone.
 - **Argo Workflows / Argo Events `ServiceMonitor`s are off** (`controller.metrics.serviceMonitor.enabled`
   in `argo-workflows/argo-events-values.yaml`; `controller.serviceMonitor.enabled` in
   `argo-workflows-values.yaml`). The Prometheus Operator CRDs now come from the monitoring

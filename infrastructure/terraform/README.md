@@ -64,6 +64,7 @@ Roles provisioned by `modules/platform`:
 | AWS Load Balancer Controller | `kube-system` / `aws-load-balancer-controller` | the official policy of release v3.8.0 (`modules/platform/policies/`); the chart has to be of the same release |
 | Cluster Autoscaler | `kube-system` / `cluster-autoscaler` | ASG describe/scale on this cluster |
 | ExternalDNS | `external-dns` / `external-dns` | record changes in the zone of the domain only |
+| cert-manager | `cert-manager` / `cert-manager` | only the TXT record `_acme-challenge.<domain>` in that zone, for the Let's Encrypt certificate |
 | Argo Workflows (workflow pods) | `argo-workflows-system` / `argo-workflows` | S3 read/write/delete on `<prefix>-argo-workflows-artifacts` |
 | Argo Workflows server | `argo-workflows-system` / `argo-workflows-server` | S3 read on `<prefix>-argo-workflows-artifacts` |
 | OpenSearch nodes (`repository-s3`) | `opensearch` / `opensearch` | S3 list/read/write/delete + multipart on `<prefix>-opensearch-snapshots` |
@@ -208,9 +209,10 @@ scripts/aws/leftovers.sh dev     # only look, at any time
 
 - The cluster gets a kubeconfig of its own, `~/.kube/config-eks-<namePrefix>`. `kubectl` has to be within one minor version of
   the cluster; `KUBECTL=<file>` names another one.
-- After `node-test.sh`: the rest of [`environments/dev/README.md`](../environments/dev/README.md), then
-  `scripts/bootstrap/deploy-argo-cd.sh dev`.
-- `down.sh` first deletes the load balancers that controllers in the cluster made, because Terraform doesn't know them. Volumes with
+- After `node-test.sh`: the rest of [`environments/dev/README.md`](../environments/dev/README.md) (secrets, gVisor files,
+  `scripts/aws/deploy-prereqs.sh dev`, `scripts/aws/prereqs-test.sh dev`), then `scripts/bootstrap/deploy-argo-cd.sh dev`.
+- `down.sh` first deletes the Gateways, and waits until their controllers have deleted the load balancer, its security groups and the
+  DNS records, because Terraform doesn't know them. The secrets in AWS Secrets Manager stay, unless you add `--delete-secrets`. Volumes with
   `reclaimPolicy: Retain` outlive the cluster. It lists them, and deletes them only with `--delete-volumes`.
 - `leftovers.sh` looks at everything in the region, so it expects an AWS account of its own.
 
