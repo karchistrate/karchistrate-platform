@@ -1,26 +1,19 @@
-# An example that nothing deploys. An installation's tenants are in its own configuration repo (docs/adr/0014).
+# An example that nothing deploys. An installation's tenants are in its own configuration repo (docs/adr/0014), one
+# document per environment: <environment>/tenants/<tenant>/tenant.yaml.
 apiVersion: config.autonomous.karchistrate.dev/v1alpha1
 kind: Tenant
 metadata:
   name: workloads
 spec:
   description: Karchistrate's own agents, MCP servers and applications
+  environment: kind
   sources:
     - repoURL: https://github.com/karchistrate/karchistrate-workloads.git
+      revision: main
       # Not examples/*: their own scripts deploy them.
       units: ["agents/*", "apps/*", "mcp/*", "services/*", "systems/*"]
-  environments:
-    kind:
-      revision: main
-      autonomy: A3
-    dev:
-      revision: main
-      autonomy: A2
-      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
-    prod:
-      revision: v1.0.0
-      autonomy: A1
   grants:
+    autonomy: A3
     namespaces:
       prefixes: [wl-]
       names:

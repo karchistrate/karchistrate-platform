@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.karchistrate.dev/config/v1alpha1/tenant.json",
   "title": "Tenant",
-  "description": "What one team or repo may use of a platform installation (docs/adr/0014). A grant that isn't here isn't given. A configuration document, not a Kubernetes object.",
+  "description": "What one team or repo may use of one environment of a platform installation (docs/adr/0014). A grant that isn't here isn't given. A configuration document, not a Kubernetes object.",
   "type": "object",
   "additionalProperties": false,
   "required": ["apiVersion", "kind", "metadata", "spec"],
@@ -25,9 +25,13 @@
     "spec": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["description", "sources", "environments", "grants"],
+      "required": ["description", "environment", "sources", "grants"],
       "properties": {
         "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "environment": {
+          "description": "The one that this document is for. Each environment has its own; without one the tenant isn't let in there.",
+          "enum": ["kind", "dev", "prod"]
+        },
         "sources": {
           "description": "The Git repos that the tenant's Applications may come from.",
           "type": "array",
@@ -35,9 +39,14 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["repoURL", "units"],
+            "required": ["repoURL", "revision", "units"],
             "properties": {
               "repoURL": { "type": "string", "pattern": "^(https://|ssh://|git@)[^\\s*]+$" },
+              "revision": {
+                "description": "The branch, tag or commit that is deployed here.",
+                "type": "string",
+                "minLength": 1
+              },
               "units": {
                 "description": "The folders of its units: each one with a deploy/envs/<environment> becomes an Application, in the namespace <first namespace prefix><folder>.",
                 "type": "array",
@@ -48,42 +57,11 @@
             }
           }
         },
-        "environments": {
-          "description": "Where the tenant is let in. An environment that isn't here has nothing of it.",
-          "type": "object",
-          "additionalProperties": false,
-          "minProperties": 1,
-          "properties": {
-            "kind": { "$ref": "#/$defs/environment" },
-            "dev": { "$ref": "#/$defs/environment" },
-            "prod": { "$ref": "#/$defs/environment" }
-          }
-        },
         "grants": { "$ref": "#/$defs/grants" }
       }
     }
   },
   "$defs": {
-    "environment": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["revision", "autonomy"],
-      "properties": {
-        "revision": {
-          "description": "The branch, tag or commit of the tenant's repos that is deployed here.",
-          "type": "string",
-          "minLength": 1
-        },
-        "autonomy": {
-          "description": "The most that an agent's charter may ask for here. A0 observe, A1 recommend, A2 act with approval, A3 act and notify (reversible only), A4 autonomous within a budget.",
-          "enum": ["A0", "A1", "A2", "A3", "A4"]
-        },
-        "quota": {
-          "description": "Instead of grants.namespaces.quota in this environment.",
-          "$ref": "#/$defs/quota"
-        }
-      }
-    },
     "quota": {
       "description": "The ResourceQuota of each namespace. cpu and memory are the sum of the requests.",
       "type": "object",
@@ -117,8 +95,12 @@
     "grants": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["namespaces"],
+      "required": ["namespaces", "autonomy"],
       "properties": {
+        "autonomy": {
+          "description": "The most that an agent's charter may ask for here. A0 observe, A1 recommend, A2 act with approval, A3 act and notify (reversible only), A4 autonomous within a budget.",
+          "enum": ["A0", "A1", "A2", "A3", "A4"]
+        },
         "namespaces": {
           "type": "object",
           "additionalProperties": false,

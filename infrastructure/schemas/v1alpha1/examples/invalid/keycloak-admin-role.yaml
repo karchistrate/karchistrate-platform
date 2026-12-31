@@ -5,12 +5,13 @@ metadata:
   name: acme
 spec:
   description: Asks for an administrator's role
+  environment: kind
   sources:
     - repoURL: https://example.com/acme/workloads.git
+      revision: main
       units: ["apps/*"]
-  environments:
-    kind: {revision: main, autonomy: A2}
   grants:
+    autonomy: A2
     namespaces:
       prefixes: [acme-]
       names: [{name: acme-shop}]

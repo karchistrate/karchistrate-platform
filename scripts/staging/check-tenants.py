@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Check tenant documents: what a team or repo may use of an installation (docs/adr/0014).
 
-  check-tenants.py <folder>    <folder>/<tenant>/tenant.yaml, for example in an installation's configuration repo
-  check-tenants.py test        the examples in infrastructure/schemas/v1alpha1/examples: tenants/ has to pass, and
-                               each file in invalid/ has to fail for the one reason in its line `# expect:`
+  check-tenants.py <environment> <folder>
+      <folder>/<tenant>/tenant.yaml, for example dev ../karchistrate-configuration/dev/tenants
+  check-tenants.py test
+      The examples in infrastructure/schemas/v1alpha1/examples: <environment>/tenants has to pass, and each file in
+      invalid/ has to fail for the one reason in its line `# expect:`
 
 It checks each document against the JSON Schema, and what a schema can't say: names within the tenant's own
 prefixes, no prefix of another tenant, and none that the platform uses itself.
@@ -131,12 +133,14 @@ def check(paths, chart, platform, neighbours=()):
     return problems, valid
 
 
-def tenants(folder, chart, platform):
+def tenants(environment, folder, chart, platform):
     paths = sorted(glob.glob(f"{folder}/*/tenant.yaml"))
     problems, valid = check(paths, chart, platform)
     for path, document in valid.items():
         if document["metadata"]["name"] != os.path.basename(os.path.dirname(path)):
             problems[path].append(f"the folder of the tenant {document['metadata']['name']} has another name")
+        if document["spec"]["environment"] != environment:
+            problems[path].append(f"it is for {document['spec']['environment']}, not for {environment}")
     for path in sorted(set(glob.glob(f"{folder}/**/*.y*ml", recursive=True)) - set(paths)):
         problems[path] = ["nothing reads this file, only <tenant>/tenant.yaml"]
     for path, found in problems.items():
@@ -148,10 +152,13 @@ def tenants(folder, chart, platform):
 
 
 def test(chart, platform):
-    bad, documents = tenants(f"{EXAMPLES}/tenants", chart, platform)
-    if not documents:
-        print("FAIL no valid example")
-        bad = True
+    bad, documents = False, []
+    for environment in ("kind", "dev"):
+        failed, valid = tenants(environment, f"{EXAMPLES}/{environment}/tenants", chart, platform)
+        documents = documents or valid
+        if failed or not valid:
+            print(f"FAIL no valid example for {environment}")
+            bad = True
     paths = sorted(glob.glob(f"{EXAMPLES}/invalid/*.yaml"))
     for path in paths:
         name = os.path.relpath(path, ROOT)
@@ -170,15 +177,18 @@ def test(chart, platform):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] in ("-h", "--help"):
+    if sys.argv[1:] != ["test"] and (len(sys.argv) != 3 or sys.argv[1] not in ("kind", "dev", "prod")):
         sys.exit(__doc__)
-    if sys.argv[1] != "test" and not os.path.isdir(sys.argv[1]):
-        sys.exit(f"{sys.argv[1]} is no folder")
+    if len(sys.argv) == 3 and not os.path.isdir(sys.argv[2]):
+        sys.exit(f"{sys.argv[2]} is no folder")
     with tempfile.TemporaryDirectory() as chart_:
         os.mkdir(f"{chart_}/templates")
         shutil.copy(SCHEMA, f"{chart_}/values.schema.json")
         with open(f"{chart_}/Chart.yaml", "w", encoding="utf-8") as chart_file:
             chart_file.write("apiVersion: v2\nname: tenant\nversion: 0.0.0\n")
         names_ = platform_names()
-        failed = test(chart_, names_) if sys.argv[1] == "test" else tenants(sys.argv[1].rstrip("/"), chart_, names_)[0]
-    sys.exit(1 if failed else 0)
+        if len(sys.argv) == 3:
+            result = tenants(sys.argv[1], sys.argv[2].rstrip("/"), chart_, names_)[0]
+        else:
+            result = test(chart_, names_)
+    sys.exit(1 if result else 0)

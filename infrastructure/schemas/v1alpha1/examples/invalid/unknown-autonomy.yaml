@@ -1,16 +1,17 @@
-# expect: at '/spec/environments/kind/autonomy': value must be one of
+# expect: at '/spec/grants/autonomy': value must be one of
 apiVersion: config.autonomous.karchistrate.dev/v1alpha1
 kind: Tenant
 metadata:
   name: acme
 spec:
   description: Asks for an autonomy level that doesn't exist
+  environment: kind
   sources:
     - repoURL: https://example.com/acme/workloads.git
+      revision: main
       units: ["apps/*"]
-  environments:
-    kind: {revision: main, autonomy: A5}
   grants:
+    autonomy: A5
     namespaces:
       prefixes: [acme-]
       names: [{name: acme-shop}]
