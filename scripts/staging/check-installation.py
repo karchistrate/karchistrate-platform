@@ -153,6 +153,7 @@ def leftovers(objects):
 
 
 def needs(objects, declared):
+    """A tenant isn't a product: kagent, Kafka and Spark act in its namespaces, but don't need them."""
     kinds, namespaces, services = {}, {}, {}
     for product, items in objects.items():
         for item in items:
@@ -172,7 +173,7 @@ def needs(objects, declared):
                 uses[namespaces.get(item["metadata"]["namespace"])].add(f"namespace {item['metadata']['namespace']}")
             for service in set(re.findall(r"([a-z0-9-]+)\.([a-z0-9-]+)\.svc", json.dumps(item))):
                 uses[services.get(service) or namespaces.get(service[1])].add(f"Service {'.'.join(service)}")
-        used = {need for need in uses if need not in (None, product) and (product, need) not in OPTIONAL}
+        used = {need for need in uses if need not in (None, "tenants", product) and (product, need) not in OPTIONAL}
         for need in sorted(used - declared[product]):
             print(f"  NEEDS {product} uses {need}, but doesn't require it: {', '.join(sorted(uses[need])[:4])}")
             bad += 1

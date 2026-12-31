@@ -747,7 +747,8 @@ build` will refuse to run against a stale lock.
 
    With the same variables as in step 6. It adds two dummy tenants with private repos, checks that each attempt to leave
    their limits is refused for the right reason and that a broken tenant doesn't stop the platform, and takes them away
-   again ([ADR 0014](../docs/adr/0014-workload-tenancy-and-delivery-contract.md)). It works on kind only. **If one
+   again ([ADR 0014](../docs/adr/0014-workload-tenancy-and-delivery-contract.md)). It works on kind only. Without kagent, Kafka
+   and Spark it leaves out what needs them, and says so: a full test has all products. **If one
    line says `FAIL`, the upgrade doesn't go to `dev` or `prod`**: Argo CD may still work, but a tenant could have the
    rights of the platform.
 

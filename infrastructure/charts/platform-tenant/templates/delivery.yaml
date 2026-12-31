@@ -150,4 +150,40 @@ spec:
         # of a product it can be another tenant's.
         syncOptions: [ServerSideApply=true, FailOnSharedResource=true]
         retry: {limit: 10, backoff: {duration: 10s, factor: 2, maxDuration: 5m}}
+{{- /* The workers for agents, which a tenant can't create itself: whoever may write a WorkerPool can take over a node. */}}
+{{- if .Values.workerPool }}
+{{- range $spec.grants.namespaces.names }}
+{{- if has "agents" (.runs | default list) }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agents-worker
+  namespace: {{ .name }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+---
+# The Harness of an agent here refers to it: spec.substrate.workerPoolRef.name: agents
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: agents
+  namespace: {{ .name }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+    # What the ActorTemplates of kagent select.
+    kagent.dev/worker-pool-name: agents
+    kagent.dev/worker-pool-namespace: {{ .name }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  replicas: 1
+  {{- toYaml $.Values.workerPool | nindent 2 }}
+  template:
+    serviceAccountName: agents-worker
+{{- end }}
+{{- end }}
+{{- end }}
 {{- end }}

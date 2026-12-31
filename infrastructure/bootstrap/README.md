@@ -82,16 +82,34 @@ TENANT_REPO_CREDENTIAL_<TENANT>=<read-only token> \
 - Without `TENANTS_DIR` there are no tenants. **Export it for every later run**, like `SETTINGS_FILE`: a run without it takes the
   tenants out of the root Application. They keep running, but nobody updates what the platform set up for them.
 - The script checks all documents first ([`check-tenants.py`](../../scripts/staging/check-tenants.py)), and changes nothing if one
-  is wrong. dev and prod take only what is committed, and the repo and commit are recorded with the other files.
+  is wrong. dev and prod take the documents only as they are on `main` of their repo on the server now, and the repo and commit
+  are recorded with the other files.
 - **A private repo:** give the credential once, with the tenant's name in capitals and `_` for `-`. A token for
   `https://`, a private key for `ssh://` or `git@`. It becomes a repository Secret that only the project of this tenant can use.
   It is never in the document. A later run without the variable keeps the Secret.
 - For each tenant, the root Application has `tenant-<name>-base` (namespaces, rights, limits) and `tenant-<name>-delivery` (the
   project and the ApplicationSet that finds its units), both from [`charts/platform-tenant`](../charts/platform-tenant/).
   A tenant that is broken doesn't hold up the platform.
+- **`runs` in the document** adds the namespace to the lists of the products that act only in listed namespaces: `agents` for kagent
+  and Substrate, `kafkaConnect` for Strimzi, `spark` for Spark's operator
+  ([`environments/templates/_tenants.tpl`](../environments/templates/_tenants.tpl)). The operators restart for it, and the running
+  workloads don't.
+- **A namespace with agents gets a `WorkerPool` named `agents`** with the environment's own worker image. The Harness of an agent
+  refers to it: `spec.substrate.workerPoolRef.name: agents`. A tenant can't write one, and no network rules there either.
 - The script and `--check` end with what is worth knowing: a grant whose product isn't deployed, a repo that can't be read, and a
   tenant or namespace that is still there without a document. Nothing is deleted.
 - Can a tenant leave its limits? `scripts/staging/tenancy-test.sh run` tries it, on kind.
+
+**Cleaning up** is a second step, because taking something out of Git deletes nothing.
+[`scripts/bootstrap/clean-tenant.sh`](../../scripts/bootstrap/clean-tenant.sh) shows what it will delete, and asks:
+
+1. a unit: take its folder out of the tenant's repo, then `clean-tenant.sh unit <tenant> <unit>`
+2. a namespace: clean its units, take it out of the document, run `deploy-argo-cd.sh`, then `clean-tenant.sh namespace <namespace>`
+3. a tenant: back up, take its document away, run `deploy-argo-cd.sh`, then `clean-tenant.sh tenant <tenant>`. The account goes last,
+   because Argo CD deletes with it
+
+It refuses what would come back, because it is still in Git. To stop a tenant at once and keep its data: take its document away,
+run `deploy-argo-cd.sh`, and `kubectl delete namespace tenant-<tenant>`.
 
 ## Products = explicit static ApplicationSets
 
@@ -146,7 +164,7 @@ values file) or `path` (raw manifests or a Kustomize folder).
   ([QUICKSTART.md](../../QUICKSTART.md)). Re-run with the same variable: an
   upgrade without it drops the overlay.
 - **dev and prod run what is in Git.** For them `deploy-argo-cd.sh` takes the settings, the
-  selection and `bootstrap/values.yaml` only as they are committed, in this repo or in a private one
+  selection and `bootstrap/values.yaml` only as they are committed (prod: as they are on `main` of their repo on the server), in this repo or in a private one
   (`SETTINGS_FILE=<its clone>/dev/settings.yaml`). It records their repo, commit and path on the root
   Application, as `platform.karchistrate.dev/configuration`. A commit there deploys nothing by
   itself: run the script. kind takes any file.

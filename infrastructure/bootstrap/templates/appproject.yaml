@@ -10,6 +10,12 @@
 {{- range $extra := .Values.project.extraDestinationNamespaces }}
 {{- $_ := set $namespaces $extra true }}
 {{- end }}
+{{- /* A tenant's namespaces with agents, Kafka Connect or Spark: the charts of these products create Roles in them. */}}
+{{- range .Values.applicationSets.tenants }}
+{{- range .spec.grants.namespaces.names }}
+{{- if .runs }}{{ $_ := set $namespaces .name true }}{{ end }}
+{{- end }}
+{{- end }}
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:

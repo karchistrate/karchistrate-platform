@@ -31,6 +31,8 @@
 # dev and prod take these files only as they are committed, in this repo or in another
 # one, so that Git says what a cluster runs and who changed it. The root Application's
 # annotation platform.karchistrate.dev/configuration has their repo, commit and path.
+# Tenant documents, and everything for prod, only as they are on `main` of their repo on the server now: a ruleset
+# there protects main, and no other branch.
 #
 # Usage:
 #   scripts/bootstrap/deploy-argo-cd.sh [environment]        # default: kind
@@ -82,6 +84,18 @@ for f in ${_extra[@]+"${_extra[@]}"}; do
   [[ -f "$f" ]] || { echo "Error: BOOTSTRAP_VALUES_EXTRA file not found: $f"; exit 1; }
   VALUES_FILES+=("$f")
 done
+# on_main <folder> <path in it, or "">: is it exactly what `main` of its repo on the server has now? A ruleset there protects only
+# main: a commit on a branch can be made by anybody who may push, and an old main can have grants that were taken back.
+on_main() {
+  local tip
+  if ! git -C "$1" fetch --quiet origin main 2>/dev/null || ! tip="$(git -C "$1" rev-parse --verify --quiet FETCH_HEAD)"; then
+    echo "Error: can't read main of the repo of ${1}${2:+/$2} (git fetch origin main). $ENVIRONMENT takes it only from there." >&2; return 1
+  fi
+  if ! git -C "$1" diff --quiet "$tip" -- "${2:-.}"; then
+    echo "Error: ${1}${2:+/$2} isn't what is on main of $(git -C "$1" rev-parse --show-toplevel). $ENVIRONMENT takes it only from there: merge it, and check out main." >&2
+    return 1
+  fi
+}
 # committed <file>: its <repo>@<commit>:<path>. An error if it isn't as it was committed.
 committed() {
   local dir file commit url
@@ -91,6 +105,7 @@ committed() {
     return 1
   fi
   commit="$(git -C "$dir" log -1 --format=%H -- "$file")"
+  [[ "$ENVIRONMENT" != prod ]] || on_main "$dir" "$file" || return 1
   [[ -n "$(git -C "$dir" branch --remotes --contains "$commit" 2>/dev/null)" ]] \
     || echo "Warning: $1 is committed, but not pushed: nobody else can see what $ENVIRONMENT runs." >&2
   url="$(git -C "$dir" remote get-url origin 2>/dev/null | sed -E 's#^(https?://)[^/@]*@#\1#')" # without a token
@@ -112,6 +127,8 @@ if [[ -n "$TENANTS_DIR" ]]; then
     if [[ -n "$(git -C "$TENANTS_DIR" status --porcelain -- . 2>&1)" ]]; then
       echo "Error: $TENANTS_DIR has changes that aren't committed. $ENVIRONMENT takes only what is in Git." >&2; exit 1
     fi
+    # Who may do what on the cluster: only what was reviewed. The whole folder, so also no document too few.
+    on_main "$TENANTS_DIR" "" || exit 1
     for f in "$TENANTS_DIR"/*/tenant.yaml; do
       [[ -f "$f" ]] || continue
       source="$(committed "$f")" || exit 1; CONFIGURATION+=("$source")
@@ -157,6 +174,9 @@ TARGET_REVISION="${ARGOCD_TARGET_REVISION:-}"
 
 echo "Environment : $ENVIRONMENT"
 echo "Chart       : $CHART (-f $VALUES_FILE ${VALUES_FILES[*]:1})"
+if [[ -n "$TARGET_REVISION" && "$ENVIRONMENT" == prod ]]; then
+  echo "Error: no ARGOCD_TARGET_REVISION for prod. Its revision is in the settings, on main of the configuration repo." >&2; exit 1
+fi
 if [[ -n "$TARGET_REVISION" ]]; then
   echo "Branch      : $TARGET_REVISION (ARGOCD_TARGET_REVISION override)"
   # A file, so that --check compares it too.
