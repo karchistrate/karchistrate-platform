@@ -14,8 +14,8 @@ metadata:
   namespace: argocd
   labels:
     {{- include "bootstrap.labels" . | nindent 4 }}
-  finalizers:
-    - resources-finalizer.argocd.argoproj.io/foreground
+  # No finalizer: Argo CD never clears the one of the other projects (`.../foreground` is for Applications), so after a
+  # step back to a version without this project it would hang in deletion, and the next `helm --wait` with it.
 spec:
   description: "What the platform sets up for each tenant: namespaces, limits, rights, project and ApplicationSet."
   sourceRepos:
