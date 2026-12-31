@@ -749,7 +749,8 @@ controller to act on it. **This plan does not do that.** `ModelPolicy`, `AgentCh
 * **When to promote to a CRD:** only if the platform needs in-cluster behaviour that Git plus the compiler can't
   give. Examples: a controller that enforces budgets dynamically, detects drift between charter and runtime, or exposes
   charters to the Agent Registry as live objects. That's a product differentiator for Phase 11, not an MVP need.
-* **Admission guardrails don't need CRDs either.** VAP `paramKind` reads tenant grants from a ConfigMap rendered by
+* **Admission guardrails don't need CRDs either.** (Corrected in 1.1: the chart should write the grants into the policy itself, because a missing ConfigMap also stops
+  the platform; 1.3 decides.) VAP `paramKind` reads tenant grants from a ConfigMap rendered by
   the tenant chart.
 
 ### 1.17 Where agents run: every LLM-driven agent is a kagent Agent on Agent Substrate (confirmed)
@@ -2734,6 +2735,9 @@ it takes into account
 * Add the `platform-tenant` chart with its two parts, *base* and *delivery*, the project `tenancy`, and the template in the root chart that renders them.
 * `deploy-argo-cd.sh`: validate the tenant documents with `check-tenants.py`, put them into the root Application's values, record repo and commit, compare them with `--check`,
   and name grants without a product, and tenants or namespaces without a document.
+* The tenant's ApplicationSet has `applicationsSync: create-update` and `preserveResourcesOnDeletion: true`. Its Applications have `FailOnSharedResource=true`, so that two of them can't
+  fight over one object in a shared namespace (a second line behind the policies of 1.3). No right to `deletecollection`.
+* A private tenant repo: a repository Secret with `project: tenant-<name>`, from the platform's secrets and never from the document. The deploy script names a repo that it can't read.
 * Fill kagent's watch list, Substrate's policies, Strimzi's and Spark's lists from `runs` in the document, and create the `WorkerPool` of each agent namespace.
 * The names in the documents of an installation can collide with a new product of the platform: the deploy script checks it, because CI here can't.
 * Create a dummy tenant to prove a tenant Application can't write outside its namespaces (negative tests), as a script that every Argo CD upgrade repeats,
@@ -2753,7 +2757,9 @@ it takes into account
   * the approval gate of ADR 0011 as a part of the platform, not of one example
 * Pod security: agent namespaces have worker pods that no Pod Security level allows. 1.2 gives the tenant no right to create pods there. A policy could allow harmless ones.
 * Then the first tag, `contract-v1alpha1.1`.
-* Parameters come from the tenant grants (`paramKind`).
+* Parameters come from the tenant grants (`paramKind`; 1.1 found that writing them into the policy is safer, see the next point).
+* **Shared namespaces (`kafka`, `keycloak`), from the trial of 1.1:** check CREATE, UPDATE and DELETE, the old and the new object, and the name that counts (`spec.topicName` of a `KafkaTopic`).
+  Refuse an account without a grant. A missing grants object must not stop the platform's own objects. `matchConditions` belong to the policy; a binding has none.
 * CI: run the `kyverno` CLI against VAPs offline. Then verify live with allowed and denied fixtures.
 
 **1.4a De-imperative Keycloak for tenants** · M · R · deps: 1.1
