@@ -673,7 +673,12 @@ build` will refuse to run against a stale lock.
      /tmp/bootstrap-rendered.yaml
    # createClusterRoles:false → the ONLY ClusterRole is the bootstrap one:
    grep -c '^kind: ClusterRole$' /tmp/bootstrap-rendered.yaml   # expect 1
+   # sync impersonation, both "true": without `enforced`, a project without an account syncs with ALL rights of Argo CD:
+   grep -E 'application\.sync\.impersonation\.(enabled|enforced)' /tmp/bootstrap-rendered.yaml
    ```
+
+   Impersonation is **beta**, and all of the tenancy depends on it. Read the release notes for `impersonation` and
+   `destinationServiceAccounts`. `scripts/staging/check-installation.py render kind` checks the keys and the projects.
 
    If a key moved, update it under `argo-cd:` (and mirror the change into the
    legacy `argo-cd/server-values.yaml`, per the note in step 3) before shipping.
@@ -734,6 +739,17 @@ build` will refuse to run against a stale lock.
    > Deployments (server / repo-server / applicationset / Redis); a short blip
    > during switchover is normal. Its **RBAC is bootstrap-only** — RBAC changes
    > require re-running the installer, not a git commit.
+7. **Run the negative tests of the tenancy, with every upgrade of Argo CD**, also a patch release:
+
+   ```bash
+   scripts/staging/tenancy-test.sh run
+   ```
+
+   With the same variables as in step 6. It adds two dummy tenants with private repos, checks that each attempt to leave
+   their limits is refused for the right reason and that a broken tenant doesn't stop the platform, and takes them away
+   again ([ADR 0014](../docs/adr/0014-workload-tenancy-and-delivery-contract.md)). It works on kind only. **If one
+   line says `FAIL`, the upgrade doesn't go to `dev` or `prod`**: Argo CD may still work, but a tenant could have the
+   rights of the platform.
 
 ### Can I point Argo CD *itself* at a branch before merging to main?
 

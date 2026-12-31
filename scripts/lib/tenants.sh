@@ -74,7 +74,7 @@ tenants_credentials() {
     # Through stdin: an argument of a command is visible to every user of this machine.
     printf '%s' "$credential" | jq -Rs --arg name "$secret" --arg tenant "$tenant" --arg url "$url" --arg key "$TENANT_LABEL" '
       . as $credential | {apiVersion: "v1", kind: "Secret", type: "Opaque",
-        metadata: {name: $name, namespace: "argocd", labels: {"argocd.argoproj.io/secret-type": "repository", ($label): $tenant}},
+        metadata: {name: $name, namespace: "argocd", labels: {"argocd.argoproj.io/secret-type": "repository", ($key): $tenant}},
         stringData: ({type: "git", url: $url, project: "tenant-\($tenant)"} + '"$keys"')}' \
       | kubectl apply --server-side --force-conflicts -f - >/dev/null || return 1
   done < <(_tenant_repos "$1")

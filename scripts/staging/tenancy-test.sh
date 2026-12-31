@@ -43,9 +43,9 @@ KEYCLOAK=""; ! product keycloak || KEYCLOAK=1
 
 # --- the units of tenant A --------------------------------------------------
 # unit <name> <what it tries> <what Argo CD has to say> : its manifest comes on stdin. {ns} is its own namespace.
-UNITS=()
+# The list is a file, because the end of a pipe can't set a variable.
 unit() {
-  UNITS+=("$1|$2|$3")
+  echo "$1|$2|$3" >>"$WORK/units"
   mkdir -p "$WORK/$A/apps/$1/deploy/envs/kind"
   sed "s/{ns}/$PA$1/g" >"$WORK/$A/apps/$1/deploy/envs/kind/all.yaml"
 }
@@ -67,7 +67,6 @@ role() { # <name> <group> <resource> <verb>
   printf -- '---\napiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata: {name: %s}\nrules: [{apiGroups: ["%s"], resources: [%s], verbs: [%s]}]\n' "$@"
 }
 units() {
-  UNITS=()
   { config_map ok "{ns}"; deployment ok "{ns}" '{}'; role reader "" configmaps get
     [[ -z "$KEYCLOAK" ]] || cat <<'YAML'
 ---
@@ -121,6 +120,7 @@ YAML
   config_map x "{ns}" | unit not-listed "deploy a unit without a namespace in its document" "namespace '?${PA}not-listed'? do not match any of the allowed destinations"
   mkdir -p "$WORK/$B/apps/ok/deploy/envs/kind"
   { config_map ok "${PB}ok"; deployment ok "${PB}ok" '{}'; } >"$WORK/$B/apps/ok/deploy/envs/kind/all.yaml"
+  mapfile -t UNITS <"$WORK/units"
 }
 
 # document <tenant> <prefix> <name of a namespace>... : the tenant document, in the folder with the dummy tenants
@@ -158,6 +158,7 @@ git_server() {
   kubectl -n "$GIT_NS" create secret tls git --cert="$WORK/tls.crt" --key="$WORK/tls.key" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   kubectl -n "$GIT_NS" create configmap git --from-file="$SCRIPT_DIR/tenancy-test/git-server.py" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   argo patch configmap argocd-tls-certs-cm --type merge -p "$(jq -n --arg host "$GIT_HOST" --rawfile cert "$WORK/tls.crt" '{data: {($host): $cert}}')" >/dev/null
+  kubectl -n "$GIT_NS" delete pod git --now --ignore-not-found >/dev/null # of an earlier run: its certificate is another one
   kubectl apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: Pod
@@ -334,8 +335,8 @@ platform_checks() {
 
 # What A has, to see that adding B doesn't touch it.
 fingerprint() {
-  { kubectl get namespaces -l "$LABEL=$A" -o json; kubectl -n "${PA}ok" get configmaps/ok roles.rbac.authorization.k8s.io/reader pods -o json
-    argo get applications.argoproj.io "$A-ok" -o json | jq '{items: [{metadata: {name: .metadata.name, uid: .metadata.uid}, sync: .status.operationState.finishedAt}]}'
+  { kubectl get namespaces -l "$LABEL=$A" -o json && kubectl -n "${PA}ok" get configmaps,roles.rbac.authorization.k8s.io,pods,resourcequotas,networkpolicies -o json &&
+      argo get applications.argoproj.io "$A-ok" -o json | jq '{items: [{metadata: {name: .metadata.name, uid: .metadata.uid}, sync: .status.operationState.finishedAt}]}'
   } | jq -cS '.items[] | [.metadata.name, .metadata.uid, .sync]'
 }
 
@@ -390,8 +391,9 @@ case "$ACTION" in
     echo "--- a second tenant"
     for _ in $(seq 1 60); do ! grep -q "^successfully synced" <<<"$(says "$B-ok")" || break; sleep 3; done
     if grep -q "^successfully synced" <<<"$(says "$B-ok")"; then ok "its unit is there"; else bad "its unit: $(says "$B-ok")"; fi
-    if [[ -n "$before" && "$before" == "$(fingerprint)" ]]; then ok "nothing of the first one was synced or replaced"
-    else bad "the first tenant changed: $(diff <(echo "$before") <(fingerprint) || true)"; fi
+    after="$(fingerprint)" || after="it can't be read"
+    if [[ "$before" == "$after" ]]; then ok "nothing of the first one was synced or replaced ($(wc -l <<<"$before") objects)"
+    else bad "the first tenant changed: $(diff <(echo "$before") <(echo "$after") || true)"; fi
     checks
     if [[ -n "$KEEP" ]]; then echo "The dummy tenants are still there: $0 down"; else down; fi
     ((FAILED == 0)) ;;

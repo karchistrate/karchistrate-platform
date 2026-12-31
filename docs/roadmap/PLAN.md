@@ -2730,7 +2730,10 @@ it takes into account
 * *Result (2026-12-31, accepted by the owner):* [ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md), the schema with examples in `infrastructure/schemas/v1alpha1/`, and
   `scripts/staging/check-tenants.py` in CI. The trial ran on a throwaway kind cluster. [Handoff](handoffs/1.1.md).
 
-**1.2 Argo CD tenancy plumbing** · M · E · deps: 1.1
+**1.2 Argo CD tenancy plumbing** · M · E · deps: 1.1 · split into 1.2a and 1.2b, each a build session, and 1.2c, one verify session on the Mac for both (owner, 2026-12-31).
+The pull requests of 1.2a and 1.2b are merged after 1.2c, because the Mac follows `main`. 1.2b builds on the branch of 1.2a.
+
+**1.2a Impersonation, the `platform-tenant` chart and the deploy script** · M · E · deps: 1.1
 * *Changed by 1.1:* no `tenants/` here, no `kind-tenants.yaml`, no include list, and no matrix over the tenant files (§1.5).
 * Enable sync impersonation in the Argo CD values, **after** every existing AppProject maps `*` to `argocd-application-controller`. Otherwise nothing of the platform
   syncs any more. CI checks that each project has a mapping.
@@ -2741,15 +2744,23 @@ it takes into account
   fight over one object in a shared namespace (a second line behind the policies of 1.3). No right to `deletecollection`.
 * A private tenant repo: a repository Secret with `project: tenant-<name>`, from the platform's secrets and never from the document. The deploy script names a repo that it can't read.
   The dummy tenant comes from a private repo, so that this path is tested.
-* **A script that cleans up a unit, a namespace or a tenant:** it shows what it will delete, asks, and keeps the order of ADR 0014 (the tenant's account last, because Argo CD deletes with it).
-* `deploy-argo-cd.sh` takes tenant documents, and everything for prod, only from `main` of the configuration repo. Today any committed file will do, so the ruleset there could be bypassed.
-  That repo also gets a CI check of its tenant documents with `check-tenants.py`, as a required check.
-* Fill kagent's watch list, Substrate's policies, Strimzi's and Spark's lists from `runs` in the document, and create the `WorkerPool` of each agent namespace.
 * The names in the documents of an installation can collide with a new product of the platform: the deploy script checks it, because CI here can't.
 * Create a dummy tenant to prove a tenant Application can't write outside its namespaces (negative tests), as a script that every Argo CD upgrade repeats,
   because impersonation is beta. **No real tenant before 1.3.**
 * Set `spec.project` in the ApplicationSet's template, not in the `templatePatch`, where Argo CD ignores it. Found in 1.1: six of Keycloak's applications in each environment
   run in the privileged project instead of `keycloak-tenant`. Correct ADDING-A-PRODUCT.md with it.
+* *Result:* built and proven on a throwaway kind cluster with `products: [keycloak]`, see [handoffs/1.2a.md](handoffs/1.2a.md). `scripts/staging/tenancy-test.sh` has the negative tests.
+
+**1.2b Lists from `runs`, the cleanup script and prod only from `main`** · M · E · deps: 1.2a
+* Fill kagent's watch list, Substrate's policies, Strimzi's and Spark's lists from `runs` in the document, and create the `WorkerPool` of each agent namespace.
+* **A script that cleans up a unit, a namespace or a tenant:** it shows what it will delete, asks, and keeps the order of ADR 0014 (the tenant's account last, because Argo CD deletes with it).
+* `deploy-argo-cd.sh` takes tenant documents, and everything for prod, only from `main` of the configuration repo. Today any committed file will do, so the ruleset there could be bypassed.
+  That repo also gets a CI check of its tenant documents with `check-tenants.py`, as a required check.
+
+**1.2c Verify 1.2a and 1.2b on the Mac** · S · V · deps: 1.2a, 1.2b · one deployment and one full run for both
+* Move the running cluster of the Mac to the branch with the commands of the 1.2a handoff: every application stays Synced and Healthy, and no pod outside of `argocd` is replaced.
+* `scripts/staging/tenancy-test.sh run` there, with all products: also the grants for Kafka and OpenSearch, agent namespaces and a `WorkerPool`.
+* Then the owner merges both pull requests, and `deploy-argo-cd.sh kind` runs once more from `main`: a merge alone doesn't turn impersonation on.
 
 **1.3 Guardrail policies (VAP/MAP)** · M · R · deps: 1.2, D11
 * Policies:
@@ -3492,8 +3503,10 @@ decide:** D11, in 1.3. D8 and D10 were decided in 1.1 ([ADR 0014](../adr/0014-wo
 | 1.0d2 | done (2026-12-30) | branch `se3/1.0d2-terraform` in karchistrate-platform and karchistrate-configuration. `scripts/aws/`: `up.sh`, `node-test.sh`, `down.sh`, `leftovers.sh`. EKS 1.37 with 3 Graviton nodes came up by script, passed the node test (also the certificate APIs that Substrate needs), and was destroyed by script. Nothing that costs money is left except the DNS zone and the state bucket. Open: one `up.sh` from nothing with the admin access entry, which came with a second apply. See [handoffs/1.0d2.md](handoffs/1.0d2.md). |
 | 1.0d3 | done (2026-12-30) | branch `se3/1.0d3-prerequisites` in karchistrate-platform and karchistrate-configuration. `deploy-prereqs.sh` (kgateway, AWS Load Balancer Controller, ExternalDNS, Let's Encrypt certificate, public gateway), `prereqs-test.sh`, `seed-aws-secrets.sh`, and the Argo CD client secret from Secrets Manager; CI rejects `change-me` in every environment. One `up.sh` from nothing, every script twice on EKS, a test app reachable over HTTPS, and a clean `down.sh` with a Gateway in the cluster. See [handoffs/1.0d3.md](handoffs/1.0d3.md). |
 | 1.0d4 – 1.0d5 | done for the core (2026-12-30) | branch `se3/1.0d4-bring-up` in karchistrate-platform and karchistrate-configuration, one session. `products: [kagent]` on EKS from scripts and Git: 56 applications Synced and Healthy, trusted certificates, sign-in through Keycloak to Argo CD and kagent (by the owner), and an agent that answered from a Substrate sandbox. Destroyed by script after 69 minutes, and nothing is left in any region that costs money, except the DNS zone, the state bucket and four secrets. Fixed: ExternalSecrets without defaults blocked the rollout (now checked in CI), a fix in Git couldn't reach a blocked rollout (`retry-root-sync.sh`), and `deploy-argo-cd.sh dev` could have written to the kind cluster. The other nine tiers never ran on EKS (Phase D). Open: the real cost, from 2027-01-02 on. See [handoffs/1.0d4.md](handoffs/1.0d4.md). Next: 1.1 |
-| 1.1 | **in review** (2026-12-31) | branch `se3/1.1-tenancy-adr`, karchistrate/karchistrate-platform#35. [ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md) (accepted): tenants are in the installation's configuration repo and not in this public one; the platform's ApplicationSets deliver them as an account of the tenant; a namespace per unit from a list. The schema of `tenant.yaml`, one example, 12 invalid ones, and the check in CI. Trial on a throwaway kind cluster: the tenant can't leave its namespaces, a broken one doesn't stop the platform, and today's applications need a mapping before impersonation is turned on. Nothing ran on EKS. See [handoffs/1.1.md](handoffs/1.1.md). Next: the merge, then 1.2 |
-| 1.2 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13 |
+| 1.1 | done (2026-12-31) | merged as #35. [ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md) (accepted): tenants are in the installation's configuration repo and not in this public one; the platform's ApplicationSets deliver them as an account of the tenant; a namespace per unit from a list. The schema of `tenant.yaml`, one example, 12 invalid ones, and the check in CI. Trial on a throwaway kind cluster: the tenant can't leave its namespaces, a broken one doesn't stop the platform, and today's applications need a mapping before impersonation is turned on. Nothing ran on EKS. See [handoffs/1.1.md](handoffs/1.1.md). |
+| 1.2a | **in review** (2026-12-31) | branch `se3/1.2a-tenancy-plumbing`. TODO |
+| 1.2b, 1.2c | not started | 1.2b starts from the branch of 1.2a; 1.2c is the run on the Mac for both |
+| 1.3 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
 | D.2 – D.4 | built (2026-12-30) | in 1.0d3; run again after the kind MVP |

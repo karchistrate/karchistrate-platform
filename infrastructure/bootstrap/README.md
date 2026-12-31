@@ -46,12 +46,52 @@ Helm can't fill settings into a subchart's values, so the script does. The chart
 | `argo-cd` subchart | Installs Argo CD (HA, namespace-scoped, multi-tenant). |
 | `crds/` | The 3 argo CRDs (Application/ApplicationSet/AppProject), installed **first** so the AppProject applies in the same release. |
 | `templates/appproject.yaml` | The `AppProject` scoping the products (explicit namespace list in values). |
+| `templates/additional-projects.yaml` | Scoped projects of products (`additionalProjects`), like `keycloak-tenant`. |
+| `templates/tenancy-project.yaml` | The project `tenancy`: what the platform sets up for each tenant. None of the platform's namespaces, except `argocd`, `kafka` and `keycloak`. |
 | `templates/cluster-rbac.yaml` | The ONE out-of-band controller cluster grant (also allows namespaced `roles`/`rolebindings` so per-namespace RBAC can be a GitOps prereq). |
 | `templates/httproute.yaml` | kgateway HTTPRoute for the Argo CD UI. |
-| `templates/applicationsets-app.yaml` | The root Application `<env>-applicationsets`: the settings, the selection of products, and each database's backup archive. It renders [`../environments`](../environments/Chart.yaml). |
+| `templates/applicationsets-app.yaml` | The root Application `<env>-applicationsets`: the settings, the selection of products, the tenants, and each database's backup archive. It renders [`../environments`](../environments/Chart.yaml). |
 
 Argo CD **Application health checks** and **ApplicationSet Progressive Syncs** are
 enabled in the argo-cd `configs` (needed by the ApplicationSets' RollingSync).
+
+## Sync impersonation
+
+Argo CD syncs as the account that the AppProject names, and refuses a project that names none (`values.yaml`,
+`application.sync.impersonation.enabled` and `.enforced`). The projects here name Argo CD's own account.
+
+- **A merge doesn't turn it on.** It is in this chart, so it takes a run of `deploy-argo-cd.sh`. On a cluster from before it,
+  the script first gives every project in use its account, and only then turns it on. Argo CD's own pods restart, no others.
+- **Back:** check out the commit from before, and run its `deploy-argo-cd.sh` with the same variables.
+- Is it on? `kubectl -n argocd get configmap argocd-cm -o yaml | grep impersonation`
+
+## Tenants
+
+A tenant is a team or repo that brings its own workloads
+([ADR 0014](../../docs/adr/0014-workload-tenancy-and-delivery-contract.md)). It is a document, `<tenant>/tenant.yaml`, in the
+configuration repo of the installation and never in this one. The schema and an example are in
+[`schemas/v1alpha1/`](../schemas/v1alpha1/). **No real tenant before Step 1.3:** until then nothing checks the hostnames of its
+routes, for example.
+
+```
+TENANTS_DIR=<configuration repo>/<env>/tenants \
+TENANT_REPO_CREDENTIAL_<TENANT>=<read-only token> \
+  scripts/bootstrap/deploy-argo-cd.sh <env>
+```
+
+- Without `TENANTS_DIR` there are no tenants. **Export it for every later run**, like `SETTINGS_FILE`: a run without it takes the
+  tenants out of the root Application. They keep running, but nobody updates what the platform set up for them.
+- The script checks all documents first ([`check-tenants.py`](../../scripts/staging/check-tenants.py)), and changes nothing if one
+  is wrong. dev and prod take only what is committed, and the repo and commit are recorded with the other files.
+- **A private repo:** give the credential once, with the tenant's name in capitals and `_` for `-`. A token for
+  `https://`, a private key for `ssh://` or `git@`. It becomes a repository Secret that only the project of this tenant can use.
+  It is never in the document. A later run without the variable keeps the Secret.
+- For each tenant, the root Application has `tenant-<name>-base` (namespaces, rights, limits) and `tenant-<name>-delivery` (the
+  project and the ApplicationSet that finds its units), both from [`charts/platform-tenant`](../charts/platform-tenant/).
+  A tenant that is broken doesn't hold up the platform.
+- The script and `--check` end with what is worth knowing: a grant whose product isn't deployed, a repo that can't be read, and a
+  tenant or namespace that is still there without a document. Nothing is deleted.
+- Can a tenant leave its limits? `scripts/staging/tenancy-test.sh run` tries it, on kind.
 
 ## Products = explicit static ApplicationSets
 
