@@ -11,12 +11,13 @@ what is still **placeholder, unverified, or not built yet**.
 - [ ] AWS Organizations with separate **dev** and **prod** member accounts (management account
       holds billing only; no workloads).
 - [ ] Root user of every account: MFA on, no access keys, contact/security emails set.
-- [ ] Enable **IAM Identity Center** (Amazon Managed Grafana `AWS_SSO` auth needs it only if
+- [x] Enable **IAM Identity Center** (done for dev in 1.0d1, in `us-east-2`; Amazon Managed Grafana `AWS_SSO` auth needs it only if
       `enable_managed_grafana = true`; the default in-cluster Grafana signs in with Keycloak).
 - [ ] Identity Center groups + permission sets: e.g. `PlatformAdmin`, `ReadOnly` (and, only with
       AMG, Grafana groups whose IDs go in `grafana_role_group_ids`; the in-cluster Grafana uses the
       Keycloak groups `grafana-admins` / `grafana-editors` / `grafana-viewers`).
-- [ ] Human access via `aws configure sso` (no long-lived IAM user keys).
+- [x] Human access via `aws configure sso` (no long-lived IAM user keys). dev: profile `karchistrate-dev`, permission set
+      `AdministratorAccess`.
 - [ ] Check org **SCPs** do not block the region or services used (EKS, EC2, IAM, ECR, S3, KMS,
       APS/Prometheus, Grafana, SNS, Secrets Manager, CloudWatch Logs).
 
@@ -49,11 +50,12 @@ what is still **placeholder, unverified, or not built yet**.
 
 ### Service quotas (request increases early — approval can take days)
 
-- [ ] **EC2 On-Demand Standard vCPUs**: new accounts are often low. Need ≥ 24 (dev max 6× m6i.large)
+- [ ] **EC2 On-Demand Standard vCPUs** (dev: 32 granted in `us-east-2` on 2026-12-30; prod is open): new accounts are often low. Need ≥ 24 (dev max 6× m6i.large)
       and ≥ 36 (prod max 9× m6i.xlarge), plus headroom for rolling node upgrades. The quota covers
       the memory-optimised OpenSearch group too (R family is "Standard"): + 6 vCPU dev (3× r6i.large),
       + 12–24 vCPU prod (3–6× r6i.xlarge).
-- [ ] Confirm `r6i.large` / `r6i.xlarge` are offered in **all three AZs** of the region (the
+- [ ] **Spot** Standard vCPUs have a quota of their own, still 5 in dev: one executor node of the `spark` group. Request more before Spark runs there.
+- [ ] (dev: `m7g`, `m8g`, `r7g` and `r8g.large` are in all three AZs of `us-east-2`, checked on 2026-12-30.) Confirm `r6i.large` / `r6i.xlarge` are offered in **all three AZs** of the region (the
       `opensearch` node group must have a node per AZ; EBS volumes are AZ-bound).
 - [ ] **Elastic IPs** (default 5/region): dev uses 1 NAT EIP, prod 3.
 - [ ] VPCs per region (5), NAT gateways per AZ (5) — fine unless other stacks share the account.
@@ -62,13 +64,14 @@ what is still **placeholder, unverified, or not built yet**.
 
 ### DNS and TLS
 
-- [ ] Register or choose the domain; create the Route53 public hosted zone(s) (e.g. `dev.<domain>`
+- [ ] (dev: done on 2026-12-30. `dev.karchistrate.dev` is a public zone, delegated from Cloudflare.) Register or choose the domain; create the Route53 public hosted zone(s) (e.g. `dev.<domain>`
       delegated from `<domain>`) and update NS records at the registrar.
 - [ ] ACM certificates (DNS-validated) or a cert-manager ClusterIssuer for the gateway hostnames.
 
 ### Billing and governance
 
-- [ ] AWS Budgets + Cost Anomaly Detection alerts per account (see cost notes below).
+- [x] AWS Budgets alerts in the dev account (1.0d1).
+- [ ] AWS Budgets for prod, and Cost Anomaly Detection alerts per account (see cost notes below).
 - [ ] Activate the `Project` / `Environment` **cost allocation tags** in the Billing console (tags
       are applied by Terraform but not reportable until activated).
 - [ ] Org-level CloudTrail, GuardDuty (incl. EKS protection), AWS Config, and S3 account-level
@@ -92,7 +95,7 @@ what is still **placeholder, unverified, or not built yet**.
       `iam_policy.json` for the chart version.
 - [ ] ExternalDNS policy → scope `route53:ChangeResourceRecordSets` to the real hosted zone ARN.
 - [ ] `grafana_role_group_ids` in each env root → Identity Center group IDs (ADMIN/EDITOR/VIEWER).
-- [ ] Region (`us-east-1`) and CIDRs confirmed per env.
+- [ ] Region and CIDRs confirmed per env. dev is `us-east-2` (owner, 2026-12-30), but its env root, `backend.tf` and `global/remote-state` still say `us-east-1`.
 
 ## 3. After `terraform apply`
 
@@ -162,7 +165,8 @@ what is still **placeholder, unverified, or not built yet**.
 Already present: VPC (`modules/vpc`), EKS (incl. node-group taints), ECR (`modules/ecr`), Pod
 Identity roles, S3 buckets for Argo Workflows artifacts and OpenSearch snapshots, AMP/AMG.
 
-- [ ] **Route53** hosted zone(s) + **ACM** certificates (DNS-validated) for the gateway hostnames.
+- [ ] (dev's zone was created by hand. Read it with a data source, so that `terraform destroy` keeps it: a new zone gets other name servers, and the
+      delegation in Cloudflare would break.) **Route53** hosted zone(s) + **ACM** certificates (DNS-validated) for the gateway hostnames.
 - [ ] **S3** buckets: CloudNativePG backups (Barman → S3 + Pod Identity role), Velero cluster backups,
       access logs. Add versioning + lifecycle rules to the Argo Workflows artifact bucket.
 - [ ] **ECS** — decide the use case (if this meant **ECR**, it already exists in `modules/ecr`).

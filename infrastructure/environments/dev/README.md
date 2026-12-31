@@ -55,6 +55,11 @@ Because ESO uses one **ClusterSecretStore**, dev drops all the per-namespace
 
 ## Prerequisites (before `deploy-argo-cd.sh dev`)
 
+The owner's installation has its real settings (domain, account, region, registry, products) in the private repo
+`karchistrate/karchistrate-configuration`, in `dev/settings.yaml`; the ones here are placeholders. With a clone next to this one:
+`export SETTINGS_FILE=../karchistrate-configuration/dev/settings.yaml`. It uses GHCR and `us-east-2`, so skip the ECR part of
+item 2 and use its region in the commands below.
+
 1. **Provision the substrate** (see [`terraform/README.md`](../../terraform/README.md)):
    ```bash
    cd infrastructure/terraform/environments/dev
