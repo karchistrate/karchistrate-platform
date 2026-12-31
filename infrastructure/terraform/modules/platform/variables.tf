@@ -49,6 +49,12 @@ variable "endpoint_public_access" {
   default     = true
 }
 
+variable "admin_role_arns" {
+  description = "IAM roles that are cluster admins. Default: the role that runs Terraform. If CI applies, name the people's role and CI's."
+  type        = list(string)
+  default     = null
+}
+
 variable "public_access_cidrs" {
   description = "CIDRs allowed to reach the public API endpoint."
   type        = list(string)
@@ -76,7 +82,7 @@ variable "node_groups" {
 
 # --- ECR --------------------------------------------------------------------
 variable "ecr_repositories" {
-  description = "Short image names to create ECR repositories for."
+  description = "Short image names to create ECR repositories for. Empty with another registry, e.g. GHCR."
   type        = list(string)
 }
 
@@ -88,6 +94,13 @@ variable "ecr_image_tag_mutability" {
 
 variable "ecr_force_delete" {
   description = "Allow deleting non-empty ECR repositories (dev convenience)."
+  type        = bool
+  default     = false
+}
+
+# --- Argo Workflows -----------------------------------------------------------
+variable "argo_workflows_artifacts_force_destroy" {
+  description = "Allow destroying the Argo Workflows artifact bucket while it still holds artifacts (dev convenience; keep false in prod)."
   type        = bool
   default     = false
 }
@@ -128,6 +141,12 @@ variable "spark_event_log_retention_days" {
 # --- Secrets ----------------------------------------------------------------
 variable "secrets_manager_prefix" {
   description = "AWS Secrets Manager name prefix the external-secrets role may read (e.g. karchistrate-dev)."
+  type        = string
+}
+
+# --- DNS ----------------------------------------------------------------------
+variable "dns_zone_name" {
+  description = "The public Route 53 zone of the environment's domain. It has to exist: it is only read."
   type        = string
 }
 

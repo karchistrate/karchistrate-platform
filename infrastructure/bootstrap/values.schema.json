@@ -72,7 +72,19 @@
           "required": ["accountId", "region"],
           "properties": {
             "accountId": { "type": "string", "pattern": "^[0-9]{12}$" },
-            "region": { "type": "string", "pattern": "^[a-z]{2}(-[a-z]+)+-[0-9]$" }
+            "region": { "type": "string", "pattern": "^[a-z]{2}(-[a-z]+)+-[0-9]$" },
+            "hostedZoneId": {
+              "description": "The Route 53 zone of the domain. Written by scripts/aws/up.sh.",
+              "type": "string", "pattern": "^Z[A-Z0-9]+$"
+            },
+            "vpcId": {
+              "description": "The cluster's VPC. Written by scripts/aws/up.sh, removed by down.sh.",
+              "type": "string", "pattern": "^vpc-[0-9a-f]+$"
+            },
+            "oidcIssuer": {
+              "description": "The issuer of the cluster's ServiceAccount tokens, without https://. Another one for every new cluster. Written by scripts/aws/up.sh, removed by down.sh.",
+              "type": "string", "pattern": "^oidc\\.eks\\.[a-z0-9-]+\\.amazonaws\\.com/id/[A-Z0-9]+$"
+            }
           }
         }
       }

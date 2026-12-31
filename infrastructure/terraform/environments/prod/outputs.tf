@@ -24,7 +24,7 @@ output "argo_workflows_artifacts_bucket" {
 }
 
 output "cluster_oidc_issuer_url" {
-  description = "Cluster OIDC issuer URL — paste into the openid_kubernetes_auth_domain (required_issuer + jwks_uri) of environments/<env>/opensearch/manifests/security/securityconfig.yaml."
+  description = "Cluster OIDC issuer URL. scripts/aws/up.sh writes it to the settings file as aws.oidcIssuer."
   value       = module.platform.cluster_oidc_issuer_url
 }
 
@@ -66,4 +66,14 @@ output "spark_lakehouse_bucket" {
 output "polaris_catalog_role_arn" {
   description = "Role Polaris assumes for catalog storage + credential vending — storageConfigInfo.roleArn in environments/prod/polaris/manifests/config/files/polaris.json."
   value       = module.platform.polaris_catalog_role_arn
+}
+
+output "vpc_id" {
+  description = "VPC of the cluster. scripts/aws/up.sh writes it to the settings file as aws.vpcId."
+  value       = module.platform.vpc_id
+}
+
+output "dns_zone_id" {
+  description = "Route 53 zone of the domain. scripts/aws/up.sh writes it to the settings file as aws.hostedZoneId."
+  value       = module.platform.dns_zone_id
 }

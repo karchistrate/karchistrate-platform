@@ -14,7 +14,7 @@ output "cluster_certificate_authority_data" {
 }
 
 output "cluster_oidc_issuer_url" {
-  description = "Cluster OIDC issuer URL (= the `iss` of projected ServiceAccount tokens). OpenSearch's openid_kubernetes_auth_domain pins it (environments/<env>/opensearch/manifests/security/securityconfig.yaml)."
+  description = "Cluster OIDC issuer URL (= the `iss` of projected ServiceAccount tokens). OpenSearch's openid_kubernetes_auth_domain pins it, through the setting aws.oidcIssuer."
   value       = module.eks.oidc_provider_url
 }
 
@@ -105,4 +105,9 @@ output "spark_lakehouse_bucket" {
 output "polaris_catalog_role_arn" {
   description = "IAM role Polaris assumes for catalog storage access + credential vending — paste into storageConfigInfo.roleArn of environments/<env>/polaris/manifests/config/files/polaris.json."
   value       = aws_iam_role.polaris_catalog.arn
+}
+
+output "dns_zone_id" {
+  description = "Route 53 zone of the environment's domain."
+  value       = data.aws_route53_zone.this.zone_id
 }

@@ -2,13 +2,18 @@
 # dev environment root — thin wrapper over the `platform` composition module.
 #
 # All dev-specific configuration lives in the `locals` below (the env root IS
-# the config). prod/ mirrors this file with production-sized inputs. There are
-# no AWS credentials wired here yet; this validates/plans offline.
+# the config). prod/ mirrors this file with production-sized inputs. The
+# settings of the installation come from its settings file (variables.tf). Use
+# scripts/aws/up.sh and down.sh, not terraform by hand.
 # ===========================================================================
 
 locals {
-  name_prefix = "karchistrate-dev"
-  region      = "us-east-1"
+  # The settings of the installation (docs/adr/0013): name prefix, region, account, domain and registry.
+  settings    = yamldecode(file(coalesce(var.settings_file, "${path.module}/../../../environments/dev/settings.yaml"))).global.settings
+  name_prefix = local.settings.namePrefix
+  region      = local.settings.aws.region
+  # An ECR repository per image only if the settings name ECR as the registry (D64).
+  uses_ecr = strcontains(local.settings.registry, ".dkr.ecr.")
 
   tags = {
     Project     = "karchistrate"
@@ -17,16 +22,19 @@ locals {
   }
 
   # 3-AZ networking.
-  azs                  = ["us-east-1a", "us-east-1b", "us-east-1c"]
+  azs                  = [for zone in ["a", "b", "c"] : "${local.region}${zone}"]
   vpc_cidr             = "10.20.0.0/16"
   private_subnet_cidrs = ["10.20.0.0/20", "10.20.16.0/20", "10.20.32.0/20"]
   public_subnet_cidrs  = ["10.20.48.0/24", "10.20.49.0/24", "10.20.50.0/24"]
   single_nat_gateway   = true # dev: one NAT gateway to save cost.
 
   # Managed node group(s). Tagged for cluster-autoscaler discovery.
-  node_groups = {
+  # Graviton (arm64), like the Macs (D48). `opensearch` and `spark` exist only while their product is
+  # deployed (var.products).
+  all_node_groups = {
     general = {
-      instance_types = ["m6i.large"]
+      ami_type       = "AL2023_ARM_64_STANDARD"
+      instance_types = ["m7g.large"]
       capacity_type  = "ON_DEMAND"
       desired_size   = 3
       min_size       = 3
@@ -39,7 +47,8 @@ locals {
     # here; the AL2023 AMI provides vm.max_map_count=524288. Must match the
     # nodeSelector/tolerations in environments/dev/opensearch/cluster-values.yaml.
     opensearch = {
-      instance_types = ["r6i.large"]
+      ami_type       = "AL2023_ARM_64_STANDARD"
+      instance_types = ["r7g.large"]
       capacity_type  = "ON_DEMAND"
       desired_size   = 3
       min_size       = 3
@@ -60,7 +69,8 @@ locals {
     # Executor decommissioning (spark.decommission.enabled) migrates shuffle/
     # cache blocks off a node on the Spot 2-minute notice.
     spark = {
-      instance_types = ["m6i.xlarge", "m6a.xlarge", "m5.xlarge"]
+      ami_type       = "AL2023_ARM_64_STANDARD"
+      instance_types = ["m7g.xlarge", "m8g.xlarge", "m6g.xlarge"]
       capacity_type  = "SPOT"
       desired_size   = 0
       min_size       = 0
@@ -74,6 +84,8 @@ locals {
       }]
     }
   }
+
+  node_groups = { for name, group in local.all_node_groups : name => group if name == "general" || contains(var.products, name) }
 
   # ECR repositories mirroring every image the dev GitOps values reference
   # (the dev/prod analog of the kind GHCR mirror).
@@ -190,17 +202,19 @@ module "platform" {
   endpoint_public_access = true
   node_groups            = local.node_groups
 
-  ecr_repositories = local.ecr_repositories
+  ecr_repositories = local.uses_ecr ? local.ecr_repositories : []
   # dev convenience: mutable tags + force-delete so iteration is easy.
   ecr_image_tag_mutability = "MUTABLE"
   ecr_force_delete         = true
 
   secrets_manager_prefix = local.name_prefix
+  dns_zone_name          = local.settings.domain
 
-  opensearch_snapshots_force_destroy = true
-  clickhouse_backups_force_destroy   = true
-  substrate_snapshots_force_destroy  = true
-  spark_lakehouse_force_destroy      = true
+  argo_workflows_artifacts_force_destroy = true
+  opensearch_snapshots_force_destroy     = true
+  clickhouse_backups_force_destroy       = true
+  substrate_snapshots_force_destroy      = true
+  spark_lakehouse_force_destroy          = true
 
   # Metrics/dashboards run IN the cluster (GitOps monitoring tier:
   # kube-prometheus-stack + Grafana with Keycloak SSO); AMP + AMG are off. The

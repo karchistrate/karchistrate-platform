@@ -14,6 +14,10 @@
 
 data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
+# The role behind the session that runs Terraform.
+data "aws_iam_session_context" "current" {
+  arn = data.aws_caller_identity.current.arn
+}
 
 locals {
   account_id = data.aws_caller_identity.current.account_id
@@ -99,6 +103,7 @@ module "eks" {
   subnet_ids             = module.vpc.private_subnet_ids
   endpoint_public_access = var.endpoint_public_access
   public_access_cidrs    = var.public_access_cidrs
+  admin_role_arns        = coalesce(var.admin_role_arns, [data.aws_iam_session_context.current.issuer_arn])
   node_groups            = var.node_groups
   tags                   = var.tags
 }
@@ -111,6 +116,9 @@ module "eks_addons" {
   # The AMP scraper needs the add-on exporters; kube-prometheus-stack ships its own.
   install_prometheus_exporters = var.enable_managed_prometheus
   tags                         = var.tags
+
+  # Credentials are injected when a pod is created, so the EBS CSI association has to exist before its add-on.
+  depends_on = [module.ebs_csi_role]
 }
 
 # --- ECR mirror repositories ------------------------------------------------
@@ -219,52 +227,12 @@ module "ebs_csi_role" {
   service_account     = "ebs-csi-controller-sa"
   managed_policy_arns = ["arn:${local.partition}:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"]
   tags                = var.tags
-
-  depends_on = [module.eks_addons]
 }
 
 # --- AWS Load Balancer Controller -------------------------------------------
-# NOTE: this is a REPRESENTATIVE subset of the controller's IAM permissions.
-# Before a real deployment, replace it with the pinned official policy JSON from
-# the aws-load-balancer-controller release that matches the installed chart
-# (kubernetes-sigs/aws-load-balancer-controller/.../iam_policy.json).
-data "aws_iam_policy_document" "aws_lb_controller" {
-  statement {
-    effect = "Allow"
-    actions = [
-      "elasticloadbalancing:*",
-      "ec2:Describe*",
-      "ec2:CreateSecurityGroup",
-      "ec2:CreateTags",
-      "ec2:DeleteTags",
-      "ec2:AuthorizeSecurityGroupIngress",
-      "ec2:RevokeSecurityGroupIngress",
-      "ec2:DeleteSecurityGroup",
-      "acm:ListCertificates",
-      "acm:DescribeCertificate",
-      "wafv2:GetWebACL",
-      "wafv2:GetWebACLForResource",
-      "wafv2:AssociateWebACL",
-      "wafv2:DisassociateWebACL",
-      "shield:GetSubscriptionState",
-      "shield:DescribeProtection",
-      "shield:CreateProtection",
-      "shield:DeleteProtection",
-    ]
-    resources = ["*"]
-  }
-  statement {
-    effect    = "Allow"
-    actions   = ["iam:CreateServiceLinkedRole"]
-    resources = ["*"]
-    condition {
-      test     = "StringEquals"
-      variable = "iam:AWSServiceName"
-      values   = ["elasticloadbalancing.amazonaws.com"]
-    }
-  }
-}
-
+# The official policy of the controller's release, unchanged. The chart that gets installed has to be of the same
+# release: https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/v3.8.0/docs/install/iam_policy.json
+# (jsonencode only removes the whitespace: an inline policy may have 10,240 characters.)
 module "aws_lb_controller_role" {
   source = "../pod-identity-role"
 
@@ -272,7 +240,7 @@ module "aws_lb_controller_role" {
   role_name       = "${var.name_prefix}-aws-lb-controller"
   namespace       = "kube-system"
   service_account = "aws-load-balancer-controller"
-  policy_json     = data.aws_iam_policy_document.aws_lb_controller.json
+  policy_json     = jsonencode(jsondecode(file("${path.module}/policies/aws-load-balancer-controller-v3.8.0.json")))
   tags            = var.tags
 
   depends_on = [module.eks_addons]
@@ -325,11 +293,18 @@ module "cluster_autoscaler_role" {
 }
 
 # --- ExternalDNS -> Route53 --------------------------------------------------
+# The zone is made by hand and only read here, so `terraform destroy` can't delete it. A new zone gets other
+# name servers, and the delegation from the parent domain would break.
+data "aws_route53_zone" "this" {
+  name         = var.dns_zone_name
+  private_zone = false
+}
+
 data "aws_iam_policy_document" "external_dns" {
   statement {
     effect    = "Allow"
     actions   = ["route53:ChangeResourceRecordSets"]
-    resources = ["arn:${local.partition}:route53:::hostedzone/*"]
+    resources = [data.aws_route53_zone.this.arn]
   }
   statement {
     effect = "Allow"
@@ -357,8 +332,9 @@ module "external_dns_role" {
 
 # --- Argo Workflows artifact repository (S3) ---------------------------------
 resource "aws_s3_bucket" "argo_workflows_artifacts" {
-  bucket = local.argo_workflows_artifacts_bucket
-  tags   = var.tags
+  bucket        = local.argo_workflows_artifacts_bucket
+  force_destroy = var.argo_workflows_artifacts_force_destroy
+  tags          = var.tags
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "argo_workflows_artifacts" {
@@ -989,14 +965,17 @@ data "aws_iam_policy_document" "substrate_atelet" {
     actions   = ["ecr:GetAuthorizationToken"]
     resources = ["*"]
   }
-  statement {
-    sid     = "EcrPullMirror"
-    effect  = "Allow"
-    actions = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"]
-    resources = [
-      for repo in local.substrate_actor_image_repos :
-      "arn:${local.partition}:ecr:${var.region}:${local.account_id}:repository/${var.name_prefix}/${repo}"
-    ]
+  dynamic "statement" {
+    for_each = length(var.ecr_repositories) > 0 ? [1] : []
+    content {
+      sid     = "EcrPullMirror"
+      effect  = "Allow"
+      actions = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"]
+      resources = [
+        for repo in local.substrate_actor_image_repos :
+        "arn:${local.partition}:ecr:${var.region}:${local.account_id}:repository/${var.name_prefix}/${repo}"
+      ]
+    }
   }
 }
 

@@ -19,13 +19,13 @@ variable "service_account" {
 }
 
 variable "policy_json" {
-  description = "Inline IAM policy document (JSON) granting this workload's permissions. Leave null to attach only managed policies."
+  description = "Inline IAM policy document (JSON) granting this workload's permissions. Either this or managed_policy_arns."
   type        = string
   default     = null
 }
 
 variable "managed_policy_arns" {
-  description = "AWS managed policy ARNs to attach to the role."
+  description = "AWS managed policy ARNs to attach to the role, instead of policy_json."
   type        = list(string)
   default     = []
 }
