@@ -1,0 +1,9 @@
+# A cluster for `test-policies.py live`: only an API server that evaluates policies. Nothing is published on the host,
+# and no pod runs, so it needs no network plugin and fits next to another cluster.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+networking: {disableDefaultCNI: true}
+nodes:
+  - role: control-plane
+    # The version of kind/kind-config.yaml.
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5

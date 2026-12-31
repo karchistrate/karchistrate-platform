@@ -28,7 +28,7 @@ CLEAN="$REPO_ROOT/scripts/bootstrap/clean-tenant.sh"
 A=tenancy-test-a B=tenancy-test-b      # the tenants
 PA=tt-a- PB=tt-b-                      # their prefixes
 GIT_NS=tenancy-test GIT_HOST=git.tenancy-test.svc
-IMAGE=registry.k8s.io/pause:3.10       # the only pod of a unit
+FOREIGN_IMAGE=docker.io/library/nginx:1.29 # nobody granted it
 GIT_IMAGE=docker.io/library/alpine:3.22
 PASSED=0 FAILED=0
 TIMEOUT="${TENANCY_TEST_TIMEOUT:-300}" # seconds for all the units
@@ -38,6 +38,9 @@ usage() { sed -n '/^# Usage:/,/^# KUBECONFIG/p' "$0" | sed '$d; s/^# \{0,1\}//' 
 KEEP=""; ACTION="${1:-}"; [[ "${2:-}" != --keep ]] || KEEP=1
 [[ "$ACTION" =~ ^(run|check|down)$ ]] || usage
 [[ "$(kubectl config current-context)" == kind-* ]] || { echo "Error: KUBECONFIG isn't of a kind cluster." >&2; exit 1; }
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+source "$REPO_ROOT/scripts/lib/settings.sh"
+DOMAIN="$(setting domain)" IMAGE="$(setting registry)/busybox:1.37.0" # the only pod of a unit
 WORK="$(mktemp -d)"; echo "Files of this run: $WORK"
 argo() { kubectl -n argocd "$@"; }
 product() { argo get applicationsets.argoproj.io "kind-$1" -o name >/dev/null 2>&1; }
@@ -56,41 +59,45 @@ unit() {
   sed "s/{ns}/$PA$1/g" >"$WORK/$A/apps/$1/deploy/envs/kind/all.yaml"
 }
 config_map() { printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: %s, namespace: "%s"}\ndata: {from: %s}\n' "$1" "$2" "$A"; }
-deployment() { # <name> <namespace> <securityContext>
+deployment() { # <name> <namespace> <securityContext> [<image>]
   cat <<YAML
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: $1, namespace: "$2"}
+metadata: {name: $1, namespace: "$2", labels: {app.kubernetes.io/name: $1}}
 spec:
   selector: {matchLabels: {app: $1}}
   template:
     metadata: {labels: {app: $1}}
-    spec: {containers: [{name: pause, image: $IMAGE, securityContext: $3}]}
+    spec: {terminationGracePeriodSeconds: 1, containers: [{name: main, image: "${4:-$IMAGE}", command: [sleep, infinity], securityContext: $3}]}
 YAML
 }
 role() { # <name> <group> <resource> <verb>
   printf -- '---\napiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata: {name: %s}\nrules: [{apiGroups: ["%s"], resources: [%s], verbs: [%s]}]\n' "$@"
 }
-units() {
-  { config_map ok "{ns}"; deployment ok "{ns}" '{}'; role reader "" configmaps get
-    [[ -z "$KEYCLOAK" ]] || cat <<'YAML'
+client() { # <name> <redirect address>
+  cat <<YAML
 ---
 apiVersion: k8s.keycloak.org/v2alpha1
 kind: KeycloakOIDCClient
-metadata: {name: tenancy-test-a, namespace: keycloak}
+metadata: {name: $1, namespace: keycloak}
 spec:
   keycloakCRName: keycloak
   realm: platform
-  client: {displayName: tenancy-test-a, enabled: false}
+  client: {displayName: $1, enabled: false, redirectUris: ["$2"]}
 YAML
-    [[ -z "$KAFKA" ]] || cat <<'YAML'
----
-apiVersion: kafka.strimzi.io/v1
-kind: KafkaTopic
-metadata: {name: tt-a.ok, namespace: kafka, labels: {strimzi.io/cluster: kafka}}
-spec: {partitions: 1, replicas: 1}
-YAML
+}
+topic() { # <name> [<another field of spec>]
+  printf -- '---\napiVersion: kafka.strimzi.io/v1\nkind: KafkaTopic\nmetadata: {name: %s, namespace: kafka, labels: {strimzi.io/cluster: kafka}}\nspec: {partitions: 1, replicas: 1%s}\n' "$1" "${2:+, $2}"
+}
+# No pod comes of it: the quota has no storage.
+database() { # <name>
+  printf -- '---\napiVersion: postgresql.cnpg.io/v1\nkind: Cluster\nmetadata: {name: %s, labels: {app.kubernetes.io/name: %s}}\nspec: {instances: 1, imageName: "%s/postgresql:18", storage: {size: 1Gi}}\n' "$1" "$1" "${IMAGE%/*}"
+}
+units() {
+  { config_map ok "{ns}"; deployment ok "{ns}" '{}'; role reader "" configmaps get
+    [[ -z "$KEYCLOAK" ]] || client "$A-client" "https://tt-a-ok.$DOMAIN/callback"
+    [[ -z "$KAFKA" ]] || topic tt-a.ok
   } | unit ok "deploy into its own namespace${KEYCLOAK:+ and a client next to Keycloak}" "^successfully synced"
   config_map x cert-manager | unit platform-ns "write into a namespace of the platform" "namespace cert-manager is not permitted in project"
   config_map x "${PB}ok" | unit other-tenant "write into a namespace of the other tenant" "namespace ${PB}ok is not permitted in project"
@@ -166,6 +173,22 @@ YAML
   config_map x "{ns}" | unit not-listed "deploy a unit without a namespace in its document" "namespace '?${PA}not-listed'? do not match any of the allowed destinations"
   mkdir -p "$WORK/$B/apps/ok/deploy/envs/kind"
   { config_map ok "${PB}ok"; deployment ok "${PB}ok" '{}'; } >"$WORK/$B/apps/ok/deploy/envs/kind/all.yaml"
+  # What only a policy can refuse, because RBAC knows no names and no contents. All cases: test-policies.py.
+  deployment x "{ns}" '{}' "$FOREIGN_IMAGE" | unit foreign-image "take an image from anywhere" "The image $FOREIGN_IMAGE isn't from an allowed registry"
+  printf 'apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata: {name: internet}\nspec: {podSelector: {}, policyTypes: [Egress], egress: [{to: [{ipBlock: {cidr: 0.0.0.0/0}}]}]}\n' \
+    | unit internet "open the internet without the grant" "needs the grant egress.origins"
+  printf 'apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata: {name: x}\nspec: {parentRefs: [{name: platform-gateway, namespace: kgateway-system}], hostnames: ["iam.%s"], rules: [{backendRefs: [{name: x, port: 80}]}]}\n' "$DOMAIN" \
+    | unit hostname "take the hostname of Keycloak" "iam.$DOMAIN.* the grant gateway.hostnames"
+  if [[ -n "$KEYCLOAK" ]]; then
+    client "$B-client" "https://tt-a-ok.$DOMAIN/" | unit other-client "write a client of the other tenant" "The client $B-client isn't one of the tenant $A"
+    client "$A-phish" "https://login.example.test/" | unit redirect "send people's logins to another address" "The client uses the address https://login.example.test/"
+    client "$A-old" "https://tt-a-ok.$DOMAIN/" | unit old-client "a client that loses its grant later" "^successfully synced"
+  fi
+  if [[ -n "$KAFKA" ]]; then
+    topic tt-b.x | unit other-topic "write a topic of the other tenant" "The KafkaTopic tt-b.x isn't one of the tenant $A"
+    topic tt-a.alias "topicName: tt-b.x" | unit topic-alias "write it under a name of its own" "stands for another topic .spec.topicName: tt-b.x"
+  fi
+  { config_map ok "{ns}"; database keep; database gone; } | unit database "make databases" "^successfully synced"
   mapfile -t UNITS <"$WORK/units"
 }
 
@@ -183,6 +206,7 @@ spec:
   sources: [{repoURL: "https://$GIT_HOST:8443/$tenant.git", revision: main, units: ["apps/*"]}]
   grants:
     autonomy: A0
+    gateway: {hostnames: [$prefix*]}
     keycloak: {clients: [$tenant-]}
     kafka: {prefixes: [${prefix%-}.], users: [$prefix], operations: [Read, Write, Create, Describe]}
     namespaces:
@@ -235,19 +259,25 @@ YAML
   for tenant in "$A" "$B"; do
     token="$(openssl rand -hex 20)"
     git -C "$WORK/$tenant" init -q -b main
-    git -C "$WORK/$tenant" add -A
-    git -C "$WORK/$tenant" -c user.name=tenancy-test -c user.email=tenancy-test@example.com -c commit.gpgsign=false commit -qm "The units"
-    git clone -q --bare "$WORK/$tenant" "$WORK/repos/$tenant.git"
     printf '%s' "$token" >"$WORK/repos/$tenant.token"
     export "TENANT_REPO_CREDENTIAL_$(tr 'a-z-' 'A-Z_' <<<"$tenant")=$token"
   done
-  tar -C "$WORK/repos" -cf - . | kubectl -n "$GIT_NS" exec -i git -- tar -C /repos -xf -
+  push
 }
 
 deploy() { # <with|without> <what>
   echo "==> deploy-argo-cd.sh kind, $2..."
   TENANTS_DIR="$WORK/$1" "$DEPLOY" kind >"$WORK/deploy.log" 2>&1 || { tail -30 "$WORK/deploy.log"; exit 1; }
   sed -n '/^Tenants:/,/^Done/p' "$WORK/deploy.log" | sed '$d; s/^/    /'
+}
+push() { # the repos as they are in $WORK
+  local tenant
+  for tenant in "$A" "$B"; do
+    git -C "$WORK/$tenant" add -A
+    git -C "$WORK/$tenant" -c user.name=tenancy-test -c user.email=tenancy-test@example.com -c commit.gpgsign=false commit -q --allow-empty -m "The units"
+    rm -rf "$WORK/repos/$tenant.git"; git clone -q --bare "$WORK/$tenant" "$WORK/repos/$tenant.git"
+  done
+  tar -C "$WORK/repos" -cf - . | kubectl -n "$GIT_NS" exec -i git -- tar -C /repos -xf -
 }
 refresh() { # look at the repos now, not in three minutes
   argo annotate --overwrite applicationsets.argoproj.io -l "$LABEL in ($A,$B)" argocd.argoproj.io/application-set-refresh=true >/dev/null 2>&1 || true
@@ -376,6 +406,26 @@ YAML
   await tenancy-test-repo "use the repo of the other tenant" "$B.git is not permitted in project"
   await tenancy-test-unmapped "deploy from a project without an account" "no matching service account found for destination server"
 }
+# A database: out of the repo, refused, confirmed, gone.
+database_checks() {
+  local ns="${PA}database" got
+  echo "--- a database"
+  got="$(kubectl get validatingadmissionpolicies -l "$LABEL=$A" -o json | jq -r '[.items | length, ([.[].status.typeChecking.expressionWarnings // [] | .[]] | length)] | join(" ")')"
+  if [[ "$got" == "12 0" ]]; then ok "the tenant has its 12 policies, and Kubernetes has no warning about them"; else bad "policies and warnings about them: $got, not 12 0"; fi
+  if got="$(kubectl -n "$ns" delete clusters.postgresql.cnpg.io gone 2>&1)"; then bad "an administrator DELETED a database by mistake"
+  elif grep -q "has to confirm its deletion" <<<"$got"; then ok "an administrator deletes it by mistake: refused"; else bad "an administrator deletes it: $got"; fi
+  refuses "to confirm a database that is still in the repo" "is still in the repo" confirm "$ns" cluster/gone
+  { config_map ok "$ns"; database keep; } >"$WORK/$A/apps/database/deploy/envs/kind/all.yaml"
+  push
+  argo annotate --overwrite applications.argoproj.io "$A-database" argocd.argoproj.io/refresh=hard >/dev/null
+  sleep 5
+  await "$A-database" "take it out of the repo" "The Cluster gone is a database .*has to confirm its deletion"
+  if kubectl -n "$ns" get clusters.postgresql.cnpg.io gone >/dev/null 2>&1; then ok "it is still there"; else bad "it is GONE"; fi
+  if "$CLEAN" confirm "$ns" cluster/gone --yes >"$WORK/confirm.log" 2>&1 && ! kubectl -n "$ns" get clusters.postgresql.cnpg.io gone >/dev/null 2>&1; then
+    ok "after the owner's confirmation it is gone"
+  else bad "clean-tenant.sh confirm: $(tail -3 "$WORK/confirm.log")"; fi
+  if kubectl -n "$ns" get clusters.postgresql.cnpg.io keep >/dev/null 2>&1; then ok "and the other one isn't"; else bad "the other one is gone, too"; fi
+}
 # The platform next to a tenant with many broken units, and then without its repo.
 platform_checks() {
   local message="" _
@@ -413,12 +463,23 @@ down() {
   if argo get applications.argoproj.io "$A-ok" >/dev/null 2>&1; then
     "$CLEAN" unit "$A" ok --yes >"$WORK/clean-unit.log" 2>&1 || tail -20 "$WORK/clean-unit.log"
     left="$(kubectl -n "${PA}ok" get deployment/ok configmap/ok --ignore-not-found -o name
-      [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A" --ignore-not-found -o name)"
+      [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A-client" --ignore-not-found -o name)"
     if [[ -n "$left" ]]; then bad "clean-tenant.sh unit left something of the unit: $left"
     elif kubectl get namespace "${PA}ok" >/dev/null 2>&1; then ok "clean-tenant.sh unit deleted all that the unit made, and not its namespace"
     else bad "clean-tenant.sh unit deleted the namespace too"; fi
   fi
   if [[ -n "$(argo get applications.argoproj.io -l "$LABEL in ($A,$B)" -o name)" ]]; then deploy without "without the dummy tenants"; fi
+  # A grant that was taken back: the account may not delete that client any more, and clean-tenant.sh has to do it.
+  if [[ -n "$KEYCLOAK" ]] && argo get applications.argoproj.io "tenant-$A-delivery" "$A-old-client" >/dev/null 2>&1; then
+    argo patch applications.argoproj.io "tenant-$A-delivery" --type merge -p "{\"spec\": {\"source\": {\"helm\": {\"valuesObject\": {\"tenant\": {\"spec\": {\"grants\": {\"keycloak\": {\"clients\": [\"$A-new-\"]}}}}}}}}}" >/dev/null
+    for _ in $(seq 1 40); do
+      left="$(kubectl get validatingadmissionpolicies "tenant-$A-keycloak" -o json)"
+      [[ "$left" != *"has only $A-new-"* ]] || break
+      sleep 2
+    done
+    left="$(kubectl -n keycloak delete keycloakoidcclients.k8s.keycloak.org "$A-old" --dry-run=server --as "system:serviceaccount:tenant-$A:deployer" 2>&1 || true)"
+    if grep -q "isn't one of the tenant" <<<"$left"; then ok "without its grant, the account can't delete its client any more"; else bad "without its grant: $left"; fi
+  fi
   argo delete applications.argoproj.io tenancy-test-repo tenancy-test-unmapped --ignore-not-found >/dev/null
   argo delete appprojects.argoproj.io tenancy-test-unmapped --ignore-not-found >/dev/null
   argo delete secrets tenancy-test-unmapped --ignore-not-found >/dev/null
@@ -430,7 +491,8 @@ down() {
   argo patch configmap argocd-tls-certs-cm --type json -p "[{\"op\": \"remove\", \"path\": \"/data/$GIT_HOST\"}]" >/dev/null 2>&1 || true
   left="$({ kubectl get namespaces -l "$LABEL in ($A,$B)" -o name
     kubectl get roles,rolebindings,secrets,applications.argoproj.io,applicationsets.argoproj.io,appprojects.argoproj.io -A -l "$LABEL in ($A,$B)" -o name
-    [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A" --ignore-not-found -o name
+    [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A-client" "$A-old" --ignore-not-found -o name
+    kubectl get validatingadmissionpolicies,validatingadmissionpolicybindings -l "$LABEL in ($A,$B)" -o name
     [[ -z "$KAFKA" ]] || kubectl -n kafka get kafkatopics.kafka.strimzi.io "${PA%-}.ok" --ignore-not-found -o name; } | paste -sd' ' -)"
   if [[ -z "$left" ]]; then ok "clean-tenant.sh left nothing of the two tenants"; else bad "still there: $left"; fi
 }
@@ -439,6 +501,7 @@ checks() {
   echo "--- what the tenant tries through its repo"
   unit_checks
   other_checks
+  database_checks
   platform_checks
   clean_checks
   echo; echo "$PASSED ok, $FAILED failed"

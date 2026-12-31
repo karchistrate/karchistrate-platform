@@ -6,12 +6,16 @@
   check-tenants.py test
       The examples in infrastructure/schemas/v1alpha1/examples: <environment>/tenants has to pass, and each file in
       invalid/ has to fail for the one reason in its line `# expect:`
+  check-tenants.py contract
+      What the last tag of the contract (contract-*) allowed is allowed still: its examples pass, and no kind is gone. If the
+      schema or the kinds changed since, infrastructure/charts/platform-tenant/files/contract.yaml has a new version
 
 It checks each document against the JSON Schema, and what a schema can't say: names within the tenant's own
 prefixes, no prefix of another tenant, and none that the platform uses itself. The same for the tenant's name: its
 Applications are <tenant>-<unit>, next to kind-kafka-topics and tenant-<tenant>-base.
 
-Needs helm, which validates the schema, and yq, like deploy-argo-cd.sh. CI runs the test (.github/workflows/tenants.yml).
+Needs helm, which validates the schema, and yq, like deploy-argo-cd.sh. CI runs the last two (.github/workflows/tenants.yml).
+`contract` also needs git, with the tags.
 """
 import glob
 import json
@@ -25,6 +29,10 @@ import tempfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 SCHEMA = f"{ROOT}/infrastructure/schemas/v1alpha1/tenant.json"
 EXAMPLES = f"{ROOT}/infrastructure/schemas/v1alpha1/examples"
+KINDS = f"{ROOT}/infrastructure/charts/platform-tenant/files/kinds.yaml"
+CONTRACT = f"{ROOT}/infrastructure/charts/platform-tenant/files/contract.yaml"
+# A client gets into Kafka with its own name, so for Kafka a client and a user of the same name are one.
+SAME_NAMES = {"kafka.users": ("kafka.users", "keycloak.clients"), "keycloak.clients": ("keycloak.clients", "kafka.users")}
 # Not the name of a product, a namespace or a host today, but the platform's all the same.
 RESERVED = {"default", "karchistrate", "kube", "openshift", "platform", "tenant"}
 # What the names of Applications begin with that aren't a tenant's: the platform's, and the examples of karchistrate-workloads.
@@ -123,9 +131,9 @@ def rules(document, others, platform):
             if taken:
                 yield f"{grant}: {prefix} belongs to the platform ({', '.join(taken[:3])})"
             for other in others:
-                for theirs in prefixes(other["spec"]["grants"])[grant]:
-                    if overlap(prefix, theirs):
-                        yield f"{grant}: {prefix} overlaps with {theirs} of the tenant {other['metadata']['name']}"
+                found = [(theirs, where) for where in SAME_NAMES.get(grant, (grant,)) for theirs in prefixes(other["spec"]["grants"])[where] if overlap(prefix, theirs)]
+                for theirs, where in found[:1]:
+                    yield f"{grant}: {prefix} overlaps with {theirs}{'' if where == grant else f' ({where})'} of the tenant {other['metadata']['name']}"
 
 
 def check(paths, chart, platform, neighbours=()):
@@ -183,11 +191,59 @@ def test(chart, platform):
     if not paths:
         print("FAIL no invalid example")
         bad = True
+
+    def tenant(name, **grants):
+        return {"metadata": {"name": name}, "spec": {"grants": {"namespaces": {"prefixes": [f"{name}-"], "names": [{"name": f"{name}-shop"}]}, **grants}}}
+    problems = list(rules(tenant("acme", keycloak={"clients": ["globex-"]}), [tenant("globex", kafka={"users": ["globex-"]})], platform))
+    if problems == ["keycloak.clients: globex- overlaps with globex- (kafka.users) of the tenant globex"]:
+        print(f"OK   a client with the name of a Kafka user is refused: {problems[0]}")
+    else:
+        print(f"FAIL a client with the name of a Kafka user: got {problems}")
+        bad = True
+    return bad
+
+
+def contract(chart, platform):
+    def git(*args):
+        out = subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, check=False)
+        return out.stdout if not out.returncode else ""
+
+    def kinds(text):
+        lists = json.loads(subprocess.run(["yq", "-o", "json", "."], input=text, capture_output=True, text=True, check=True).stdout)
+        return {(where, group, kind) for where, groups in lists.items() for group, names in groups.items() for kind in names or {}}
+
+    with open(CONTRACT, encoding="utf-8") as file:
+        version = re.search(r"^version: (\S+)$", file.read(), re.M)[1]
+    tag = (git("tag", "--list", "contract-*", "--merged", "HEAD", "--sort=-version:refname").split() or [""])[0]
+    if not tag:
+        print(f"OK   there is no tag of the contract yet. The first one will be contract-{version}")
+        return False
+    bad = False
+    for environment in ("kind", "dev"):
+        folder = f"{chart}/{tag}/{environment}"
+        for path in git("ls-tree", "-r", "--name-only", tag, "--", f"infrastructure/schemas/v1alpha1/examples/{environment}/tenants").split():
+            where = f"{folder}/{path.split('/tenants/', 1)[1]}"
+            os.makedirs(os.path.dirname(where), exist_ok=True)
+            with open(where, "w", encoding="utf-8") as file:
+                file.write(git("show", f"{tag}:{path}"))
+        failed, valid = tenants(environment, folder, chart, platform)
+        bad |= failed or not valid
+    with open(KINDS, encoding="utf-8") as file:
+        gone = kinds(git("show", f"{tag}:{os.path.relpath(KINDS, ROOT)}")) - kinds(file.read())
+    for item in sorted(gone):
+        print(f"FAIL {' '.join(item)} was allowed in {tag}. Taking it away needs a new apiVersion (docs/adr/0014, point 12)")
+        bad = True
+    changed = git("diff", "--name-only", tag, "--", os.path.relpath(SCHEMA, ROOT), os.path.relpath(KINDS, ROOT)).split()
+    if changed and tag == f"contract-{version}":
+        print(f"FAIL {', '.join(changed)} changed since {tag}, so the contract needs a new version in {os.path.relpath(CONTRACT, ROOT)}")
+        bad = True
+    if not bad:
+        print(f"OK   what {tag} allowed is allowed still. This is {version}")
     return bad
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] != ["test"] and (len(sys.argv) != 3 or sys.argv[1] not in ("kind", "dev", "prod")):
+    if sys.argv[1:] not in (["test"], ["contract"]) and (len(sys.argv) != 3 or sys.argv[1] not in ("kind", "dev", "prod")):
         sys.exit(__doc__)
     if len(sys.argv) == 3 and not os.path.isdir(sys.argv[2]):
         sys.exit(f"{sys.argv[2]} is no folder")
@@ -200,5 +256,5 @@ if __name__ == "__main__":
         if len(sys.argv) == 3:
             result = tenants(sys.argv[1], sys.argv[2].rstrip("/"), chart_, names_)[0]
         else:
-            result = test(chart_, names_)
+            result = {"test": test, "contract": contract}[sys.argv[1]](chart_, names_)
     sys.exit(1 if result else 0)

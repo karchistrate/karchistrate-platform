@@ -6,5 +6,10 @@ destinationServer: https://kubernetes.default.svc
 products: []
 # The spec of the WorkerPool for each namespace with agents, without replicas and account. Empty if kagent isn't deployed.
 workerPool: {}
+# Of the installation's settings, for the policies: the domain of its hostnames, and the registry of its images.
+domain: ""
+registry: ""
+# Where Substrate keeps the snapshots of agents: gs://<bucket>/. Each namespace has a folder in it.
+snapshots: ""
 # The tenant document (infrastructure/schemas/v1alpha1/tenant.json), checked by check-tenants.py.
 tenant: {}

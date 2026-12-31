@@ -14,6 +14,8 @@ root Application (bootstrap/values.yaml), so no tenant can hold up the platform.
 {{- if and (has "kagent" $products) (include "tenantNamespaces" (dict "root" $root "run" "agents") | fromJsonArray) }}
 {{-   $workerPool = include "workerPool" $root | fromYaml }}
 {{- end }}
+{{- $snapshots := "" }}
+{{- if $root.Values.tenants }}{{ $snapshots = include "snapshots" $root }}{{ end }}
 {{- range $tenant := $root.Values.tenants }}
 {{- range $part, $wave := dict "base" "-100" "delivery" "100" }}
 ---
@@ -41,6 +43,9 @@ spec:
         part: {{ $part }}
         environment: {{ $root.Values.environment }}
         products: {{ $products | toJson }}
+        domain: {{ $root.Values.settings.domain | quote }}
+        registry: {{ $root.Values.settings.registry | quote }}
+        snapshots: {{ $snapshots | quote }}
         {{- if and $workerPool (eq $part "delivery") }}
         workerPool:
           {{- toYaml $workerPool | nindent 10 }}
@@ -116,4 +121,17 @@ upgrade of Substrate changes one file. As YAML.
 {{- end }}
 {{- if not $spec }}{{ fail (printf "%s has no WorkerPool" $path) }}{{ end }}
 {{- omit $spec "template" "replicas" | toYaml }}
+{{- end }}
+
+{{- /*
+Where Substrate keeps the snapshots of agents: the location of the environment's own Harness without its folder, for the
+policy that keeps those of a tenant in the folder of its namespace.
+*/ -}}
+{{- define "snapshots" -}}
+{{- $path := printf "%s/kagent/manifests/runtime/harness.yaml" .Values.environment }}
+{{- $location := "" }}
+{{- range regexSplit "(?m)^---.*$" (include "fill" (dict "root" . "path" $path)) -1 }}
+{{-   with fromYaml . }}{{ if eq (.kind | default "") "Harness" }}{{ $location = .spec.substrate.snapshotPolicy.location }}{{ end }}{{ end }}
+{{- end }}
+{{- regexFind "^[a-z0-9]+://[^/]+/" $location | required (printf "%s has no Harness with a snapshot location" $path) }}
 {{- end }}

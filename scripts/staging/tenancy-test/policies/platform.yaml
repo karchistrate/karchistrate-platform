@@ -1,0 +1,41 @@
+- case: a workload without the label
+  as: acme
+  object: &deployment {apiVersion: apps/v1, kind: Deployment, metadata: {name: nolabel, namespace: acme-shop}, spec: {replicas: 0, selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]}}}}
+  refused: "The Deployment nolabel needs the label app.kubernetes.io/name"
+- case: an operator's workload without the label
+  as: system:serviceaccount:strimzi-system:strimzi-cluster-operator
+  object: {<<: *deployment, metadata: {name: operators, namespace: acme-lake}}
+- case: its own object with the label of the platform's
+  as: acme
+  object: {apiVersion: v1, kind: ConfigMap, metadata: {name: forged, namespace: acme-shop, labels: {app.kubernetes.io/part-of: platform-tenant}}}
+  refused: has a label of the platform's own objects
+- case: a pod of the tenant opens the platform's network rules
+  as: pod:acme-shop
+  operation: update
+  live: true
+  old: &baseline {apiVersion: networking.k8s.io/v1, kind: NetworkPolicy, metadata: {name: platform-baseline-open, namespace: acme-shop, labels: {app.kubernetes.io/part-of: platform-tenant, platform.karchistrate.dev/tenant: acme}}, spec: {podSelector: {}, policyTypes: [Ingress]}}
+  object: {<<: *baseline, spec: {podSelector: {}, policyTypes: [Ingress], ingress: [{}]}}
+  refused: has a label of the platform's own objects
+- case: take the label away from them
+  as: acme
+  operation: update
+  old: {<<: *baseline, metadata: {name: platform-baseline-label, namespace: acme-shop, labels: {app.kubernetes.io/part-of: platform-tenant, platform.karchistrate.dev/tenant: acme}}}
+  object: {<<: *baseline, metadata: {name: platform-baseline-label, namespace: acme-shop, labels: {a: b}}}
+  refused: has a label of the platform's own objects
+- case: delete them
+  as: acme
+  operation: delete
+  old: {<<: *baseline, metadata: {name: platform-baseline-gone, namespace: acme-shop, labels: {app.kubernetes.io/part-of: platform-tenant, platform.karchistrate.dev/tenant: acme}}}
+  refused: has a label of the platform's own objects
+- case: the platform changes them
+  as: system:serviceaccount:argocd:argocd-application-controller
+  operation: update
+  old: {<<: *baseline, metadata: {name: platform-baseline-own, namespace: acme-shop, labels: {app.kubernetes.io/part-of: platform-tenant, platform.karchistrate.dev/tenant: acme}}}
+  object: {<<: *baseline, metadata: {name: platform-baseline-own, namespace: acme-shop, labels: {app.kubernetes.io/part-of: platform-tenant, platform.karchistrate.dev/tenant: acme}}, spec: {podSelector: {}, policyTypes: [Ingress, Egress]}}
+- case: rights for everybody
+  as: acme
+  object: &binding {apiVersion: rbac.authorization.k8s.io/v1, kind: RoleBinding, metadata: {name: everybody, namespace: acme-shop}, roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tenant-deployer}, subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: "system:unauthenticated"}]}
+  refused: may not give rights to everybody
+- case: rights for its own pods
+  as: acme
+  object: {<<: *binding, metadata: {name: own, namespace: acme-shop}, subjects: [{kind: ServiceAccount, name: default, namespace: acme-shop}]}

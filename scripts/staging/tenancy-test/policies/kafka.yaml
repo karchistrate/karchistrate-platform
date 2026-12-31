@@ -1,0 +1,132 @@
+- case: a topic of its own
+  as: acme
+  object: &topic {apiVersion: kafka.strimzi.io/v1, kind: KafkaTopic, metadata: {name: acme.orders, namespace: kafka}, spec: {partitions: 1, replicas: 1}}
+- case: a topic with its second prefix
+  as: globex
+  object: {<<: *topic, metadata: {name: globex-old.orders, namespace: kafka}}
+- case: a topic of its own under another name of its own
+  as: acme
+  object: {<<: *topic, metadata: {name: acme.alias, namespace: kafka}, spec: {partitions: 1, replicas: 1, topicName: acme.orders.v2}}
+- case: a topic of the neighbour
+  as: acme
+  object: {<<: *topic, metadata: {name: globex.orders, namespace: kafka}}
+  refused: "KafkaTopic globex.orders isn't one of the tenant acme: the grant kafka.prefixes has only acme."
+- case: a prefix that only looks like its own
+  as: acme
+  object: {<<: *topic, metadata: {name: acmecorp.orders, namespace: kafka}}
+  refused: grant kafka.prefixes
+- case: its own name for a topic of the neighbour
+  as: acme
+  object: {<<: *topic, metadata: {name: acme.trick, namespace: kafka}, spec: {partitions: 1, replicas: 1, topicName: globex.orders}}
+  refused: "stands for another topic (spec.topicName: globex.orders)"
+- case: a tenant without the grant
+  as: umbrella
+  object: {<<: *topic, metadata: {name: umbrella.orders, namespace: kafka}}
+  refused: it has no grant kafka
+- case: the platform's own topic
+  as: system:serviceaccount:argocd:argocd-application-controller
+  object: {<<: *topic, metadata: {name: app-events, namespace: kafka}}
+- case: the operator's own account
+  as: system:serviceaccount:kafka:kafka-entity-operator
+  object: {<<: *topic, metadata: {name: rag-documents, namespace: kafka}}
+- case: change its own topic
+  as: acme
+  operation: update
+  old: {<<: *topic, metadata: {name: acme.change, namespace: kafka}}
+  object: {<<: *topic, metadata: {name: acme.change, namespace: kafka}, spec: {partitions: 2, replicas: 1}}
+- case: change a topic of the neighbour
+  as: acme
+  operation: update
+  old: {<<: *topic, metadata: {name: globex.change, namespace: kafka}}
+  object: {<<: *topic, metadata: {name: globex.change, namespace: kafka}, spec: {partitions: 2, replicas: 1}}
+  refused: grant kafka.prefixes
+- case: point its own topic to one of the neighbour
+  as: acme
+  operation: update
+  old: {<<: *topic, metadata: {name: acme.move, namespace: kafka}}
+  object: {<<: *topic, metadata: {name: acme.move, namespace: kafka}, spec: {partitions: 1, replicas: 1, topicName: globex.move}}
+  refused: stands for another topic
+- case: point a stolen topic back to its own
+  as: acme
+  operation: update
+  old: {<<: *topic, metadata: {name: acme.back, namespace: kafka}, spec: {partitions: 1, replicas: 1, topicName: globex.back}}
+  object: {<<: *topic, metadata: {name: acme.back, namespace: kafka}, spec: {partitions: 1, replicas: 1}}
+  refused: stands for another topic
+- case: delete its own topic
+  as: acme
+  operation: delete
+  old: {<<: *topic, metadata: {name: acme.gone, namespace: kafka}}
+- case: delete a topic of the neighbour
+  as: acme
+  operation: delete
+  old: {<<: *topic, metadata: {name: globex.gone, namespace: kafka}}
+  refused: grant kafka.prefixes
+- case: delete a topic of the platform
+  as: globex
+  operation: delete
+  old: {<<: *topic, metadata: {name: app-events-2, namespace: kafka}}
+  refused: grant kafka.prefixes
+- case: the platform deletes its own topic
+  as: system:serviceaccount:argocd:argocd-application-controller
+  operation: delete
+  old: {<<: *topic, metadata: {name: app-events-3, namespace: kafka}}
+
+- case: a user with its rights
+  as: acme
+  object: &user
+    apiVersion: kafka.strimzi.io/v1
+    kind: KafkaUser
+    metadata: {name: acme-shop, namespace: kafka}
+    spec:
+      authorization:
+        type: simple
+        acls:
+          - {resource: {type: topic, name: acme., patternType: prefix}, operations: [Read, Write, Describe]}
+          - {resource: {type: group, name: acme.shop, patternType: literal}, operations: [Read]}
+          - {resource: {type: transactionalId, name: acme.tx, patternType: prefix}, operations: [Write, Describe]}
+          - {resource: {type: cluster}, operations: [Describe]}
+- case: a user without ACLs
+  as: acme
+  object: {<<: *user, metadata: {name: acme-none, namespace: kafka}, spec: {}}
+- case: a user of the neighbour
+  as: acme
+  object: {<<: *user, metadata: {name: globex-shop, namespace: kafka}, spec: {}}
+  refused: grant kafka.users has only acme-
+- case: rights on every topic
+  as: acme
+  object: {<<: *user, metadata: {name: acme-all, namespace: kafka}, spec: {authorization: {type: simple, acls: [{resource: {type: topic, name: "*", patternType: literal}, operations: [Read]}]}}}
+  refused: "An ACL is for the topic *"
+- case: a prefix that is wider than its own
+  as: acme
+  object: {<<: *user, metadata: {name: acme-wide, namespace: kafka}, spec: {authorization: {type: simple, acls: [{resource: {type: topic, name: acme, patternType: prefix}, operations: [Read]}]}}}
+  refused: "An ACL is for the topic acme,"
+- case: a consumer group of the neighbour
+  as: acme
+  object: {<<: *user, metadata: {name: acme-group, namespace: kafka}, spec: {authorization: {type: simple, acls: [{resource: {type: group, name: globex.shop, patternType: literal}, operations: [Read]}]}}}
+  refused: "An ACL is for the group globex.shop"
+- case: an operation that isn't granted
+  as: globex
+  object: {<<: *user, metadata: {name: globex-write, namespace: kafka}, spec: {authorization: {type: simple, acls: [{resource: {type: topic, name: globex.a, patternType: literal}, operations: [Read, Write]}]}}}
+  refused: "An ACL allows Write, and the grant kafka.operations has only Read"
+- case: every operation
+  as: acme
+  object: {<<: *user, metadata: {name: acme-ops, namespace: kafka}, spec: {authorization: {type: simple, acls: [{resource: {type: topic, name: acme.a, patternType: literal}, operations: [All]}]}}}
+  refused: "An ACL allows All"
+- case: change the whole cluster
+  as: acme
+  object: {<<: *user, metadata: {name: acme-cluster, namespace: kafka}, spec: {authorization: {type: simple, acls: [{resource: {type: cluster}, operations: [Alter]}]}}}
+  refused: "An ACL allows Alter on the whole cluster"
+- case: the password of somebody else
+  as: acme
+  object: {<<: *user, metadata: {name: acme-password, namespace: kafka}, spec: {authentication: {type: scram-sha-512, password: {valueFrom: {secretKeyRef: {name: kafka-app, key: password}}}}}}
+  refused: may not come from a Secret of somebody else
+- case: give a user more rights
+  as: globex
+  operation: update
+  old: {<<: *user, metadata: {name: globex-more, namespace: kafka}, spec: {}}
+  object: {<<: *user, metadata: {name: globex-more, namespace: kafka}, spec: {authorization: {type: simple, acls: [{resource: {type: topic, name: acme.orders, patternType: literal}, operations: [Read]}]}}}
+  refused: "An ACL is for the topic acme.orders"
+- case: delete a user that has more rights than the grant allows now
+  as: globex
+  operation: delete
+  old: {<<: *user, metadata: {name: globex-old, namespace: kafka}, spec: {authorization: {type: simple, acls: [{resource: {type: topic, name: globex.a, patternType: literal}, operations: [Write]}]}}}

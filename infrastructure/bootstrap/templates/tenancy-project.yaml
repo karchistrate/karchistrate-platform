@@ -32,7 +32,10 @@ spec:
   {{- include "bootstrap.controllerAccount" . | nindent 2 }}
   clusterResourceWhitelist:
     - {group: "", kind: Namespace}
+    - {group: admissionregistration.k8s.io, kind: ValidatingAdmissionPolicy}
+    - {group: admissionregistration.k8s.io, kind: ValidatingAdmissionPolicyBinding}
   namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
     - {group: "", kind: LimitRange}
     - {group: "", kind: ResourceQuota}
     - {group: "", kind: ServiceAccount}

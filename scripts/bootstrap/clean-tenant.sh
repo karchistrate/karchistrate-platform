@@ -6,6 +6,9 @@
 # This is the second step, on purpose. It shows what it will delete, and asks. THERE IS NO WAY BACK: back up first.
 #
 # Usage:
+#   scripts/bootstrap/clean-tenant.sh confirm <namespace> <kind>/<name>
+#       One database, its backup schedule, its volume or the ObjectStore of its backups (cluster/ledger-db). Without this,
+#       the platform refuses to delete it, also for an administrator. First take its file out of the tenant's repo.
 #   scripts/bootstrap/clean-tenant.sh unit <tenant> <unit>
 #       An Application of the tenant with everything that it made, also topics and clients in namespaces of products.
 #       First take its folder out of the tenant's repo, or it comes back.
@@ -13,11 +16,17 @@
 #       A namespace of a tenant with everything in it. First clean its units, take it out of the tenant's document, and
 #       run deploy-argo-cd.sh.
 #   scripts/bootstrap/clean-tenant.sh tenant <tenant>
-#       All of the tenant: its units, namespaces, rights and project, and its account last, because Argo CD deletes with
-#       it. First take its document out of the configuration repo, and run deploy-argo-cd.sh.
+#       All of the tenant: its units, namespaces, rights, project, account and policies. The account goes after the units,
+#       because Argo CD deletes with it. First take its document out of the configuration repo, and run deploy-argo-cd.sh.
 #
 # To stop a tenant at once, without deleting its data, take away its document and run deploy-argo-cd.sh. Then:
 #   kubectl delete namespace tenant-<tenant>
+#
+# Without this script, for example while Argo CD doesn't work, an administrator confirms a deletion like this:
+#   kubectl -n <namespace> annotate <kind>/<name> platform.karchistrate.dev/confirm-delete=<name>
+#   kubectl -n <namespace> delete <kind>/<name>
+# In an emergency, the group karchistrate:break-glass needs no confirmation:
+#   kubectl --as="$USER" --as-group=karchistrate:break-glass --as-group=system:masters -n <namespace> delete <kind>/<name>
 #
 # Uses KUBECONFIG and its current context, which it shows. --yes: don't ask (scripts/staging/tenancy-test.sh).
 # Not deleted, because the platform doesn't make them yet (step 1.4b): buckets, roles in OpenSearch.
@@ -29,6 +38,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../lib/tenants.sh"
 TIMEOUT="${CLEAN_TIMEOUT:-600}"
 FINALIZER=resources-finalizer.argocd.argoproj.io
+CONFIRM=platform.karchistrate.dev/confirm-delete
 
 usage() { sed -n '/^# Usage:/,/^# To stop/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
 die() { echo "Error: $*" >&2; exit 1; }
@@ -68,12 +78,43 @@ in_repo() {
     rm -rf "$dir"
   }
 }
-# <Application>...: delete them with all that they made, and wait.
+# An object of kubectl as JSON: does the policy "databases" protect it? (charts/platform-tenant/templates/_policies-tenant.tpl)
+protected() {
+  jq -e '(.apiVersion | split("/")[0]) as $group | [$group, .kind] | . == ["postgresql.cnpg.io", "Cluster"] or . == ["postgresql.cnpg.io", "ScheduledBackup"]
+    or . == ["postgresql.cnpg.io", "Backup"] or . == ["barmancloud.cnpg.io", "ObjectStore"]' >/dev/null <<<"$1" \
+    || jq -e '.kind == "PersistentVolumeClaim" and .metadata.labels["cnpg.io/cluster"]' >/dev/null <<<"$1"
+}
+# <Application>: "<namespace> <kind>.<group> <name>" of each object that it made and that is still there. What it only names, but
+# what belongs to another one, isn't in the list: Argo CD writes the owner on each object.
+own_objects() {
+  local namespace resource name
+  application "$1" | jq -r '.status.resources // [] | .[] | select(.namespace) | "\(.namespace) \(.kind)\(if .group then ".\(.version).\(.group)" else "" end) \(.name)"' \
+    | while read -r namespace resource name; do
+      # Also a kind that this cluster doesn't have, or something without a namespace, can be in the list: nothing came of it.
+      { kubectl -n "$namespace" get "$resource" "$name" --ignore-not-found -o json </dev/null 2>/dev/null || true; } \
+        | jq -r --arg app "$1:" --arg resource "$resource" 'select(.metadata.annotations["argocd.argoproj.io/tracking-id"] // "" | startswith($app))
+          | "\(.metadata.namespace) \($resource) \(.metadata.name)"'
+    done
+}
+# <Application>...: delete them with all that they made, and wait. Somebody has confirmed it before.
 delete_with_objects() {
-  local app deadline=$((SECONDS + TIMEOUT))
+  local app namespace resource name objects deadline=$((SECONDS + TIMEOUT))
   for app in "$@"; do
+    objects="$(own_objects "$app")"
+    # Argo CD deletes as the tenant's account, which may not delete a database without this.
+    while read -r namespace resource name; do
+      if [[ -n "$name" ]] && protected "$(kubectl -n "$namespace" get "$resource" "$name" -o json </dev/null)"; then
+        kubectl -n "$namespace" annotate --overwrite "$resource" "$name" "$CONFIRM=$name" </dev/null >/dev/null
+      fi
+    done <<<"$objects"
     argo patch applications.argoproj.io "$app" --type merge -p "{\"metadata\": {\"finalizers\": [\"$FINALIZER\"]}, \"operation\": null}" >/dev/null
     argo delete applications.argoproj.io "$app" --wait=false >/dev/null
+    # In a namespace that all tenants share, the account may only delete what its grants still have. So this does it.
+    while read -r namespace resource name; do
+      if [[ -n "$name" && -z "$(kubectl get namespace "$namespace" -o json </dev/null | jq -r --arg key "$TENANT_LABEL" '.metadata.labels[$key] // ""')" ]]; then
+        kubectl -n "$namespace" delete "$resource" "$name" --ignore-not-found --wait=false </dev/null >/dev/null
+      fi
+    done <<<"$objects"
   done
   for app in "$@"; do
     until [[ -z "$(argo get applications.argoproj.io "$app" --ignore-not-found -o json | jq -r 'select(.metadata.deletionTimestamp) | .metadata.name')" ]]; do
@@ -98,7 +139,46 @@ delete_namespaces() { [[ $# -eq 0 ]] || kubectl delete namespace "$@" --timeout=
 # <tenant>: its Applications, without the platform's two.
 units() { argo get applications.argoproj.io -l "$TENANT_LABEL=$1" -o json | jq -r --arg base "tenant-$1-" '.items[].metadata.name | select(startswith($base) | not)'; }
 
+# <tenant>: its policies and their bindings.
+policies() { kubectl get validatingadmissionpolicybindings,validatingadmissionpolicies -l "$TENANT_LABEL=$1" -o name; }
+
 case "${1:-}:$#" in
+  confirm:3)
+    namespace="$2" name="${3#*/}" kind="${3%%/*}"
+    [[ "$3" == */* ]] || usage
+    # `cluster` can be something else, too: the full names of what is protected.
+    case "$(tr '[:upper:]' '[:lower:]' <<<"$kind")" in
+      cluster | clusters | cluster.*) kind=clusters.postgresql.cnpg.io ;;
+      scheduledbackup | scheduledbackups | scheduledbackup.*) kind=scheduledbackups.postgresql.cnpg.io ;;
+      backup | backups | backup.*) kind=backups.postgresql.cnpg.io ;;
+      objectstore | objectstores | objectstore.*) kind=objectstores.barmancloud.cnpg.io ;;
+      persistentvolumeclaim | persistentvolumeclaims | pvc) kind=persistentvolumeclaims ;;
+      *) die "$kind needs no confirmation: only cluster, scheduledbackup, backup, objectstore, and persistentvolumeclaim of a database." ;;
+    esac
+    tenant="$(kubectl get namespace "$namespace" -o json | jq -r --arg key "$TENANT_LABEL" '.metadata.labels[$key] // ""')"
+    [[ -n "$tenant" ]] || die "$namespace isn't a namespace of a tenant, so nothing in it needs a confirmation."
+    object="$(kubectl -n "$namespace" get "$kind" "$name" -o json)"
+    protected "$object" || die "$3 doesn't belong to a database, so it needs no confirmation."
+    app="$(jq -r '.metadata.annotations["argocd.argoproj.io/tracking-id"] // "" | split(":")[0]' <<<"$object")"
+    if [[ -n "$app" && -n "$(application "$app")" ]]; then
+      argo annotate --overwrite applications.argoproj.io "$app" argocd.argoproj.io/refresh=normal >/dev/null
+      for _ in $(seq 1 30); do
+        [[ -n "$(application "$app" | jq -r '.metadata.annotations["argocd.argoproj.io/refresh"] // ""')" ]] || break
+        sleep 1
+      done
+      application "$app" | jq -e --arg kind "$(jq -r .kind <<<"$object")" --arg name "$name" --arg namespace "$namespace" \
+        'any(.status.resources[]?; .kind == $kind and .name == $name and .namespace == $namespace and .requiresPruning)' >/dev/null \
+        || die "$3 is still in the repo of $tenant (Application $app), so it would come back, empty. Take its file out first."
+    fi
+    echo "This deletes $3 in $namespace, of the tenant $tenant:"
+    jq -r '"      since \(.metadata.creationTimestamp)", (.status.phase // empty | "      \(.)"),
+      (.spec.storage.size // empty | "      storage: \(.)"), (.spec.configuration.destinationPath // empty | "      backups in \(.), which stay there")' <<<"$object"
+    [[ "$kind" != clusters.* ]] || echo "      with its volumes: $(kubectl -n "$namespace" get persistentvolumeclaims -l "cnpg.io/cluster=$name" -o json | jq -r '[.items[].metadata.name] | join(", ")')"
+    confirm "$name"
+    kubectl -n "$namespace" annotate --overwrite "$kind" "$name" "$CONFIRM=$name" >/dev/null
+    kubectl -n "$namespace" delete "$kind" "$name" --ignore-not-found --timeout="${TIMEOUT}s"
+    echo "Done."
+    ;;
   unit:3)
     tenant="$2" app="$2-$3"
     there="$(application "$app")"
@@ -144,7 +224,7 @@ case "${1:-}:$#" in
     if [[ ${#apps[@]} -gt 0 ]]; then
       kubectl get namespace "tenant-$tenant" >/dev/null 2>&1 \
         || die "the account of $tenant is gone, but it still has units, and Argo CD can't delete without it. Put the document back, run deploy-argo-cd.sh, and take it away again."
-    elif [[ ${#namespaces[@]} -eq 0 ]] && ! kubectl get namespace "tenant-$tenant" >/dev/null 2>&1; then
+    elif [[ ${#namespaces[@]} -eq 0 && -z "$(policies "$tenant")" ]] && ! kubectl get namespace "tenant-$tenant" >/dev/null 2>&1; then
       die "there is nothing of a tenant $tenant."
     fi
     echo "This deletes the tenant $tenant, with its data:"
@@ -152,7 +232,7 @@ case "${1:-}:$#" in
       echo "  the unit $name, and all that it made:"; objects="$(application "$name" | made)"; echo "$objects"; sessions "$objects"
     done
     for name in ${namespaces[@]+"${namespaces[@]}"}; do echo "  the namespace $name:"; contents "$name"; done
-    echo "  and its ApplicationSet, project, rights, repository credentials, and last its account (tenant-$tenant)"
+    echo "  and its ApplicationSet, project, rights, repository credentials, its account (tenant-$tenant), and last its policies"
     confirm "$tenant"
     # What would make the rest again goes first, and leaves its objects: Applications without a finalizer.
     argo delete applications.argoproj.io "tenant-$tenant-delivery" "tenant-$tenant-base" --ignore-not-found
@@ -165,6 +245,8 @@ case "${1:-}:$#" in
     argo delete appprojects.argoproj.io "tenant-$tenant" --ignore-not-found
     argo delete secrets -l "$TENANT_LABEL=$tenant,argocd.argoproj.io/secret-type=repository" --ignore-not-found
     kubectl delete namespace "tenant-$tenant" --ignore-not-found --timeout="${TIMEOUT}s"
+    # They limit the account, so they go after it.
+    policies "$tenant" | while read -r name; do kubectl delete "$name" --ignore-not-found </dev/null; done
     echo "Done."
     ;;
   *) usage ;;

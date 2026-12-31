@@ -1,0 +1,14 @@
+# Only a namespace: no grant for Kafka or Keycloak.
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata: {name: umbrella}
+spec:
+  description: A dummy without grants
+  environment: kind
+  sources: [{repoURL: "https://example.test/umbrella/workloads.git", revision: main, units: ["apps/*"]}]
+  grants:
+    autonomy: A0
+    namespaces:
+      prefixes: [umbrella-]
+      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
+      names: [{name: umbrella-shop}]

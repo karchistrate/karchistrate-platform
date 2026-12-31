@@ -1,0 +1,16 @@
+# The neighbour: Kafka and Keycloak too, but no hostnames, no internet and no images of its own.
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata: {name: globex}
+spec:
+  description: A dummy next to acme
+  environment: kind
+  sources: [{repoURL: "https://example.test/globex/workloads.git", revision: main, units: ["apps/*"]}]
+  grants:
+    autonomy: A0
+    namespaces:
+      prefixes: [globex-]
+      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
+      names: [{name: globex-shop}, {name: globex-bot, runs: [agents]}]
+    kafka: {prefixes: [globex., globex-old.], users: [globex-], operations: [Read]}
+    keycloak: {clients: [globex-]}

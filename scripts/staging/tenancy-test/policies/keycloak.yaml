@@ -1,0 +1,91 @@
+- case: a client of its own
+  as: acme
+  object: &client
+    apiVersion: k8s.keycloak.org/v2alpha1
+    kind: KeycloakOIDCClient
+    metadata: {name: acme-shop, namespace: keycloak, annotations: {platform.karchistrate.dev/service-account-realm-roles: polaris-lakehouse-reader}}
+    spec:
+      keycloakCRName: keycloak
+      realm: platform
+      client:
+        displayName: Shop
+        enabled: true
+        appUrl: https://acme-shop.kind.example.test
+        auth: {method: client-secret, secretRef: {name: acme-shop-oidc-client, key: client-secret}}
+        loginFlows: [STANDARD, SERVICE_ACCOUNT]
+        redirectUris: ["https://acme-shop.kind.example.test/oauth2/callback", "https://shop.kind.example.test/*"]
+        webOrigins: ["+", "https://acme-shop.kind.example.test"]
+- case: a client without addresses
+  as: globex
+  object: {<<: *client, metadata: {name: globex-job, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, loginFlows: [SERVICE_ACCOUNT]}}}
+- case: a client of the platform
+  as: acme
+  object: {<<: *client, metadata: {name: argo-workflows, namespace: keycloak}}
+  refused: "The client argo-workflows isn't one of the tenant acme: the grant keycloak.clients has only acme-"
+- case: another realm
+  as: acme
+  object: {<<: *client, metadata: {name: acme-master, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: master, client: {enabled: true}}}
+  refused: has to be in the realm platform
+- case: a foreign redirect address
+  as: acme
+  object: {<<: *client, metadata: {name: acme-evil, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://evil.example.test/cb"]}}}
+  refused: "uses the address https://evil.example.test/cb, and the grant gateway.hostnames has only"
+- case: its own hostname as the user of a foreign one
+  as: acme
+  object: {<<: *client, metadata: {name: acme-at, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://acme-shop.kind.example.test@evil.example.test/"]}}}
+  refused: uses the address
+- case: its own hostname as the beginning of a foreign one
+  as: acme
+  object: {<<: *client, metadata: {name: acme-suffix, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://acme-shop.kind.example.test.evil.example.test/"]}}}
+  refused: uses the address
+- case: every redirect address
+  as: acme
+  object: {<<: *client, metadata: {name: acme-star, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["*"]}}}
+  refused: uses the address *
+- case: every web origin
+  as: acme
+  object: {<<: *client, metadata: {name: acme-origin, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, webOrigins: ["*"]}}}
+  refused: uses the address *
+- case: a redirect address without the grant gateway
+  as: globex
+  object: {<<: *client, metadata: {name: globex-web, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://globex-web.kind.example.test/"]}}}
+  refused: "has only https:// with: none"
+- case: a realm role by annotation
+  as: acme
+  object: {<<: *client, metadata: {name: acme-role, namespace: keycloak, annotations: {platform.karchistrate.dev/service-account-realm-roles: "polaris-lakehouse-reader, platform-admin"}}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true}}}
+  refused: "asks for the realm role platform-admin"
+- case: a realm role by field
+  as: acme
+  object: {<<: *client, metadata: {name: acme-role2, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, serviceAccountRoles: [platform-admin]}}}
+  refused: "asks for the realm role platform-admin"
+- case: the secret of another client
+  as: acme
+  object: {<<: *client, metadata: {name: acme-secret, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, auth: {method: client-secret, secretRef: {name: kafka-app-oidc-client, key: client-secret}}}}}
+  refused: may not be somebody else's
+- case: a tenant without the grant
+  as: umbrella
+  object: {<<: *client, metadata: {name: umbrella-web, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true}}}
+  refused: it has no grant keycloak
+- case: the platform's own client
+  as: system:serviceaccount:argocd:argocd-application-controller
+  object: {<<: *client, metadata: {name: kafka-app, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, redirectUris: ["https://workflows.argo.kind.example.test/cb"]}}}
+- case: change the redirect address of a client of the neighbour
+  as: globex
+  operation: update
+  old: {<<: *client, metadata: {name: acme-change, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true}}}
+  object: {<<: *client, metadata: {name: acme-change, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: false}}}
+  refused: grant keycloak.clients has only globex-
+- case: change its own client
+  as: acme
+  operation: update
+  old: {<<: *client, metadata: {name: acme-own, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true}}}
+  object: {<<: *client, metadata: {name: acme-own, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: false}}}
+- case: delete a client of the platform
+  as: acme
+  operation: delete
+  old: {<<: *client, metadata: {name: jaeger, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true}}}
+  refused: grant keycloak.clients
+- case: delete its own client
+  as: acme
+  operation: delete
+  old: {<<: *client, metadata: {name: acme-gone, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true}}}

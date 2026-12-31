@@ -1,0 +1,53 @@
+- case: rules for pods and namespaces
+  as: acme
+  object: &rule {apiVersion: networking.k8s.io/v1, kind: NetworkPolicy, metadata: {name: ok, namespace: acme-shop}, spec: {podSelector: {}, policyTypes: [Ingress, Egress], ingress: [{from: [{podSelector: {}}]}], egress: [{to: [{namespaceSelector: {}}], ports: [{port: 9093}]}]}}
+- case: the internet with the grant
+  as: acme
+  object: {<<: *rule, metadata: {name: internet, namespace: acme-shop}, spec: {podSelector: {}, policyTypes: [Egress], egress: [{to: [{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]}}], ports: [{port: 443}, {port: 8443}]}]}}
+- case: one public address with the grant
+  as: acme
+  object: {<<: *rule, metadata: {name: address, namespace: acme-shop}, spec: {podSelector: {}, policyTypes: [Egress], egress: [{to: [{ipBlock: {cidr: 140.82.112.0/20}}], ports: [{port: 443}]}]}}
+- case: the internet on another port
+  as: acme
+  object: {<<: *rule, metadata: {name: smtp, namespace: acme-shop}, spec: {podSelector: {}, policyTypes: [Egress], egress: [{to: [{ipBlock: {cidr: 140.82.112.0/20}}], ports: [{port: 25}]}]}}
+  refused: may only have the ports of the grant egress.origins
+- case: the internet with the private networks
+  as: acme
+  object: {<<: *rule, metadata: {name: private, namespace: acme-shop}, spec: {podSelector: {}, policyTypes: [Egress], egress: [{to: [{ipBlock: {cidr: 0.0.0.0/0}}], ports: [{port: 443}]}]}}
+  refused: leave out the private networks
+- case: the address where a cloud node gets its credentials
+  as: acme
+  object: {<<: *rule, metadata: {name: metadata, namespace: acme-shop}, spec: {podSelector: {}, policyTypes: [Egress], egress: [{to: [{ipBlock: {cidr: 169.254.169.254/32}}], ports: [{port: 443}]}]}}
+  refused: leave out the private networks
+- case: the internet without the grant
+  as: globex
+  object: {<<: *rule, metadata: {name: internet, namespace: globex-shop}, spec: {podSelector: {}, policyTypes: [Egress], egress: [{to: [{ipBlock: {cidr: 140.82.112.0/20}}], ports: [{port: 443}]}]}}
+  refused: needs the grant egress.origins, which this tenant doesn't have
+- case: everything open
+  as: acme
+  object: {<<: *rule, metadata: {name: open, namespace: acme-shop}, spec: {podSelector: {}, policyTypes: [Egress], egress: [{}]}}
+  refused: "An egress rule without `to` opens everything"
+- case: the platform's baseline
+  as: system:serviceaccount:argocd:argocd-application-controller
+  object: {<<: *rule, metadata: {name: platform-baseline-2, namespace: globex-shop, labels: {app.kubernetes.io/part-of: platform-tenant, platform.karchistrate.dev/tenant: globex}}, spec: {podSelector: {}, policyTypes: [Egress], egress: [{to: [{ipBlock: {cidr: 10.0.0.0/8}}], ports: [{port: 443}]}]}}
+- case: open a rule later
+  as: acme
+  operation: update
+  old: {<<: *rule, metadata: {name: later, namespace: acme-shop}}
+  object: {<<: *rule, metadata: {name: later, namespace: acme-shop}, spec: {podSelector: {}, policyTypes: [Egress], egress: [{}]}}
+  refused: opens everything
+- case: a Service
+  as: acme
+  object: &service {apiVersion: v1, kind: Service, metadata: {name: ok, namespace: acme-shop}, spec: {selector: {app: ok}, ports: [{port: 80}]}}
+- case: a Service that stands for one of the platform
+  as: acme
+  object: {<<: *service, metadata: {name: registry, namespace: acme-shop}, spec: {type: ExternalName, externalName: agentregistry.agentregistry.svc.cluster.local}}
+  refused: may not stand for another address
+- case: a Service that catches traffic of others
+  as: acme
+  object: {<<: *service, metadata: {name: catch, namespace: acme-shop}, spec: {ports: [{port: 443}], externalIPs: [140.82.112.3]}}
+  refused: may not take over addresses
+- case: a Service with a DNS name
+  as: acme
+  object: {<<: *service, metadata: {name: dns, namespace: acme-shop, annotations: {external-dns.alpha.kubernetes.io/hostname: iam.kind.example.test}}}
+  refused: can't ask for a DNS name
