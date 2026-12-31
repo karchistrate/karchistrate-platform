@@ -215,6 +215,10 @@ RAG material for the SDLC agents (§3.2, Phase E).
 **Pattern: "platform owns tenancy, tenants own delivery."** This is Argo CD's documented multi-tenancy model plus
 **sync impersonation** and **admission policies**.
 
+**Corrected in 1.1** ([ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md), proposed; it has the reasons and the trial). The first version had the tenants in this repo, one static
+`<env>-tenants.yaml` in the include list, and namespaces by prefix only. This repo is public and other people install it, the include list is gone since 1.0c, and
+kagent, Strimzi and Spark need the namespaces by name before they start.
+
 > **Terminology.** Throughout this plan, *tenant* means a **workload tenant**: a team or repo (e.g.
 > karchistrate-workloads) that delivers into **one** platform installation, within grants the platform owns. It is
 > **not** a paying customer. Offering the platform to customers as a SaaS (**customer tenancy**) is Phase S. Phase S
@@ -222,26 +226,33 @@ RAG material for the SDLC agents (§3.2, Phase E).
 
 ```mermaid
 flowchart LR
-  subgraph P[karchistrate-platform repo]
-    T[infrastructure/tenants/&lt;tenant&gt;/tenant.yaml<br/>grants: namespaces, kafka prefix, index pattern,<br/>keycloak roles, buckets, egress, autonomy ceiling]
-    AS[kind-tenants.yaml ApplicationSet<br/>added to include list ONCE]
-    POL[policies/ VAP guardrails<br/>schemas/ contract v1]
+  subgraph C[configuration repo of the installation, private]
+    T[tenants/&lt;tenant&gt;/tenant.yaml<br/>grants: namespaces, kafka prefix, index pattern,<br/>keycloak roles, buckets, egress, autonomy ceiling]
+  end
+  subgraph P[karchistrate-platform repo, no tenant]
+    ROOT[root chart<br/>infrastructure/environments]
+    POL[policies/ VAP guardrails<br/>schemas/ contract]
   end
   subgraph W[karchistrate-workloads repo]
-    U[apps/*, agents/*, mcp/*, services/*, workflows/*<br/>each with deploy/&lt;env&gt;/]
+    U[apps/*, agents/*, mcp/*, services/*, systems/*<br/>each with deploy/envs/&lt;env&gt;/]
   end
-  AS -- git files generator --> T
-  AS -- per tenant --> TC[tenant chart: namespaces, quotas, netpol baseline,<br/>AppProject tenant-x, impersonation SA + RBAC,<br/>VAP params]
-  AS -- matrix: tenant x git directories in tenant repo --> APPS[one Application per unit per env<br/>project = tenant-x, syncs AS tenant SA]
+  T -- deploy-argo-cd.sh: validated, into the values --> ROOT
+  ROOT -- before all products --> BASE[base: namespaces, quotas, netpol baseline,<br/>account tenant-x/deployer + RBAC]
+  ROOT -- after all products --> DEL[delivery: roles in product namespaces,<br/>AppProject tenant-x, ApplicationSet of the units]
+  ROOT -- names of the namespaces --> PROD[kagent, Substrate, Strimzi, Spark]
+  DEL -- git directories of the tenant repo --> APPS[one Application per unit per env<br/>project = tenant-x, syncs AS the tenant's account]
   APPS --> U
   POL -.enforced at admission.-> APPS
 ```
 
-* **One new static ApplicationSet** (`<env>-tenants.yaml`) goes into the include list **once**. After that, adding a
-  tenant is a file under `infrastructure/tenants/`, and adding a workload is a folder in the tenant's repo.
-  `bootstrap/values.yaml` stays platform-only, as you wanted.
-* The ApplicationSet hard-codes `project: tenant-{{name}}` from the **platform-side** tenant file. The workloads repo
+* **No tenant is in this repo, and none is the default.** An installation's tenants are in its configuration repo (since 1.0c, private), next to its
+  settings. This repo has the schema, the charts, the policies and an example that nothing deploys.
+* **A tenant or a grant is a change in the configuration repo and a run of `deploy-argo-cd.sh`,** like every setting. A workload is a folder in the tenant's repo;
+  a new unit also needs a line for its namespace in the tenant document. `bootstrap/values.yaml` stays platform-only, as you wanted.
+* The root chart renders the ApplicationSets of the tenants from a template. They hard-code `project: tenant-<name>`. The workloads repo
   can't choose its project, so it can't escalate.
+* **A namespace with agents has only agents.** Substrate's worker pod has nearly the rights of the node, and its image is a field of the `WorkerPool`. So the
+  platform creates the `WorkerPool`s, and MCP servers get a namespace of their own.
 * **AppProject `tenant-x`:** `sourceRepos` limited to the tenant's repos, destinations limited to the tenant's namespaces
   (plus narrow shared namespaces, below), `clusterResourceWhitelist: []` (as in the existing `keycloak-tenant` project),
   and `destinationServiceAccounts` (**sync impersonation**). Argo CD applies a tenant's manifests *as the tenant's
@@ -250,6 +261,7 @@ flowchart LR
   in `kafka`). The tenant SA gets a Role there for **only those kinds**, the same as the existing jaeger → `kgateway-system`
   pattern. A **ValidatingAdmissionPolicy** (VAP) enforces *names and contents* from the tenant's grants: topic prefix,
   ACLs only on its own topics, client-ID prefix, allowed redirect hosts, and service-account realm roles ⊆ granted roles.
+* **A broken tenant can't stop the platform:** nothing in the platform's waves waits for anything of a tenant.
 * **Alternative (D8):** "Applications/ApplicationSets in any namespace", where tenants ship their own ApplicationSets into
   `argocd-tenant-x`. That is more flexible but has more moving parts. Adopt it when a second human team exists.
 
@@ -257,12 +269,12 @@ flowchart LR
 | Concern | Lives in | Example |
 |---|---|---|
 | **Capability** (how Kafka/Keycloak/CNPG/OpenSearch are offered) | platform | the products themselves, plus golden-path charts published as OCI |
-| **Grant** (what a tenant *may* use) | platform `tenants/<t>/tenant.yaml` (🔒 human-reviewed) | `kafka.topicPrefix: wl.`, `opensearch.indexPattern: wl-*`, `keycloak.realmRoles: [...]`, `autonomy.max: A3` |
+| **Grant** (what a tenant *may* use) | the installation's configuration repo, `tenants/<t>/tenant.yaml` (🔒 human-reviewed); the schema is in the platform | `kafka.prefixes: [wl.]`, `opensearch.indexPatterns: [wl-*]`, `keycloak.realmRoles: [...]`, `autonomy: A3` |
 | **Claim** (what a workload *does* use) | workloads unit `deploy/` | a `KafkaTopic wl.sdlc.requests.v1`, a CNPG `Cluster`, a `KeycloakOIDCClient wl-ledger-ui` |
 | **Guardrail** (claim ⊆ grant; safe defaults) | platform `policies/` → VAP in cluster, and the same policies in workloads CI | deny a topic outside the prefix; deny deleting a CNPG Cluster without an approval annotation |
 
-This gives a human-in-the-loop point you can *see*: **raising a grant is a platform PR** (an agent may open it but never
-merge it). Everything inside a grant is self-service.
+This gives a human-in-the-loop point you can *see*: **raising a grant is a PR in the configuration repo** (an agent may open it but never
+merge it) and a run of `deploy-argo-cd.sh`. Everything inside a grant is self-service.
 
 **Platform refactors this requires (Phase 1).** Several platform integrations are currently imperative or keyed by
 namespace lists. They block tenant self-service:
@@ -625,7 +637,8 @@ spec:
   untrusted input and an exfiltration path.
 * **Enforcement layers:** existing AUTH.md layers 1–5, plus **admission** (VAP) and **approval-gated workflows**.
 * **Human-in-the-loop process:**
-  * CODEOWNERS on `agents/*/charter.yaml`, `mcp/*/mcp.yaml`, `.github/`, `policies/`, and the platform `tenants/`.
+  * CODEOWNERS on `agents/*/charter.yaml`, `mcp/*/mcp.yaml`, `.github/`, `policies/`, and `tenants/` in the
+    configuration repo.
     Rulesets make those paths **never auto-mergeable**.
   * Agents may *propose* charter or grant changes. Only you approve them.
   * Autonomy above A2 in any env, and anything in prod, requires your approval.
@@ -714,8 +727,8 @@ controller to act on it. **This plan does not do that.** `ModelPolicy`, `AgentCh
 
 | | Config document (this plan, ★ D31) | CRD (possible later) |
 |---|---|---|
-| Where it lives | Git only (workloads or platform repo) | the Kubernetes API (etcd) |
-| Who reads it | CI and the Rust `charter` compiler; the platform's tenant ApplicationSet (`Tenant`) | a controller watching the cluster |
+| Where it lives | Git only (the workloads repo; `Tenant`: the configuration repo) | the Kubernetes API (etcd) |
+| Who reads it | CI and the Rust `charter` compiler; `deploy-argo-cd.sh` and the platform's root chart (`Tenant`) | a controller watching the cluster |
 | Validated by | JSON Schema in `karchistrate-platform/infrastructure/schemas/` plus policy tests in CI | the CRD's `openAPIV3Schema` + admission |
 | What reaches the cluster | the **compiler's output**: ordinary kagent (`Agent`, `ModelConfig`, `RemoteMCPServer`, `EgressPolicy`), agentgateway (`AgentgatewayPolicy`, routes) and Kubernetes objects | the custom object itself |
 | Precedent | KRM-style tool config such as `kustomization.yaml` (`kustomize.config.k8s.io/v1beta1`) | Crossplane, kagent itself |
@@ -799,10 +812,10 @@ one and rendering dev in CI continuously. A short **proof of concept (1.0d)** th
 
 | Plan component | kind | dev/prod EKS | Ports cleanly? |
 |---|---|---|---|
-| Tenancy (Phase 1): tenant ApplicationSet, AppProjects, impersonation, VAPs | same | same (Kubernetes/Argo CD-native) | ✅ only `tenants/*` grants differ per env |
+| Tenancy (Phase 1): tenant ApplicationSet, AppProjects, impersonation, VAPs | same | same (Kubernetes/Argo CD-native) | ✅ expected; tried on kind only (1.1). One tenant document covers all environments |
 | Golden-path charts, charter compiler output | env overlay `kind` | env overlay `dev`/`prod` | ✅ if every chart ships all overlays (rule below) |
 | Object storage for workloads | RustFS + web-identity MAP | S3 + **EKS Pod Identity** (Terraform role per SA) | ✅ same SDK settings; the grant moves from `iam.yaml` to Terraform |
-| Secrets | in-cluster mock vault | AWS SM via `ClusterSecretStore` | ✅ ExternalSecret names stay the same; tenant prefix `karchistrate-<env>/tenants/<t>/*` |
+| Secrets | in-cluster mock vault | AWS SM via `ClusterSecretStore` | ✅ ExternalSecret names stay the same; tenant prefix `karchistrate-<env>/tenants/<t>/*`. ⚠ The platform's store needs `conditions` first: today any namespace can read every secret through it (1.1) |
 | Images | GHCR (multi-arch) | GHCR ★ or an ECR mirror (D64) | ✅ with GHCR; ⚠ ECR needs a mirror target (D.3) |
 | Hostnames / TLS / ingress | `*.kind.karchistrate.dev`, Let's Encrypt DNS-01, Cloudflare Tunnel | `*.dev.karchistrate.dev` delegated to Route 53, ACM or cert-manager, ALB/NLB, ExternalDNS | ✅ by design; Step 0.7 already plans the `aws.`/`dev.` delegation |
 | CNPG backups/restore | Barman → RustFS, `cnpg-backups.sh` generations | Barman → S3 (Pod Identity) | ⚠ Step 1.5 must produce one GitOps-native design for both; dev/prod have none today |
@@ -886,21 +899,21 @@ flowchart TB
 ### 3.1 karchistrate-platform (changes only; existing layout stays)
 ```
 infrastructure/
-  tenants/                      # NEW: one folder per tenant (platform-owned, 🔒 CODEOWNERS)
-    workloads/tenant.yaml       #   grants + repos + namespaces + autonomy ceiling
   charts/platform-tenant/       # NEW: tenant chart (namespaces, quotas, netpol baseline, AppProject, impersonation SA/RBAC, VAP params)
   charts/golden-path/           # NEW: platform-app, platform-agent, platform-mcp, platform-db (published to GHCR OCI, semver)
   policies/                     # NEW: VAP/MAP guardrails + tests (kyverno CLI in CI)
-  schemas/v1alpha1/             # NEW: JSON Schemas for the config documents (Tenant, AgentCharter, McpManifest, ModelPolicy, AppSpec); generated from the ae-contract crate; NOT CRDs (§1.16)
-  environments/<env>/appsets/<env>-tenants.yaml   # NEW (added to include list once)
+  schemas/v1alpha1/             # NEW: JSON Schemas for the config documents (Tenant, AgentCharter, McpManifest, ModelPolicy, AppSpec); generated from the ae-contract crate; NOT CRDs (§1.16). Tenant is there since 1.1, with examples
+  environments/templates/       # 1.2: also renders the ApplicationSets of the tenants (no file in appsets/, which is for products)
   environments/<env>/<product>/…                          # existing
   ADDING-A-TENANT.md            # NEW: counterpart of ADDING-A-PRODUCT.md
 docs/roadmap/PLAN.md            # this plan
 docs/adr/NNNN-*.md              # architecture decision records
 scripts/prereqs/                # platform CLIs (moved from scripts/local_installs)
 ```
+The tenants themselves are not here but in the installation's configuration repo, `tenants/<tenant>/tenant.yaml` ([ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md), proposed).
+
 The **platform contract** is versioned with git tags `contract-v1alpha1.N`. Workloads pin one in
-`platform-contract.lock`.
+`platform-contract.lock`. `N` counts additions; a change that breaks something needs a new `apiVersion`. The first tag comes with 1.3.
 
 ### 3.2 karchistrate-workloads (recommended layout: type-first building blocks + system compositions, D9 ★)
 ```
@@ -950,7 +963,7 @@ Why this layout:
 
 Alternative: domain-first (`domains/sdlc/{agents,mcp,…}`). It scales better with many teams but hides reuse.
 
-**Argo discovery:** the platform's tenant ApplicationSet matrix-generates one Application per `*/*/deploy/envs/<env>`
+**Argo discovery:** the tenant's ApplicationSet generates one Application per `*/*/deploy/envs/<env>`
 (plus `systems/*/deploy/envs/<env>`). `examples/` is **excluded**. Examples are deployed on demand by their scripts,
 which create their own Argo CD Applications (Phase E).
 
@@ -1638,7 +1651,10 @@ client. The scheduled half needs a different security decision, because kagent c
 * The precursor to the HITL hub (5.3) and approval-gated actions (5.4).
 
 **E.9 Migrate examples onto tenancy** · M · E · deps: 1.2–1.4
-* Point the examples' Applications at the `tenant-workloads` project with sync impersonation.
+* Point the examples' Applications at the `tenant-workloads` project with sync impersonation. Or a tenant `examples` of its own, which can keep the
+  names `ex-…` and `ex11.…` (decide here; found in 1.1).
+* Move the MCP servers of 02, 03, 05, 07 and 08 out of the agents' namespaces, and take the `WorkerPool`s from the platform (ADR 0014, point 11).
+* ADR 0014 lists what 01, 08 and 11 use that no grant covers yet, and the step that solves it. Creating throwaway users in Keycloak stays with the test scripts.
 * Replace the imperative platform-namespace prereqs with grant-checked claims.
 * Take domains, registry and names from the central settings (1.0b) in manifests and scripts, not from literals.
 * Delete the `examples` AppProject.
@@ -2708,12 +2724,22 @@ it takes into account
   * the namespace convention (D10)
   * the impersonation model
   * the contract versioning scheme
+* *Result (2026-12-31, waits for the owner's approval):* [ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md), the schema with examples in `infrastructure/schemas/v1alpha1/`, and
+  `scripts/staging/check-tenants.py` in CI. The trial ran on a throwaway kind cluster. [Handoff](handoffs/1.1.md).
 
 **1.2 Argo CD tenancy plumbing** · M · E · deps: 1.1
-* Enable sync impersonation in the Argo CD values.
-* Add the `platform-tenant` chart, `tenants/`, and the `kind-tenants.yaml` ApplicationSet (matrix: tenant files ×
-  tenant repo directories). Add it to the include list once.
-* Create a dummy tenant to prove a tenant Application can't write outside its namespaces (negative tests).
+* *Changed by 1.1:* no `tenants/` here, no `kind-tenants.yaml`, no include list, and no matrix over the tenant files (§1.5).
+* Enable sync impersonation in the Argo CD values, **after** every existing AppProject maps `*` to `argocd-application-controller`. Otherwise nothing of the platform
+  syncs any more. CI checks that each project has a mapping.
+* Add the `platform-tenant` chart with its two parts, *base* and *delivery*, the project `tenancy`, and the template in the root chart that renders them.
+* `deploy-argo-cd.sh`: validate the tenant documents with `check-tenants.py`, put them into the root Application's values, record repo and commit, compare them with `--check`,
+  and name grants without a product, and tenants or namespaces without a document.
+* Fill kagent's watch list, Substrate's policies, Strimzi's and Spark's lists from `runs` in the document, and create the `WorkerPool` of each agent namespace.
+* The names in the documents of an installation can collide with a new product of the platform: the deploy script checks it, because CI here can't.
+* Create a dummy tenant to prove a tenant Application can't write outside its namespaces (negative tests), as a script that every Argo CD upgrade repeats,
+  because impersonation is beta. **No real tenant before 1.3.**
+* Set `spec.project` in the ApplicationSet's template, not in the `templatePatch`, where Argo CD ignores it. Found in 1.1: six of Keycloak's applications in each environment
+  run in the privileged project instead of `keycloak-tenant`. Correct ADDING-A-PRODUCT.md with it.
 
 **1.3 Guardrail policies (VAP/MAP)** · M · R · deps: 1.2, D11
 * Policies:
@@ -2723,16 +2749,23 @@ it takes into account
   * allowed image registries
   * required labels
   * **protected-delete** for CNPG/backup kinds
+  * `NetworkPolicy` egress of tenants within their grant (a tenant can add an allowing policy to the baseline; hostnames can't be checked there, only the internet or not)
+  * the approval gate of ADR 0011 as a part of the platform, not of one example
+* Pod security: agent namespaces have worker pods that no Pod Security level allows. 1.2 gives the tenant no right to create pods there. A policy could allow harmless ones.
+* Then the first tag, `contract-v1alpha1.1`.
 * Parameters come from the tenant grants (`paramKind`).
 * CI: run the `kyverno` CLI against VAPs offline. Then verify live with allowed and denied fixtures.
 
 **1.4a De-imperative Keycloak for tenants** · M · R · deps: 1.1
 * Run keycloak-config-cli as a PostSync step (AUTH.md backlog), or a tiny reconciler, so tenant service-account roles
   and the device grant need no script. Set `no-delete` for product-owned clients.
+* Also for a tenant (1.1): realm roles and groups of its own, like the approvers of `08-approval-gate`, and the secret of its client, which has to be in the namespace `keycloak`.
 
 **1.4b Selector-driven platform allow-lists** · M · E · deps: 1.1
 * Move the Jaeger OTLP NetworkPolicy, gateway `allowedRoutes`, RustFS web-identity opt-in and `iam.yaml` grants,
   OpenSearch per-tenant roles, and the trust-bundle labels to tenant labels and grants (generated by the tenant chart).
+* Also (1.1): grants for Polaris (principal, roles) and ClickHouse (database, user, consumer group with the tenant's prefix), which the document doesn't have yet; the store for a
+  tenant's secrets, and `conditions` on the platform's `aws-secrets-manager` before any tenant is on EKS; Kafka's CA for namespaces with a Kafka grant.
 * Spike: kagent and substrate in tenant namespaces (watch scope, Harness/WorkerPool per namespace vs. shared, atespace
   = namespace).
   * *E.0 findings (2026-12-19):* kagent's controller watches only `global.watchNamespaces` (`kagent-system`, `kagent`
@@ -2763,7 +2796,7 @@ it takes into account
 * `platform-mcp`: Deployment, agentgateway route/backend, tool allow-list, actor JWT.
 * Publish to GHCR OCI. Add chainsaw tests on an ephemeral kind in CI.
 
-**1.7 Docs: `ADDING-A-TENANT.md`, AUTH/IDENTITIES updates** · S · E · deps: 1.6 · then run **E.9** (examples onto
+**1.7 Docs: `ADDING-A-TENANT.md` with the runbook for removing one, AUTH/IDENTITIES updates** · S · E · deps: 1.6 · then run **E.9** (examples onto
 tenancy).
 
 ### Phase 2: Workloads repo and golden-path proof (done manually before automating)
@@ -2772,7 +2805,7 @@ tenancy).
 * CI: path-filtered lint/test/build; image build → **cosign keyless sign + SBOM (syft) + provenance** → GHCR; run the
   compiler and fail if `deploy/generated/` is stale (D32); policy check against the pinned contract.
 
-**2.2 🔒 Register tenant `workloads`** · S · E · deps: 2.1 · *Done when:* Argo CD discovers units and the deny tests pass.
+**2.2 🔒 Register tenant `workloads`** (in the owner's configuration repo, which then needs a ruleset) · S · E · deps: 2.1, 1.3 · *Done when:* Argo CD discovers units and the deny tests pass.
 
 **2.3 Reference app `ledger` (financial-services flavored)** · L · R+E (pair with you) · deps: 2.2
 * A Rust/axum service plus a small UI:
@@ -2786,6 +2819,7 @@ tenancy).
 **2.4 Preview environments** · M · R · deps: 2.3, D17
 * Argo CD **pull-request generator** → `<unit>-pr-<n>` namespaces on kind, with TTL, quotas and cleanup.
 * GitHub event ingress decision: polling first, then a tunnel.
+* The platform creates namespaces from a list (ADR 0014), so this step has to add short-lived ones within a prefix and a limit.
 
 **2.5 Deterministic scaffolder + unit templates** · M · E · deps: 2.3
 * `tools/scaffold` turns an `AppSpec` into a new unit (the default) or repo (the exception, D20). No LLM. This is the
@@ -3289,12 +3323,12 @@ tenant (§1.5 terminology note).
 
 ## 6. Decision log (open; ★ = recommended default this plan assumes)
 The decisions of the first weeks are in the tables at the top of this file; later ones are in the second table here. **Next to
-decide:** D8, D10 and D11, in 1.1 and 1.3. D64 and D65 were decided in 1.0d1.
+decide:** D8 and D10 (proposed in [ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md), waiting for the owner) and D11, in 1.3. D64 and D65 were decided in 1.0d1.
 
 | ID | Decision | Options | ★ Recommendation |
 |---|---|---|---|
-| D8 | Tenant delivery mechanics | platform matrix ApplicationSet + impersonation ★ / apps-in-any-namespace | ★ now; revisit when a second human team exists |
-| D10 | Namespace granularity | per unit ★ (and separate namespaces for agents with different privileges) / per system | ★, because authorization is per namespace/atespace today |
+| D8 | Tenant delivery mechanics | platform matrix ApplicationSet + impersonation ★ / apps-in-any-namespace | ★ now; revisit when a second human team exists. **Proposed in 1.1:** as ★, without the matrix: the root chart renders the tenants' ApplicationSets from documents in the configuration repo |
+| D10 | Namespace granularity | per unit ★ (and separate namespaces for agents with different privileges) / per system | ★, because authorization is per namespace/atespace today. **Proposed in 1.1:** as ★, from a list in the tenant document; a namespace with agents has only agents |
 | D11 | Admission policy engine | native VAP/MAP + kyverno CLI in CI ★ / Kyverno in-cluster / Gatekeeper | ★ (no new product; CEL like agentgateway) |
 | D12 | MCP language | Rust ★ / Go / Python | ★ Rust; Go for upstream contributions |
 | D15 | First notification channels | ntfy + email ★, Matrix in Phase 8 | ★ |
@@ -3347,6 +3381,7 @@ decide:** D8, D10 and D11, in 1.1 and 1.3. D64 and D65 were decided in 1.0d1.
 |---|---|
 | kagent BYO harness contract is private and may change | spike first (3.3); claude/codex baseline; keep the Coder pluggable |
 | kind can't host everything at once | quotas, preview TTLs, scale-to-zero agents (Substrate snapshots), D25 sizing |
+| Impersonation is beta in Argo CD, and all of the tenancy depends on it | the negative tests of 1.2 run again with every Argo CD upgrade; the project's limits and the policies of 1.3 are separate layers |
 | Scope creep | MVP cut at 7.6; Phases 8 and 9 come after it; Phase E was capped at E.1–E.4 before Phase 1, and new examples come only when a step needs one |
 | kagent can't run Agents outside the `kagent` namespace without platform changes | confirmed by the E.0 spike (watch list + namespace-local Harness/WorkerPool); E.1a makes explicit, platform-owned agent namespaces work ([ADR 0008](../adr/0008-kagent-agents-in-application-namespaces.md)); 1.4b generates them from tenant grants |
 | The pre-tenancy imperative prereqs in examples become permanent | E.9 is a scheduled step with a done-when check; the `examples` AppProject is deleted there |
@@ -3444,7 +3479,8 @@ decide:** D8, D10 and D11, in 1.1 and 1.3. D64 and D65 were decided in 1.0d1.
 | 1.0d2 | done (2026-12-30) | branch `se3/1.0d2-terraform` in karchistrate-platform and karchistrate-configuration. `scripts/aws/`: `up.sh`, `node-test.sh`, `down.sh`, `leftovers.sh`. EKS 1.37 with 3 Graviton nodes came up by script, passed the node test (also the certificate APIs that Substrate needs), and was destroyed by script. Nothing that costs money is left except the DNS zone and the state bucket. Open: one `up.sh` from nothing with the admin access entry, which came with a second apply. See [handoffs/1.0d2.md](handoffs/1.0d2.md). |
 | 1.0d3 | done (2026-12-30) | branch `se3/1.0d3-prerequisites` in karchistrate-platform and karchistrate-configuration. `deploy-prereqs.sh` (kgateway, AWS Load Balancer Controller, ExternalDNS, Let's Encrypt certificate, public gateway), `prereqs-test.sh`, `seed-aws-secrets.sh`, and the Argo CD client secret from Secrets Manager; CI rejects `change-me` in every environment. One `up.sh` from nothing, every script twice on EKS, a test app reachable over HTTPS, and a clean `down.sh` with a Gateway in the cluster. See [handoffs/1.0d3.md](handoffs/1.0d3.md). |
 | 1.0d4 – 1.0d5 | done for the core (2026-12-30) | branch `se3/1.0d4-bring-up` in karchistrate-platform and karchistrate-configuration, one session. `products: [kagent]` on EKS from scripts and Git: 56 applications Synced and Healthy, trusted certificates, sign-in through Keycloak to Argo CD and kagent (by the owner), and an agent that answered from a Substrate sandbox. Destroyed by script after 69 minutes, and nothing is left in any region that costs money, except the DNS zone, the state bucket and four secrets. Fixed: ExternalSecrets without defaults blocked the rollout (now checked in CI), a fix in Git couldn't reach a blocked rollout (`retry-root-sync.sh`), and `deploy-argo-cd.sh dev` could have written to the kind cluster. The other nine tiers never ran on EKS (Phase D). Open: the real cost, from 2027-01-02 on. See [handoffs/1.0d4.md](handoffs/1.0d4.md). Next: 1.1 |
-| 1.1 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13 |
+| 1.1 | **in review** (2026-12-31) | branch `se3/1.1-tenancy-adr`, a draft PR. [ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md) (proposed): tenants are in the installation's configuration repo and not in this public one; the platform's ApplicationSets deliver them as an account of the tenant; a namespace per unit from a list. The schema of `tenant.yaml`, one example, 12 invalid ones, and the check in CI. Trial on a throwaway kind cluster: the tenant can't leave its namespaces, a broken one doesn't stop the platform, and today's applications need a mapping before impersonation is turned on. Nothing ran on EKS. See [handoffs/1.1.md](handoffs/1.1.md). Next: the owner's decision, then 1.2 |
+| 1.2 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
 | D.2 – D.4 | built (2026-12-30) | in 1.0d3; run again after the kind MVP |

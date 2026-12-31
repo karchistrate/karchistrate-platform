@@ -72,7 +72,8 @@ account of the tenant (1). A namespace per unit.**
 ### The delivery
 5. **Two Applications of the platform per tenant,** which the root chart renders from a template, not from a file in `appsets/`:
    * *base*, before all products: the namespaces with their quota, limits and network rules, and the tenant's account with its rights there
-   * *delivery*, after all products: the rights in the namespaces of products, the project `tenant-<name>`, and the ApplicationSet of the units
+   * *delivery*, after all products: the rights in the namespaces of products, the worker pools for agents, the project `tenant-<name>`, and the
+     ApplicationSet of the units
 
    The namespaces come first because kagent, Strimzi and Spark create Roles in them. Neither is in a RollingSync, so nothing waits for their health. If a product is faster
    than *base*, its sync is retried. Both have a project of their own (`tenancy`), which can create only the kinds that they need.
