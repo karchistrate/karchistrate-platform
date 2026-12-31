@@ -1,0 +1,21 @@
+# expect: the key 'namespaces' is there twice
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  description: A second block, further down, would replace the reviewed one
+  sources:
+    - repoURL: https://example.com/acme/workloads.git
+      units: ["apps/*"]
+  environments:
+    kind: {revision: main, autonomy: A2}
+  grants:
+    namespaces:
+      prefixes: [acme-]
+      names: [{name: acme-shop}]
+      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
+    namespaces:
+      prefixes: [acme-]
+      names: [{name: acme-other}]
+      quota: {pods: 100, cpu: "64", memory: 256Gi, storage: 1000Gi}

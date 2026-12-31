@@ -1,0 +1,278 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.karchistrate.dev/config/v1alpha1/tenant.json",
+  "title": "Tenant",
+  "description": "What one team or repo may use of a platform installation (docs/adr/0014). A grant that isn't here isn't given. A configuration document, not a Kubernetes object.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "metadata", "spec"],
+  "properties": {
+    "apiVersion": { "const": "config.autonomous.karchistrate.dev/v1alpha1" },
+    "kind": { "const": "Tenant" },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "description": "The tenant's name for good: its AppProject and its control namespace are tenant-<name>. The same as its folder.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$",
+          "maxLength": 20
+        }
+      }
+    },
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "sources", "environments", "grants"],
+      "properties": {
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "sources": {
+          "description": "The Git repos that the tenant's Applications may come from.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["repoURL", "units"],
+            "properties": {
+              "repoURL": { "type": "string", "pattern": "^(https://|ssh://|git@)[^\\s*]+$" },
+              "units": {
+                "description": "The folders of its units: each one with a deploy/envs/<environment> becomes an Application, in the namespace <first namespace prefix><folder>.",
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*/(\\*|[a-z0-9][a-z0-9-]*)$" }
+              }
+            }
+          }
+        },
+        "environments": {
+          "description": "Where the tenant is let in. An environment that isn't here has nothing of it.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "kind": { "$ref": "#/$defs/environment" },
+            "dev": { "$ref": "#/$defs/environment" },
+            "prod": { "$ref": "#/$defs/environment" }
+          }
+        },
+        "grants": { "$ref": "#/$defs/grants" }
+      }
+    }
+  },
+  "$defs": {
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "autonomy"],
+      "properties": {
+        "revision": {
+          "description": "The branch, tag or commit of the tenant's repos that is deployed here.",
+          "type": "string",
+          "minLength": 1
+        },
+        "autonomy": {
+          "description": "The most that an agent's charter may ask for here. A0 observe, A1 recommend, A2 act with approval, A3 act and notify (reversible only), A4 autonomous within a budget.",
+          "enum": ["A0", "A1", "A2", "A3", "A4"]
+        },
+        "quota": {
+          "description": "Instead of grants.namespaces.quota in this environment.",
+          "$ref": "#/$defs/quota"
+        }
+      }
+    },
+    "quota": {
+      "description": "The ResourceQuota of each namespace. cpu and memory are the sum of the requests.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pods", "cpu", "memory", "storage"],
+      "properties": {
+        "pods": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "cpu": { "type": "string", "pattern": "^([1-9][0-9]*m?|0\\.[0-9]+)$" },
+        "memory": { "type": "string", "pattern": "^[1-9][0-9]*(Mi|Gi)$" },
+        "storage": { "type": "string", "pattern": "^(0|[1-9][0-9]*Gi)$" }
+      }
+    },
+    "namespace": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$",
+      "maxLength": 63
+    },
+    "dashPrefix": {
+      "description": "What a name has to begin with. It ends with a dash, so that wl- doesn't cover wlx.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*[a-z0-9]-$",
+      "maxLength": 24
+    },
+    "identities": {
+      "description": "<namespace>/<ServiceAccount>",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*[a-z0-9]/[a-z0-9]([a-z0-9.-]*[a-z0-9])?$" }
+    },
+    "grants": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["namespaces"],
+      "properties": {
+        "namespaces": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["prefixes", "names", "quota"],
+          "properties": {
+            "prefixes": {
+              "description": "The tenant's own part of the names. A second one lets it move from an old name to a new one.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/dashPrefix" }
+            },
+            "names": {
+              "description": "The namespaces that the platform creates. Taking one out deletes nothing.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": {
+                  "name": { "$ref": "#/$defs/namespace" },
+                  "runs": {
+                    "description": "What a platform controller has to run here. Each adds the namespace to the list of that controller. agents: also one worker pod, which always runs.",
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": { "enum": ["agents", "kafkaConnect", "spark"] }
+                  }
+                }
+              }
+            },
+            "quota": { "$ref": "#/$defs/quota" }
+          }
+        },
+        "kafka": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["prefixes", "users", "operations"],
+          "properties": {
+            "prefixes": {
+              "description": "Topics, consumer groups and transactional IDs begin with one of these.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*[a-z0-9]\\.$", "maxLength": 24 }
+            },
+            "users": {
+              "description": "KafkaUsers begin with one of these.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/dashPrefix" }
+            },
+            "operations": {
+              "description": "What an ACL may allow on the tenant's own topics, groups and transactional IDs.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["Read", "Write", "Create", "Delete", "Alter", "AlterConfigs", "Describe", "DescribeConfigs"] }
+            },
+            "clusterOperations": {
+              "description": "What an ACL may allow on the cluster. Only reading: everything else concerns the other tenants too.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["Describe", "DescribeConfigs"] }
+            }
+          }
+        },
+        "opensearch": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["indexPatterns"],
+          "properties": {
+            "indexPatterns": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*[a-z0-9]-\\*$", "maxLength": 25 }
+            }
+          }
+        },
+        "keycloak": {
+          "description": "In the realm `platform`.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["clients"],
+          "properties": {
+            "clients": {
+              "description": "Client IDs begin with one of these.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/dashPrefix" }
+            },
+            "realmRoles": {
+              "description": "The realm roles that the service accounts of its clients may have. Never a composite one, like an administrator's.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$",
+                "not": { "pattern": "(^|-)admin(-|$)|^default-roles-|^offline-access$" }
+              }
+            }
+          }
+        },
+        "buckets": {
+          "description": "The platform creates them: on kind in RustFS, on EKS in S3 as <namePrefix>-<name> with Terraform.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "anyOf": [{ "required": ["readWrite"] }, { "required": ["read"] }],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$", "maxLength": 30 },
+              "readWrite": { "$ref": "#/$defs/identities" },
+              "read": { "$ref": "#/$defs/identities" }
+            }
+          }
+        },
+        "egress": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["origins"],
+          "properties": {
+            "origins": {
+              "description": "What the tenant may reach outside of the cluster: https://<host>[:<port>], without a wildcard or a path.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[1-9][0-9]{0,4})?$" }
+            }
+          }
+        },
+        "gateway": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["hostnames"],
+          "properties": {
+            "hostnames": {
+              "description": "The first label of the hostnames that its routes may have, without the domain, which is a setting of the installation. A * only after a dash: wl-*.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*([a-z0-9]|[a-z0-9]-\\*)$", "maxLength": 40 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

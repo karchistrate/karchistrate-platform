@@ -1,0 +1,18 @@
+# expect: at '/spec/grants': additional properties 'openSearch' not allowed
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  description: A misspelled grant is an error, and isn't left out silently
+  sources:
+    - repoURL: https://example.com/acme/workloads.git
+      units: ["apps/*"]
+  environments:
+    kind: {revision: main, autonomy: A2}
+  grants:
+    namespaces:
+      prefixes: [acme-]
+      names: [{name: acme-shop}]
+      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
+    openSearch: {indexPatterns: [acme-*]}

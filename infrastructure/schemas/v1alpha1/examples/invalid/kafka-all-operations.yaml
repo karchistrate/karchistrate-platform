@@ -1,0 +1,18 @@
+# expect: at '/spec/grants/kafka/operations/0': value must be one of
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  description: Asks for every operation, also for changing ACLs
+  sources:
+    - repoURL: https://example.com/acme/workloads.git
+      units: ["apps/*"]
+  environments:
+    kind: {revision: main, autonomy: A2}
+  grants:
+    namespaces:
+      prefixes: [acme-]
+      names: [{name: acme-shop}]
+      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
+    kafka: {prefixes: [acme.], users: [acme-], operations: [All]}

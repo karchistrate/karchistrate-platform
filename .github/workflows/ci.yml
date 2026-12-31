@@ -29,6 +29,7 @@ jobs:
     outputs:
       helm: ${{ steps.diff.outputs.helm }}
       render: ${{ steps.diff.outputs.render }}
+      tenants: ${{ steps.diff.outputs.tenants }}
       terraform: ${{ steps.diff.outputs.terraform }}
     steps:
       - uses: actions/checkout@v4
@@ -48,6 +49,7 @@ jobs:
           {
             echo "helm=$(match '^(infrastructure/charts/|infrastructure/environments/|scripts/staging/validate-helm\.sh$|\.github/workflows/(helm-validate|ci)\.yml$)')"
             echo "render=$(match '^(infrastructure/(charts|environments|products|bootstrap)/|kind/|scripts/|\.github/workflows/(render|ci)\.yml$)')"
+            echo "tenants=$(match '^(infrastructure/schemas/|scripts/staging/check-tenants\.py$|\.github/workflows/(tenants|ci)\.yml$)')"
             echo "terraform=$(match '^(infrastructure/terraform/|\.github/workflows/(terraform-validate|ci)\.yml$)')"
           } | tee -a "$GITHUB_OUTPUT"
 
@@ -74,13 +76,18 @@ jobs:
     if: needs.changes.outputs.render == 'true'
     uses: ./.github/workflows/render.yml
 
+  tenants:
+    needs: changes
+    if: needs.changes.outputs.tenants == 'true'
+    uses: ./.github/workflows/tenants.yml
+
   terraform-validate:
     needs: changes
     if: needs.changes.outputs.terraform == 'true'
     uses: ./.github/workflows/terraform-validate.yml
 
   ci-ok:
-    needs: [changes, no-default-credentials, helm-validate, render, terraform-validate]
+    needs: [changes, no-default-credentials, helm-validate, render, tenants, terraform-validate]
     if: always()
     runs-on: ubuntu-latest
     steps:
