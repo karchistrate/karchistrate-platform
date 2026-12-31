@@ -16,13 +16,10 @@
 # below; apply additions to an existing realm once with kcadm
 # (platforms/keycloak/README.md "Updating an existing realm").
 #
-# SECURITY (dev/prod): the client `secret` below is a PLACEHOLDER. Before a real
-# deployment, provision the client with the `KeycloakOIDCClient` CRD using
-# `auth.secretRef` sourced via ESO from AWS Secrets Manager so the secret never
-# lands in Git, and materialise the matching value into Argo CD's `argocd-secret`
-# (key `oidc.keycloak.clientSecret`) the same way — see the dev bootstrap
-# overlay (environments/dev/bootstrap/values.yaml) and
-# platforms/keycloak/README.md "Argo CD SSO".
+# SECRETS: `${ARGOCD_OIDC_CLIENT_SECRET}` is filled in by the import Job from Secret
+# keycloak-realm-seed (spec.placeholders; db-secrets.yaml). Nothing secret is in this
+# file. Argo CD reads the same value from argocd/argocd-oidc-client
+# (argocd-oidc-client.yaml). Both come from AWS Secrets Manager.
 # ---------------------------------------------------------------------------
 apiVersion: k8s.keycloak.org/v2beta1
 kind: KeycloakRealmImport
@@ -31,6 +28,11 @@ metadata:
   namespace: keycloak
 spec:
   keycloakCRName: keycloak
+  placeholders:
+    ARGOCD_OIDC_CLIENT_SECRET:
+      secret:
+        name: keycloak-realm-seed
+        key: argocd-oidc-client-secret
   realm:
     realm: platform
     enabled: true
@@ -43,8 +45,7 @@ spec:
         publicClient: false
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
-        # PLACEHOLDER — replace via KeycloakOIDCClient/secretRef (AWS SM) in dev.
-        secret: change-me-argocd-oidc-client-secret
+        secret: ${ARGOCD_OIDC_CLIENT_SECRET}
         redirectUris:
           - "https://argocd.${settings.domain}/auth/callback"
         webOrigins:

@@ -1,0 +1,64 @@
+# ---------------------------------------------------------------------------
+# The gateway that every public hostname of dev goes through, the EKS analog of
+# kind/scripts/platform-gateway.yaml. Applied by scripts/aws/deploy-prereqs.sh.
+#
+#   browser -> network load balancer (TCP) -> kgateway (ends TLS) -> product
+#
+# kind's gateway also has listeners for PostgreSQL, Kafka and ClickHouse's native
+# protocol. dev doesn't publish those.
+# ---------------------------------------------------------------------------
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: GatewayParameters
+metadata:
+  name: platform-gateway
+  namespace: kgateway-system
+spec:
+  kube:
+    deployment:
+      replicas: 2
+    podTemplate:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              gateway.networking.k8s.io/gateway-name: platform-gateway
+    service:
+      type: LoadBalancer
+      loadBalancerClass: service.k8s.aws/nlb # the AWS Load Balancer Controller
+      extraAnnotations:
+        service.beta.kubernetes.io/aws-load-balancer-name: ${settings.namePrefix}
+        service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+        # Straight to the pods, not through a port of every node.
+        service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: platform-gateway
+  namespace: kgateway-system
+spec:
+  gatewayClassName: kgateway
+  infrastructure:
+    parametersRef:
+      group: gateway.kgateway.dev
+      kind: GatewayParameters
+      name: platform-gateway
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: https
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: platform-tls # public-tls.yaml

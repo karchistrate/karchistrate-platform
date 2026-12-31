@@ -1,0 +1,40 @@
+# ---------------------------------------------------------------------------
+# AWS Load Balancer Controller (dev), installed by scripts/aws/deploy-prereqs.sh.
+#
+# It makes a network load balancer for the Service of kgateway's `platform-gateway`,
+# and nothing else: no ALB, no Ingress. The version is that of the IAM policy in
+# infrastructure/terraform/modules/platform/policies/.
+# The image is AWS's public one, multi-arch.
+# ---------------------------------------------------------------------------
+clusterName: ${settings.namePrefix}
+region: ${settings.aws.region}
+# Given, because pods can't ask the instance metadata for it (hop limit 1).
+# scripts/aws/up.sh writes it.
+vpcId: ${settings.aws.vpcId}
+
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller # Terraform binds the IAM role to it
+
+# dev: nothing waits for it while it restarts, and the nodes have few pods to spare.
+replicaCount: 1
+resources:
+  requests: { cpu: 20m, memory: 96Mi }
+  limits: { memory: 256Mi }
+
+# Otherwise every new Service in the cluster depends on this webhook. The gateway's
+# Service names its loadBalancerClass itself (gateway.yaml).
+enableServiceMutatorWebhook: false
+# The webhook's certificate stays the same when the script runs again.
+keepTLSSecret: true
+
+ingressClass: ""
+createIngressClassResource: false
+ingressClassParams:
+  create: false
+controllerConfig:
+  featureGates:
+    # kgateway is the only gateway.
+    NLBGatewayAPI: false
+    ALBGatewayAPI: false
+    GatewayListenerSet: false

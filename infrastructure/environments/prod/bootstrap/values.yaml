@@ -132,11 +132,14 @@ argo-cd:
       timeout.reconciliation.jitter: 30s
       admin.enabled: true
       url: "https://argocd.${settings.domain}"
+      # The client secret comes from Secret argocd/argocd-oidc-client, which External Secrets makes from
+      # <name prefix>/keycloak in AWS Secrets Manager (keycloak/manifests/argocd-oidc-client.yaml). The realm
+      # import takes the same value.
       oidc.config: |
         name: Keycloak
         issuer: https://iam.${settings.domain}/realms/platform
         clientID: argocd
-        clientSecret: $oidc.keycloak.clientSecret
+        clientSecret: $argocd-oidc-client:client-secret
         requestedScopes: ["openid", "profile", "email"]
         requestedIDTokenClaims:
           groups:
@@ -151,13 +154,3 @@ argo-cd:
         g, argocd-admins, role:admin
         g, argocd-viewers, role:readonly
       scopes: "[groups]"
-    secret:
-      # PLACEHOLDER: seed the OIDC client secret so the config above resolves
-      # $oidc.keycloak.clientSecret. In prod this MUST be sourced from AWS
-      # Secrets Manager (<name prefix>/keycloak operator-client / a dedicated
-      # argocd-oidc entry) — either injected at bootstrap time by
-      # deploy-argo-cd.sh or materialised into argocd-secret via an ESO
-      # ExternalSecret — NOT committed. Must match the `argocd` client secret in
-      # the Keycloak realm import (realm-import.yaml).
-      extra:
-        oidc.keycloak.clientSecret: "change-me-argocd-oidc-client-secret"

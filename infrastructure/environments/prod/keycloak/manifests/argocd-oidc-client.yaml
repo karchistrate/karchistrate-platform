@@ -1,0 +1,38 @@
+# ---------------------------------------------------------------------------
+# The client secret that Argo CD signs in to Keycloak with (prod / EKS).
+#
+# oidc.config in environments/prod/bootstrap/values.yaml reads it as
+# `$argocd-oidc-client:client-secret`. Argo CD resolves that only from a Secret with
+# the label below. The realm import gives the client `argocd` the same value.
+#
+# An Application of its own, in the project `prod`: the project keycloak-tenant may
+# only write to the namespace `keycloak`.
+# ---------------------------------------------------------------------------
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: argocd-oidc-client
+  namespace: argocd
+spec:
+  refreshInterval: "1h"
+  secretStoreRef:
+    name: aws-secrets-manager
+    kind: ClusterSecretStore
+  target:
+    name: argocd-oidc-client
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      type: Opaque
+      engineVersion: v2
+      mergePolicy: Replace
+      metadata:
+        labels:
+          app.kubernetes.io/part-of: argocd
+      data:
+        client-secret: "{{ .clientSecret }}"
+  data:
+    - secretKey: clientSecret
+      remoteRef:
+        key: ${settings.namePrefix}/keycloak
+        property: argocd-oidc-client-secret

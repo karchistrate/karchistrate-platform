@@ -1,0 +1,35 @@
+# ---------------------------------------------------------------------------
+# ExternalDNS (dev), installed by scripts/aws/deploy-prereqs.sh.
+#
+# It makes a Route 53 record for every hostname of an HTTPRoute at the gateway
+# `platform-gateway`, and deletes it when the route is gone. Only in the zone of the
+# domain: its IAM role allows no other either (Terraform).
+# ---------------------------------------------------------------------------
+provider:
+  name: aws
+serviceAccount:
+  create: true
+  name: external-dns # Terraform binds the IAM role to it
+env:
+  - name: AWS_REGION
+    value: ${settings.aws.region}
+
+sources: [gateway-httproute]
+domainFilters: ["${settings.domain}"]
+extraArgs:
+  - --zone-id-filter=${settings.aws.hostedZoneId}
+  - --aws-zone-type=public
+  # Not the hostnames of agentgateway's gateways, which only the cluster reaches.
+  - --gateway-name=platform-gateway
+  - --gateway-namespace=kgateway-system
+
+# `sync` also deletes, but only what a TXT record next to it marks as ours.
+policy: sync
+registry: txt
+txtOwnerId: ${settings.namePrefix}
+interval: 1m
+triggerLoopOnEvent: true
+
+resources:
+  requests: { cpu: 10m, memory: 64Mi }
+  limits: { memory: 192Mi }

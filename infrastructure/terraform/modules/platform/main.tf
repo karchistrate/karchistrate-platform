@@ -6,7 +6,7 @@
 # differ. It builds: VPC -> EKS -> baseline addons -> ECR repos -> the
 # workload-identity IAM roles (EKS Pod Identity) that GitOps workloads assume
 # (External Secrets, EBS CSI, AWS Load Balancer Controller, Cluster Autoscaler,
-# ExternalDNS, Argo Workflows artifacts, OpenSearch snapshots, Spark, Spark
+# ExternalDNS, cert-manager, Argo Workflows artifacts, OpenSearch snapshots, Spark, Spark
 # History Server, Polaris, Agent Substrate) + the Argo Workflows artifact,
 # OpenSearch snapshot, Agent Substrate snapshot and Spark/Polaris lakehouse buckets + observability (AMP
 # workspace/scraper/alerting + Amazon Managed Grafana).
@@ -325,6 +325,55 @@ module "external_dns_role" {
   namespace       = "external-dns"
   service_account = "external-dns"
   policy_json     = data.aws_iam_policy_document.external_dns.json
+  tags            = var.tags
+
+  depends_on = [module.eks_addons]
+}
+
+# --- cert-manager -> Route53 (Let's Encrypt, DNS-01) ---------------------------
+# For the gateway's public certificate (scripts/aws/deploy-prereqs.sh). It may only write the TXT record that proves
+# the domain is ours, not the records that ExternalDNS makes.
+data "aws_iam_policy_document" "cert_manager" {
+  statement {
+    effect    = "Allow"
+    actions   = ["route53:ChangeResourceRecordSets"]
+    resources = [data.aws_route53_zone.this.arn]
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "route53:ChangeResourceRecordSetsRecordTypes"
+      values   = ["TXT"]
+    }
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
+      values   = ["_acme-challenge.${var.dns_zone_name}"]
+    }
+  }
+  statement {
+    effect    = "Allow"
+    actions   = ["route53:ListResourceRecordSets"]
+    resources = [data.aws_route53_zone.this.arn]
+  }
+  statement {
+    effect    = "Allow"
+    actions   = ["route53:GetChange"]
+    resources = ["arn:${local.partition}:route53:::change/*"]
+  }
+  statement {
+    effect    = "Allow"
+    actions   = ["route53:ListHostedZonesByName"]
+    resources = ["*"]
+  }
+}
+
+module "cert_manager_role" {
+  source = "../pod-identity-role"
+
+  cluster_name    = module.eks.cluster_name
+  role_name       = "${var.name_prefix}-cert-manager"
+  namespace       = "cert-manager"
+  service_account = "cert-manager"
+  policy_json     = data.aws_iam_policy_document.cert_manager.json
   tags            = var.tags
 
   depends_on = [module.eks_addons]
