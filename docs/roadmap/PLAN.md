@@ -2731,7 +2731,7 @@ it takes into account
   `scripts/staging/check-tenants.py` in CI. The trial ran on a throwaway kind cluster. [Handoff](handoffs/1.1.md).
 
 **1.2 Argo CD tenancy plumbing** · M · E · deps: 1.1 · split into 1.2a and 1.2b, each a build session, and 1.2c, one verify session on the Mac for both (owner, 2026-12-31).
-The pull requests of 1.2a and 1.2b are merged after 1.2c, because the Mac follows `main`. 1.2b builds on the branch of 1.2a.
+The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac follows `main`. The owner then had them merged first, and 1.2c ran from `main`. 1.2b builds on the branch of 1.2a.
 
 **1.2a Impersonation, the `platform-tenant` chart and the deploy script** · M · E · deps: 1.1
 * *Changed by 1.1:* no `tenants/` here, no `kind-tenants.yaml`, no include list, and no matrix over the tenant files (§1.5).
@@ -2756,12 +2756,13 @@ The pull requests of 1.2a and 1.2b are merged after 1.2c, because the Mac follow
 * **A script that cleans up a unit, a namespace or a tenant:** it shows what it will delete, asks, and keeps the order of ADR 0014 (the tenant's account last, because Argo CD deletes with it).
 * `deploy-argo-cd.sh` takes tenant documents, and everything for prod, only from `main` of the configuration repo. Today any committed file will do, so the ruleset there could be bypassed.
   That repo also gets a CI check of its tenant documents with `check-tenants.py`, as a required check.
-* *Result:* built; what needs kagent, Kafka or Spark is proven by rendering only and runs in 1.2c. See [handoffs/1.2b.md](handoffs/1.2b.md).
+* *Result:* built; what needs kagent, Kafka or Spark was proven by rendering only, and ran in 1.2c. See [handoffs/1.2b.md](handoffs/1.2b.md).
 
 **1.2c Verify 1.2a and 1.2b on the Mac** · S · E · deps: 1.2a, 1.2b · one deployment and one full run for both
 * Move the running cluster of the Mac to the branch with the commands of the 1.2a handoff: every application stays Synced and Healthy, and no pod outside of `argocd` is replaced.
 * `scripts/staging/tenancy-test.sh run` there, with all products. 1.2b adds to the script what the workstation can't run: a grant for Kafka, and an agent namespace with its `WorkerPool`.
 * Then the owner merges both pull requests, and `deploy-argo-cd.sh kind` runs once more from `main`: a merge alone doesn't turn impersonation on.
+* *Result:* passed, from `main`. ADR 0014 is corrected in three places. See [handoffs/1.2c.md](handoffs/1.2c.md).
 
 **1.3 Guardrail policies (VAP/MAP)** · M · R · deps: 1.2, D11
 * Policies:
@@ -3348,13 +3349,13 @@ tenant (§1.5 terminology note).
 
 ## 6. Decision log (open; ★ = recommended default this plan assumes)
 The decisions of the first weeks are in the tables at the top of this file; later ones are in the second table here. **Next to
-decide:** D11, in 1.3. D8 and D10 were decided in 1.1 ([ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md)). D64 and D65 were decided in 1.0d1.
+decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, with the kyverno CLI only in CI. D8 and D10 were decided in 1.1 ([ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md)). D64 and D65 were decided in 1.0d1.
 
 | ID | Decision | Options | ★ Recommendation |
 |---|---|---|---|
 | D8 | Tenant delivery mechanics | platform matrix ApplicationSet + impersonation ★ / apps-in-any-namespace | ★ now; revisit when a second human team exists. **Decided in 1.1:** as ★, without the matrix: the root chart renders the tenants' ApplicationSets from documents in the configuration repo |
 | D10 | Namespace granularity | per unit ★ (and separate namespaces for agents with different privileges) / per system | ★, because authorization is per namespace/atespace today. **Decided in 1.1:** as ★, from a list in the tenant document; a namespace with agents has only agents |
-| D11 | Admission policy engine | native VAP/MAP + kyverno CLI in CI ★ / Kyverno in-cluster / Gatekeeper | ★ (no new product; CEL like agentgateway) |
+| D11 | Admission policy engine | native VAP/MAP + kyverno CLI in CI ★ / Kyverno in-cluster / Gatekeeper | ★ (owner, 2026-12-31): no new product; CEL like agentgateway |
 | D12 | MCP language | Rust ★ / Go / Python | ★ Rust; Go for upstream contributions |
 | D15 | First notification channels | ntfy + email ★, Matrix in Phase 8 | ★ |
 | D16 | Event schema registry | JSON Schema in Git + CI ★ / Apicurio | ★ now, Apicurio later |
@@ -3505,9 +3506,9 @@ decide:** D11, in 1.3. D8 and D10 were decided in 1.1 ([ADR 0014](../adr/0014-wo
 | 1.0d3 | done (2026-12-30) | branch `se3/1.0d3-prerequisites` in karchistrate-platform and karchistrate-configuration. `deploy-prereqs.sh` (kgateway, AWS Load Balancer Controller, ExternalDNS, Let's Encrypt certificate, public gateway), `prereqs-test.sh`, `seed-aws-secrets.sh`, and the Argo CD client secret from Secrets Manager; CI rejects `change-me` in every environment. One `up.sh` from nothing, every script twice on EKS, a test app reachable over HTTPS, and a clean `down.sh` with a Gateway in the cluster. See [handoffs/1.0d3.md](handoffs/1.0d3.md). |
 | 1.0d4 – 1.0d5 | done for the core (2026-12-30) | branch `se3/1.0d4-bring-up` in karchistrate-platform and karchistrate-configuration, one session. `products: [kagent]` on EKS from scripts and Git: 56 applications Synced and Healthy, trusted certificates, sign-in through Keycloak to Argo CD and kagent (by the owner), and an agent that answered from a Substrate sandbox. Destroyed by script after 69 minutes, and nothing is left in any region that costs money, except the DNS zone, the state bucket and four secrets. Fixed: ExternalSecrets without defaults blocked the rollout (now checked in CI), a fix in Git couldn't reach a blocked rollout (`retry-root-sync.sh`), and `deploy-argo-cd.sh dev` could have written to the kind cluster. The other nine tiers never ran on EKS (Phase D). Open: the real cost, from 2027-01-02 on. See [handoffs/1.0d4.md](handoffs/1.0d4.md). Next: 1.1 |
 | 1.1 | done (2026-12-31) | merged as #35. [ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md) (accepted): tenants are in the installation's configuration repo and not in this public one; the platform's ApplicationSets deliver them as an account of the tenant; a namespace per unit from a list. The schema of `tenant.yaml`, one example, 12 invalid ones, and the check in CI. Trial on a throwaway kind cluster: the tenant can't leave its namespaces, a broken one doesn't stop the platform, and today's applications need a mapping before impersonation is turned on. Nothing ran on EKS. See [handoffs/1.1.md](handoffs/1.1.md). |
-| 1.2a | **in review** (2026-12-31) | branch `se3/1.2a-tenancy-plumbing`, karchistrate/karchistrate-platform#36. Impersonation is enforced, with an account for every project and a check in CI; Keycloak's six applications really run in `keycloak-tenant`; the `platform-tenant` chart, `TENANTS_DIR` for the deploy script, credentials for private repos, and `tenancy-test.sh` with the negative tests. Proven on a throwaway kind cluster with `products: [keycloak]`, not on the Mac and not on EKS. See [handoffs/1.2a.md](handoffs/1.2a.md). Next: 1.2b on this branch, then 1.2c; no merge before it |
-| 1.2b | **in review** (2026-12-31) | karchistrate/karchistrate-platform#37, which went into the branch of 1.2a by mistake, and again to `main`, on top of 1.2a; the CI check of the documents is karchistrate/karchistrate-configuration#5. `runs` fills the lists of kagent, Substrate, Strimzi and Spark, each agent namespace gets a `WorkerPool` `agents`, `clean-tenant.sh`, and dev and prod take tenant documents, and prod everything, only from `main`. See [handoffs/1.2b.md](handoffs/1.2b.md) |
-| 1.2c | not started | the run on the Mac for 1.2a and 1.2b, before their merge |
+| 1.2a | done (2026-12-31) | merged as #36. Impersonation is enforced, with an account for every project and a check in CI; Keycloak's six applications really run in `keycloak-tenant`; the `platform-tenant` chart, `TENANTS_DIR` for the deploy script, credentials for private repos, and `tenancy-test.sh` with the negative tests. Proven on a throwaway kind cluster with `products: [keycloak]`, and in 1.2c on the Mac; not on EKS. See [handoffs/1.2a.md](handoffs/1.2a.md) |
+| 1.2b | done (2026-12-31) | merged as #38 (#37 went into the branch of 1.2a by mistake); the CI check of the documents is merged as karchistrate/karchistrate-configuration#5, and is a required check there. `runs` fills the lists of kagent, Substrate, Strimzi and Spark, each agent namespace gets a `WorkerPool` `agents`, `clean-tenant.sh`, and dev and prod take tenant documents, and prod everything, only from `main`. See [handoffs/1.2b.md](handoffs/1.2b.md) |
+| 1.2c | done (2026-12-31) | branch `se3/1.2c-verify`. The Mac runs `main` with impersonation enforced: 163 applications Synced and Healthy, and only Argo CD's own pods were replaced. `tenancy-test.sh run` with all products: 50 checks, 0 failed, nothing left over. `verify-all.sh --quick`: 14 suites, all passed. ADR 0014 corrected in three places. See [handoffs/1.2c.md](handoffs/1.2c.md). Next, in the owner's order: neutral defaults for kind (1.2d), Claude as the default model, 1.3 |
 | 1.3 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
