@@ -1,7 +1,7 @@
 {{- if .Values.project.enabled }}
 {{- /*
 AppProject `tenancy`: the two Applications that the platform renders for each tenant, <tenant>'s base and delivery
-(infrastructure/environments/templates/tenants.yaml, docs/adr/0014). Without a tenant nothing uses it.
+(infrastructure/environments/templates/_tenants.tpl, docs/adr/0014). Without a tenant nothing uses it.
 
 It can create only the kinds that they need, and nothing in a namespace of the platform, except in those where a
 grant gives a tenant single kinds, and in argocd. ex-*, the examples' namespaces on kind, are to become a tenant's.
