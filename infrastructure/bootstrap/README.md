@@ -119,6 +119,9 @@ values file) or `path` (raw manifests or a Kustomize folder).
   same variables. Such a change has no new commit, and RollingSync doesn't sync an Application
   without one (argoproj/argo-cd#30556). So the script ends with `sync-changed-apps.sh`, which
   syncs what the change left OutOfSync, wave by wave.
+- **A product never gets healthy, and its fix is in Git:** the root Application waits for the product
+  on the old commit and doesn't deploy the fix. `scripts/bootstrap/retry-root-sync.sh <env>` stops
+  that sync, and Argo CD goes on with the newer commit. It deletes nothing.
 - **ESO gating:** RollingSync rolls out `wave -2 → 0 → 1`, and the `*-secrets`
   (ExternalSecret) sits at wave 0 while the workload is wave 1 — so kagent/
   postgres workloads don't start until ESO has materialised the secret.

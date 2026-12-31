@@ -771,6 +771,7 @@ do must be a kagent Agent with a charter. Risks to track:
 been deployed**, so portability is **unproven**. The plan makes it likely by following portability rules from day
 one and rendering dev in CI continuously. A short **proof of concept (1.0d)** then tests it on AWS before Phase 1 builds on it, and
 **Phase D** brings dev back once the kind MVP works.
+**Since 1.0d4 (2026-12-30):** the core, what `products: [kagent]` deploys, ran on EKS once. The other tiers are still unproven there.
 
 **What already exists (verified in the repo):**
 * `infrastructure/environments/{dev,prod}/` contain the **same tiers as kind**, 16 of 18 (S3 replaces RustFS, and
@@ -805,7 +806,7 @@ one and rendering dev in CI continuously. A short **proof of concept (1.0d)** th
 | Images | GHCR (multi-arch) | GHCR ★ or an ECR mirror (D64) | ✅ with GHCR; ⚠ ECR needs a mirror target (D.3) |
 | Hostnames / TLS / ingress | `*.kind.karchistrate.dev`, Let's Encrypt DNS-01, Cloudflare Tunnel | `*.dev.karchistrate.dev` delegated to Route 53, ACM or cert-manager, ALB/NLB, ExternalDNS | ✅ by design; Step 0.7 already plans the `aws.`/`dev.` delegation |
 | CNPG backups/restore | Barman → RustFS, `cnpg-backups.sh` generations | Barman → S3 (Pod Identity) | ⚠ Step 1.5 must produce one GitOps-native design for both; dev/prod have none today |
-| Agents on Substrate | gVisor on kind nodes | gVisor on EKS nodes; assets mirrored to S3; with ECR, pulls via the credential provider | ⚠ first real test in 1.0d |
+| Agents on Substrate | gVisor on kind nodes | gVisor on EKS nodes; assets mirrored to S3; with ECR, pulls via the credential provider | ✅ an agent answered from a sandbox on EKS (1.0d4); ⚠ not tested with ECR |
 | Coder harness | Copilot subscription | same harness in **BYOK** mode (Anthropic/OpenAI or **Bedrock**) | ✅ by design (D30, D34) |
 | Optional Ollama | native on the Mac | not used (Bedrock instead) | ✅ profile override per env |
 | HITL hub email / push | Mailpit, ntfy | **SES** (domain verified), ntfy or SNS | ✅ adapter config per env |
@@ -2682,8 +2683,8 @@ deps: 1.0a · **required before 1.0d**
 | **1.0d1** 🔒 Account | S · E, human-led | **First discuss with the owner: an existing AWS account, or a new one named `karchistrate` or similar (D65).** Then D.0, and the vCPU quota request: `terraform/TODO.md` asks for 24 + 6 vCPUs in dev, which a new account rarely has. Decide D64. **Can be done at any time**, and early is better: a quota request can take days. The settings part of D.0 waits for 1.0b. **Done (2026-12-30):** [handoffs/1.0d1.md](handoffs/1.0d1.md) | budget alert received, quota granted, `dev.karchistrate.dev` delegated |
 | **1.0d2** Terraform | L · R | D.1. First the inputs that `terraform/TODO.md` lists as unfixed, the region `us-east-2`, and Graviton node groups (D48). The DNS zone exists already and has to survive `destroy`. **Done (2026-12-30):** [handoffs/1.0d2.md](handoffs/1.0d2.md) | `apply`, a node test, and a clean `destroy`, both by script |
 | **1.0d3** Prerequisites | L · R | D.2–D.4: gateway, load balancer, DNS, certificates, images and gVisor assets, secrets. Also the Argo CD client secret from Secrets Manager (left over from 0.8c2). **Done (2026-12-30):** [handoffs/1.0d3.md](handoffs/1.0d3.md) | every script ran against the cluster; no `change-me-*` value is used |
-| **1.0d4** Bring-up | L · R | D.5 for the core, then the other tiers | see *Done when* |
-| **1.0d5** Teardown | S · E | record the evidence (screenshots, versions, application list), `destroy`, look for leftovers, compare the cost | nothing left that costs money |
+| **1.0d4** Bring-up | L · R | D.5 for the core, then the other tiers. **Done for the core (2026-12-30):** [handoffs/1.0d4.md](handoffs/1.0d4.md). The other tiers never ran on EKS (owner's decision) and are in D.5 | see *Done when* |
+| **1.0d5** Teardown | S · E | record the evidence (screenshots, versions, application list), `destroy`, look for leftovers, compare the cost. **Done (2026-12-30)**, in the same session and [handoff](handoffs/1.0d4.md), with the evidence as text. Open: the real cost, from 2027-01-02 on | nothing left that costs money |
 
 * **Teardown has traps:** most products in dev keep their volumes (`reclaimPolicy: Retain`), so their EBS disks outlive the cluster.
   Load balancers and DNS records belong to controllers in the cluster, so delete those objects before `terraform destroy`. Also look
@@ -2693,7 +2694,7 @@ deps: 1.0a · **required before 1.0d**
   * the core's applications are Synced/Healthy on EKS, installed by scripts and Git without a manual fix that isn't in either
   * sign-in with Keycloak works on Argo CD and kagent at `*.dev.karchistrate.dev` with a trusted certificate
   * an agent answers from a Substrate sandbox. dev's RAG agent needs OpenSearch, so the core uses a small one like `01-hello-agent`
-  * the teardown is checked, the actual cost is in the handoff, and what didn't port is fixed or listed in Phase D
+  * the teardown is checked, the actual cost is in the handoff (now: in the private configuration repo, because this one is public), and what didn't port is fixed or listed in Phase D
   * the README says what was proven on EKS, and nothing more
 
 **1.1 🔒 ADR: tenancy & delivery contract** · M · R · deps: 1.0a, 1.0b; after 1.0d (owner's order), whose findings
@@ -3011,6 +3012,13 @@ add **kind → dev promotion**. prod stays design-only (D5) until you decide oth
   kagent, agentgateway. Then the rest.
 * Replace the placeholders (issuer ID, account, buckets, domain).
 * Run the same smoke checks as Step 0.3b.
+* **Result for the core (2026-12-30, in 1.0d4):** [handoffs/1.0d4.md](handoffs/1.0d4.md). All 56 applications of `products: [kagent]` were Synced and
+  Healthy, installed by scripts and Git, and `scripts/aws/platform-test.sh` tests them.
+* **Left for Phase D:**
+  * the tiers that never ran on EKS: agentregistry, argo-workflows, clickhouse, jaeger, kafka, monitoring, opensearch, polaris and spark. Their secrets
+    need `kind_of()` in `seed-aws-secrets.sh`, and OpenSearch and Spark their node groups and more vCPUs
+  * the Cluster Autoscaler, the loss of a node, and an upgrade
+  * the parts of `down.sh` that nothing has needed yet: its own deletion of DNS records, its second try, `--delete-secrets`
 
 **D.6 dev backups and restore** · M · R · deps: D.5, 1.5
 * Enable the Step 1.5 GitOps-native CNPG backups to S3 for every dev database, and run one PITR drill.
@@ -3435,11 +3443,11 @@ decide:** D8, D10 and D11, in 1.1 and 1.3. D64 and D65 were decided in 1.0d1.
 | 1.0d1 | done (2026-12-30) | branch `se3/1.0d1-aws-account`. The member account `karchistrate` with a budget whose alerts go to the owner (a test alert arrived from the management account), sign-in through IAM Identity Center without access keys, 32 On-Demand vCPUs in `us-east-2`, `dev.karchistrate.dev` delegated to Route 53, and dev's real settings in the private repo `karchistrate/karchistrate-configuration`. D64: GHCR. D65: a new member account. Nothing was applied with Terraform. See [handoffs/1.0d1.md](handoffs/1.0d1.md). |
 | 1.0d2 | done (2026-12-30) | branch `se3/1.0d2-terraform` in karchistrate-platform and karchistrate-configuration. `scripts/aws/`: `up.sh`, `node-test.sh`, `down.sh`, `leftovers.sh`. EKS 1.37 with 3 Graviton nodes came up by script, passed the node test (also the certificate APIs that Substrate needs), and was destroyed by script. Nothing that costs money is left except the DNS zone and the state bucket. Open: one `up.sh` from nothing with the admin access entry, which came with a second apply. See [handoffs/1.0d2.md](handoffs/1.0d2.md). |
 | 1.0d3 | done (2026-12-30) | branch `se3/1.0d3-prerequisites` in karchistrate-platform and karchistrate-configuration. `deploy-prereqs.sh` (kgateway, AWS Load Balancer Controller, ExternalDNS, Let's Encrypt certificate, public gateway), `prereqs-test.sh`, `seed-aws-secrets.sh`, and the Argo CD client secret from Secrets Manager; CI rejects `change-me` in every environment. One `up.sh` from nothing, every script twice on EKS, a test app reachable over HTTPS, and a clean `down.sh` with a Gateway in the cluster. See [handoffs/1.0d3.md](handoffs/1.0d3.md). |
-| 1.0d4 – 1.0d5 | not started | proof of concept on AWS EKS; before 1.1 (owner, 2026-12-29). Next: 1.0d4, bring-up |
+| 1.0d4 – 1.0d5 | done for the core (2026-12-30) | branch `se3/1.0d4-bring-up` in karchistrate-platform and karchistrate-configuration, one session. `products: [kagent]` on EKS from scripts and Git: 56 applications Synced and Healthy, trusted certificates, sign-in through Keycloak to Argo CD and kagent (by the owner), and an agent that answered from a Substrate sandbox. Destroyed by script after 69 minutes, and nothing is left in any region that costs money, except the DNS zone, the state bucket and four secrets. Fixed: ExternalSecrets without defaults blocked the rollout (now checked in CI), a fix in Git couldn't reach a blocked rollout (`retry-root-sync.sh`), and `deploy-argo-cd.sh dev` could have written to the kind cluster. The other nine tiers never ran on EKS (Phase D). Open: the real cost, from 2027-01-02 on. See [handoffs/1.0d4.md](handoffs/1.0d4.md). Next: 1.1 |
 | 1.1 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
 | D.2 – D.4 | built (2026-12-30) | in 1.0d3; run again after the kind MVP |
-| D.5 | not started | built in 1.0d4, runs again after the kind MVP |
+| D.5 | core built (2026-12-30) | in 1.0d4; runs again after the kind MVP, with the tiers that never ran on EKS |
 | D.6 – D.8 | not started | after the kind MVP |
 | S.0 – S.7 | not started | SaaS customer tenancy (added 2026-12-13); after Phase D, prod EKS and 11.4 |

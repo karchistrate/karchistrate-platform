@@ -156,6 +156,20 @@ what it needs. The script takes only files that are committed, here or in a priv
 `ARGOCD_TARGET_REVISION=<branch>` exactly as on kind (see
 [`UPGRADING.md`](../../UPGRADING.md)).
 
+Then, with the same `SETTINGS_FILE` and `KUBECONFIG`:
+
+```bash
+kubectl -n argocd get applications                 # until all are Synced and Healthy: about 25 minutes for `products: [kagent]`
+scripts/bootstrap/retry-root-sync.sh dev           # only if a product is stuck and its fix is in Git
+scripts/bootstrap/sync-keycloak-realm.sh dev       # what the realm needs from the products' clients
+scripts/aws/platform-test.sh dev                   # applications, certificates, sign-in, and an agent in a sandbox
+scripts/keycloak/user.sh create dev                # your user: the realm has none
+```
+
+**What ran on EKS:** `products: [kagent]` and everything it needs, once, on 2026-12-30
+([handoff](../../../docs/roadmap/handoffs/1.0d4.md)). The other tiers never did: agentregistry, argo-workflows, clickhouse, jaeger,
+kafka, monitoring, opensearch, polaris and spark. Expect to fix something in each.
+
 ## Still placeholder (wire before go-live)
 
 - **Agent Substrate / kagent 1.0**: the bucket names (TBD,

@@ -89,7 +89,7 @@ Where it's going (an event backbone, governance and human-in-the-loop, an agenti
 | Environment | State |
 |---|---|
 | `kind` | Running: every tier Synced/Healthy on a 4-node arm64 cluster, with SSO, continuous database backups and a RAG agent. `*.kind.karchistrate.dev` resolves on the LAN and the gateway serves a publicly trusted Let's Encrypt certificate; a Cloudflare Tunnel publishes selected hostnames for inbound webhooks |
-| `dev` (EKS) | Manifests written and validated in CI, never deployed. The EKS cluster comes up and goes away by script, with its public gateway, DNS, certificate and secrets; the platform on it is next (roadmap step 1.0d) |
+| `dev` (EKS) | Not running; it comes up on demand. The core (Argo CD, cert-manager, PostgreSQL, Keycloak, agentgateway, Agent Substrate and kagent) ran on EKS once, on 2026-12-30: installed and removed by script, with trusted certificates, sign-in through Keycloak, and an agent that answered from a Substrate sandbox ([evidence](docs/roadmap/handoffs/1.0d4-evidence.md)). The other tiers are only validated in CI and never ran on EKS |
 | `prod` (EKS) | Placeholder, migrated to the `dev` shape when needed |
 
 ## Quick start (kind)

@@ -109,7 +109,7 @@ if [[ "$answer" == 403* ]]; then ok "a user without that group is refused (403)"
 ate() { k -n ate-system create token substrate-admin --audience api.ate-system.svc --duration 10m | kubectl-ate --token-file - "$@"; }
 question="Please greet me in one short sentence that contains the word hello."
 if AGENT_USER_PASSWORD="$PASSWORD" "$ROOT/scripts/kagent/invoke-agent-as.sh" "$AGENT" "$USERNAME" "$question" >"$TMP/answer.txt" 2>"$TMP/invoke.log" \
-  && grep -q TASK_STATE_COMPLETED "$TMP/answer.txt" && tail -n +2 "$TMP/answer.txt" | grep -qi hello; then
+  && grep -q TASK_STATE_COMPLETED "$TMP/answer.txt" && grep -qi hello <(tail -n +2 "$TMP/answer.txt"); then
   ok "$AGENT answers:"
 else
   bad "$AGENT doesn't answer:"; tail -5 "$TMP/invoke.log" | sed 's/^/            /'
