@@ -15,7 +15,7 @@ Read [README.md](README.md) for the overview. This file is the operating manual.
 | `infrastructure/charts/`, `chart-patches/`, `registry.yaml` | Vendored charts, their local patches, and version pins ([ADR 0005](docs/adr/0005-vendored-charts-and-patch-policy.md)) |
 | `infrastructure/images/<component>/images.yaml` | Image tags/digests; a `Dockerfile` beside it if the platform builds it |
 | `infrastructure/products/` | Environment-agnostic raw manifests and kustomize bases |
-| `infrastructure/schemas/` | JSON Schemas of the configuration documents, with examples that nothing deploys: `tenant.yaml` ([ADR 0014](docs/adr/0014-workload-tenancy-and-delivery-contract.md), proposed). Real tenants never go into this repo |
+| `infrastructure/schemas/` | JSON Schemas of the configuration documents, with examples that nothing deploys: `tenant.yaml` ([ADR 0014](docs/adr/0014-workload-tenancy-and-delivery-contract.md)). Real tenants never go into this repo |
 | `infrastructure/terraform/` | AWS substrate for `dev`/`prod`; never applied to kind |
 | `platforms/<product>/README.md` | Product design docs, decisions, runbooks |
 | `scripts/` | `bootstrap/` (deploy), `staging/` (mirror, build, validate), `aws/` (EKS up, test, down), `prereqs/` (CLI installers), `local/` |

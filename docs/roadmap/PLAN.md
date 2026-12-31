@@ -215,7 +215,7 @@ RAG material for the SDLC agents (§3.2, Phase E).
 **Pattern: "platform owns tenancy, tenants own delivery."** This is Argo CD's documented multi-tenancy model plus
 **sync impersonation** and **admission policies**.
 
-**Corrected in 1.1** ([ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md), proposed; it has the reasons and the trial). The first version had the tenants in this repo, one static
+**Corrected in 1.1** ([ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md); it has the reasons and the trial). The first version had the tenants in this repo, one static
 `<env>-tenants.yaml` in the include list, and namespaces by prefix only. This repo is public and other people install it, the include list is gone since 1.0c, and
 kagent, Strimzi and Spark need the namespaces by name before they start.
 
@@ -911,7 +911,7 @@ docs/roadmap/PLAN.md            # this plan
 docs/adr/NNNN-*.md              # architecture decision records
 scripts/prereqs/                # platform CLIs (moved from scripts/local_installs)
 ```
-The tenants themselves are not here but in the installation's configuration repo, `tenants/<tenant>/tenant.yaml` ([ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md), proposed).
+The tenants themselves are not here but in the installation's configuration repo, `tenants/<tenant>/tenant.yaml` ([ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md)).
 
 The **platform contract** is versioned with git tags `contract-v1alpha1.N`. Workloads pin one in
 `platform-contract.lock`. `N` counts additions; a change that breaks something needs a new `apiVersion`. The first tag comes with 1.3.
@@ -2725,7 +2725,7 @@ it takes into account
   * the namespace convention (D10)
   * the impersonation model
   * the contract versioning scheme
-* *Result (2026-12-31, waits for the owner's approval):* [ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md), the schema with examples in `infrastructure/schemas/v1alpha1/`, and
+* *Result (2026-12-31, accepted by the owner):* [ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md), the schema with examples in `infrastructure/schemas/v1alpha1/`, and
   `scripts/staging/check-tenants.py` in CI. The trial ran on a throwaway kind cluster. [Handoff](handoffs/1.1.md).
 
 **1.2 Argo CD tenancy plumbing** · M · E · deps: 1.1
@@ -3329,12 +3329,12 @@ tenant (§1.5 terminology note).
 
 ## 6. Decision log (open; ★ = recommended default this plan assumes)
 The decisions of the first weeks are in the tables at the top of this file; later ones are in the second table here. **Next to
-decide:** D8 and D10 (proposed in [ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md), waiting for the owner) and D11, in 1.3. D64 and D65 were decided in 1.0d1.
+decide:** D11, in 1.3. D8 and D10 were decided in 1.1 ([ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md)). D64 and D65 were decided in 1.0d1.
 
 | ID | Decision | Options | ★ Recommendation |
 |---|---|---|---|
-| D8 | Tenant delivery mechanics | platform matrix ApplicationSet + impersonation ★ / apps-in-any-namespace | ★ now; revisit when a second human team exists. **Proposed in 1.1:** as ★, without the matrix: the root chart renders the tenants' ApplicationSets from documents in the configuration repo |
-| D10 | Namespace granularity | per unit ★ (and separate namespaces for agents with different privileges) / per system | ★, because authorization is per namespace/atespace today. **Proposed in 1.1:** as ★, from a list in the tenant document; a namespace with agents has only agents |
+| D8 | Tenant delivery mechanics | platform matrix ApplicationSet + impersonation ★ / apps-in-any-namespace | ★ now; revisit when a second human team exists. **Decided in 1.1:** as ★, without the matrix: the root chart renders the tenants' ApplicationSets from documents in the configuration repo |
+| D10 | Namespace granularity | per unit ★ (and separate namespaces for agents with different privileges) / per system | ★, because authorization is per namespace/atespace today. **Decided in 1.1:** as ★, from a list in the tenant document; a namespace with agents has only agents |
 | D11 | Admission policy engine | native VAP/MAP + kyverno CLI in CI ★ / Kyverno in-cluster / Gatekeeper | ★ (no new product; CEL like agentgateway) |
 | D12 | MCP language | Rust ★ / Go / Python | ★ Rust; Go for upstream contributions |
 | D15 | First notification channels | ntfy + email ★, Matrix in Phase 8 | ★ |
@@ -3485,7 +3485,7 @@ decide:** D8 and D10 (proposed in [ADR 0014](../adr/0014-workload-tenancy-and-de
 | 1.0d2 | done (2026-12-30) | branch `se3/1.0d2-terraform` in karchistrate-platform and karchistrate-configuration. `scripts/aws/`: `up.sh`, `node-test.sh`, `down.sh`, `leftovers.sh`. EKS 1.37 with 3 Graviton nodes came up by script, passed the node test (also the certificate APIs that Substrate needs), and was destroyed by script. Nothing that costs money is left except the DNS zone and the state bucket. Open: one `up.sh` from nothing with the admin access entry, which came with a second apply. See [handoffs/1.0d2.md](handoffs/1.0d2.md). |
 | 1.0d3 | done (2026-12-30) | branch `se3/1.0d3-prerequisites` in karchistrate-platform and karchistrate-configuration. `deploy-prereqs.sh` (kgateway, AWS Load Balancer Controller, ExternalDNS, Let's Encrypt certificate, public gateway), `prereqs-test.sh`, `seed-aws-secrets.sh`, and the Argo CD client secret from Secrets Manager; CI rejects `change-me` in every environment. One `up.sh` from nothing, every script twice on EKS, a test app reachable over HTTPS, and a clean `down.sh` with a Gateway in the cluster. See [handoffs/1.0d3.md](handoffs/1.0d3.md). |
 | 1.0d4 – 1.0d5 | done for the core (2026-12-30) | branch `se3/1.0d4-bring-up` in karchistrate-platform and karchistrate-configuration, one session. `products: [kagent]` on EKS from scripts and Git: 56 applications Synced and Healthy, trusted certificates, sign-in through Keycloak to Argo CD and kagent (by the owner), and an agent that answered from a Substrate sandbox. Destroyed by script after 69 minutes, and nothing is left in any region that costs money, except the DNS zone, the state bucket and four secrets. Fixed: ExternalSecrets without defaults blocked the rollout (now checked in CI), a fix in Git couldn't reach a blocked rollout (`retry-root-sync.sh`), and `deploy-argo-cd.sh dev` could have written to the kind cluster. The other nine tiers never ran on EKS (Phase D). Open: the real cost, from 2027-01-02 on. See [handoffs/1.0d4.md](handoffs/1.0d4.md). Next: 1.1 |
-| 1.1 | **in review** (2026-12-31) | branch `se3/1.1-tenancy-adr`, a draft PR. [ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md) (proposed): tenants are in the installation's configuration repo and not in this public one; the platform's ApplicationSets deliver them as an account of the tenant; a namespace per unit from a list. The schema of `tenant.yaml`, one example, 12 invalid ones, and the check in CI. Trial on a throwaway kind cluster: the tenant can't leave its namespaces, a broken one doesn't stop the platform, and today's applications need a mapping before impersonation is turned on. Nothing ran on EKS. See [handoffs/1.1.md](handoffs/1.1.md). Next: the owner's decision, then 1.2 |
+| 1.1 | **in review** (2026-12-31) | branch `se3/1.1-tenancy-adr`, karchistrate/karchistrate-platform#35. [ADR 0014](../adr/0014-workload-tenancy-and-delivery-contract.md) (accepted): tenants are in the installation's configuration repo and not in this public one; the platform's ApplicationSets deliver them as an account of the tenant; a namespace per unit from a list. The schema of `tenant.yaml`, one example, 12 invalid ones, and the check in CI. Trial on a throwaway kind cluster: the tenant can't leave its namespaces, a broken one doesn't stop the platform, and today's applications need a mapping before impersonation is turned on. Nothing ran on EKS. See [handoffs/1.1.md](handoffs/1.1.md). Next: the merge, then 1.2 |
 | 1.2 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |

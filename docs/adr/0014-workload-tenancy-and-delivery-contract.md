@@ -1,6 +1,6 @@
 # 0014. Workload tenancy and the delivery contract
 
-* **Status:** Proposed
+* **Status:** Accepted (owner, 2026-12-31)
 * **Date:** 2026-12-31
 * **Roadmap step:** 1.1 (built in 1.2 to 1.4b)
 * **Decides:** D8 (how a tenant's applications are delivered) and D10 (how many namespaces). D11, the policy engine, stays open for 1.3

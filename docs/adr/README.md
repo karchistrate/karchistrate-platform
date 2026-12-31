@@ -23,7 +23,7 @@ each one is drafted for approval before the build step that depends on it.
 | [0011](0011-approval-gates-for-application-workflows.md) | Approval gates for application workflows | Accepted |
 | [0012](0012-rename-to-karchistrate.md) | Rename Archistrate to Karchistrate | Accepted |
 | [0013](0013-installation-settings-and-product-dependencies.md) | Installation settings and product dependencies | Accepted |
-| [0014](0014-workload-tenancy-and-delivery-contract.md) | Workload tenancy and the delivery contract | Proposed |
+| [0014](0014-workload-tenancy-and-delivery-contract.md) | Workload tenancy and the delivery contract | Accepted |
 
 ## Template
 
