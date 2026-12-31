@@ -8,7 +8,8 @@
       invalid/ has to fail for the one reason in its line `# expect:`
 
 It checks each document against the JSON Schema, and what a schema can't say: names within the tenant's own
-prefixes, no prefix of another tenant, and none that the platform uses itself.
+prefixes, no prefix of another tenant, and none that the platform uses itself. The same for the tenant's name: its
+Applications are <tenant>-<unit>, next to kind-kafka-topics and tenant-<tenant>-base.
 
 Needs helm, which validates the schema, and yq, like deploy-argo-cd.sh. CI runs the test (.github/workflows/tenants.yml).
 """
@@ -26,6 +27,8 @@ SCHEMA = f"{ROOT}/infrastructure/schemas/v1alpha1/tenant.json"
 EXAMPLES = f"{ROOT}/infrastructure/schemas/v1alpha1/examples"
 # Not the name of a product, a namespace or a host today, but the platform's all the same.
 RESERVED = {"default", "karchistrate", "kube", "openshift", "platform", "tenant"}
+# What the names of Applications begin with that aren't a tenant's: the platform's, and the examples of karchistrate-workloads.
+APPLICATIONS = {"kind", "dev", "prod", "tenant", "ex"}
 
 
 def platform_names():
@@ -96,6 +99,13 @@ def rules(document, others, platform):
     grants = document["spec"]["grants"]
     own = grants["namespaces"]["prefixes"]
     names = [item["name"] for item in grants["namespaces"]["names"]]
+    tenant = document["metadata"]["name"]
+    for name in sorted(APPLICATIONS):
+        if overlap(f"{name}-", f"{tenant}-"):
+            yield f"the tenant's name {tenant} belongs to the platform, whose Applications are {name}-..."
+    for other in sorted(other["metadata"]["name"] for other in others):
+        if overlap(f"{other}-", f"{tenant}-"):
+            yield f"the tenant's name {tenant} overlaps with the tenant {other}: both could have an Application of the same name"
     for name in names:
         if not name.startswith(tuple(own)):
             yield f"namespace {name} doesn't begin with a prefix of the tenant ({', '.join(own)})"

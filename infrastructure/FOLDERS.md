@@ -9,7 +9,7 @@ This repository follows an **environment‑first GitOps layout**, where each env
 ```
 infrastructure/
   bootstrap/        # Argo CD bootstrap umbrella chart — the one manual step (PRIMARY GitOps entry)
-  charts/           # vendored Helm charts (unpacked, in git)
+  charts/           # vendored Helm charts (unpacked, in git), and platform-tenant, our own
   chart-patches/    # local fixes re-applied to vendored charts by mirror-charts.sh
                     #   (clickhouse-operator, jaeger, kagent, spark-kubernetes-operator, substrate)
   images/           # per-product image tracking (images.yaml) + Dockerfiles of platform-built images
@@ -247,6 +247,7 @@ charts/
   kagent-crds/
   kube-prometheus-stack/    # rendered twice: operator+CRDs / Prometheus, Alertmanager, Grafana
   opensearch-cluster/       # per-instance OpenSearchCluster chart
+  platform-tenant/          # OUR OWN, not vendored: namespaces, rights, limits and delivery of a tenant (ADR 0014)
   opensearch-operator/
   polaris/                  # Iceberg REST catalog server
   spark-kubernetes-operator/  # Apache Spark K8s Operator (CRDs SparkApplication/SparkCluster)

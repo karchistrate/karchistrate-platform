@@ -199,7 +199,8 @@ environment brings up are exactly:
 ### Two-Application / Two-Project pattern
 
 Argo CD manages **both** namespaces, but through two distinct pipelines mapped to
-two AppProjects (via each ApplicationSet element's `project`):
+two AppProjects (via each ApplicationSet element's `project`, which really applies since Step 1.2a: before, it was in the
+`templatePatch`, where Argo CD ignores it):
 
 | Layer | Deploys | AppProject | Why |
 | --- | --- | --- | --- |

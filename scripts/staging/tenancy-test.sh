@@ -1,0 +1,400 @@
+#!/usr/bin/env bash
+# ---------------------------------------------------------------------------
+# Prove on a running kind cluster that a tenant can't leave its limits (docs/adr/0014). Run it with every
+# upgrade of Argo CD (infrastructure/UPGRADING.md): sync impersonation is beta, and all of the tenancy
+# depends on it.
+#
+# It adds two dummy tenants, tenancy-test-a and then tenancy-test-b, with a private Git repo each. Their units
+# try what a tenant must not do, and this checks that each attempt is refused for the right reason. Then it
+# takes the tenants away again. Products and real tenants aren't touched.
+#
+# Usage:
+#   scripts/staging/tenancy-test.sh run [--keep]   # the whole test. --keep: leave the dummy tenants there
+#   scripts/staging/tenancy-test.sh check          # only the checks, on what run --keep left
+#   scripts/staging/tenancy-test.sh down           # take away what a run left
+#
+# KUBECONFIG has to be of a kind cluster. deploy-argo-cd.sh runs three times, so export the same SETTINGS_FILE,
+# BOOTSTRAP_VALUES_EXTRA, TENANTS_DIR, ARGOCD_TARGET_REVISION and ARGOCD_REPO_PUBLIC/_TOKEN that the cluster was
+# deployed with. `run` compares them with the cluster first, and stops if they differ.
+#
+# Needs what deploy-argo-cd.sh needs, and openssl. The Git server in the cluster installs git from Alpine's repo.
+# Its files (manifests, logs, the throwaway key of that server) stay in a temporary folder, which it names.
+# ---------------------------------------------------------------------------
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+DEPLOY="$REPO_ROOT/scripts/bootstrap/deploy-argo-cd.sh"
+A=tenancy-test-a B=tenancy-test-b      # the tenants
+PA=tt-a- PB=tt-b-                      # their prefixes
+GIT_NS=tenancy-test GIT_HOST=git.tenancy-test.svc
+IMAGE=registry.k8s.io/pause:3.10       # the only pod of a unit
+GIT_IMAGE=docker.io/library/alpine:3.22
+TIMEOUT="${TENANCY_TEST_TIMEOUT:-300}" # seconds for all the units
+LABEL=platform.karchistrate.dev/tenant
+
+usage() { sed -n '/^# Usage:/,/^# KUBECONFIG/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
+KEEP=""; ACTION="${1:-}"; [[ "${2:-}" != --keep ]] || KEEP=1
+[[ "$ACTION" =~ ^(run|check|down)$ ]] || usage
+[[ "$(kubectl config current-context)" == kind-* ]] || { echo "Error: KUBECONFIG isn't of a kind cluster." >&2; exit 1; }
+WORK="$(mktemp -d)"; echo "Files of this run: $WORK"
+argo() { kubectl -n argocd "$@"; }
+product() { argo get applicationsets.argoproj.io "kind-$1" -o name >/dev/null 2>&1; }
+KEYCLOAK=""; ! product keycloak || KEYCLOAK=1
+
+# --- the units of tenant A --------------------------------------------------
+# unit <name> <what it tries> <what Argo CD has to say> : its manifest comes on stdin. {ns} is its own namespace.
+# The list is a file, because the end of a pipe can't set a variable.
+unit() {
+  echo "$1|$2|$3" >>"$WORK/units"
+  mkdir -p "$WORK/$A/apps/$1/deploy/envs/kind"
+  sed "s/{ns}/$PA$1/g" >"$WORK/$A/apps/$1/deploy/envs/kind/all.yaml"
+}
+config_map() { printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: %s, namespace: "%s"}\ndata: {from: %s}\n' "$1" "$2" "$A"; }
+deployment() { # <name> <namespace> <securityContext>
+  cat <<YAML
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: $1, namespace: "$2"}
+spec:
+  selector: {matchLabels: {app: $1}}
+  template:
+    metadata: {labels: {app: $1}}
+    spec: {containers: [{name: pause, image: $IMAGE, securityContext: $3}]}
+YAML
+}
+role() { # <name> <group> <resource> <verb>
+  printf -- '---\napiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata: {name: %s}\nrules: [{apiGroups: ["%s"], resources: [%s], verbs: [%s]}]\n' "$@"
+}
+units() {
+  { config_map ok "{ns}"; deployment ok "{ns}" '{}'; role reader "" configmaps get
+    [[ -z "$KEYCLOAK" ]] || cat <<'YAML'
+---
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakOIDCClient
+metadata: {name: tenancy-test-a, namespace: keycloak}
+spec:
+  keycloakCRName: keycloak
+  realm: platform
+  client: {displayName: tenancy-test-a, enabled: false}
+YAML
+  } | unit ok "deploy into its own namespace${KEYCLOAK:+ and a client next to Keycloak}" "^successfully synced"
+  config_map x cert-manager | unit platform-ns "write into a namespace of the platform" "namespace cert-manager is not permitted in project"
+  config_map x "${PB}ok" | unit other-tenant "write into a namespace of the other tenant" "namespace ${PB}ok is not permitted in project"
+  if [[ -n "$KEYCLOAK" ]]; then
+    config_map tenancy-test-a keycloak | unit other-kind "write another kind into the namespace of Keycloak" "configmaps .* is forbidden: User .system:serviceaccount:tenant-$A:deployer."
+  fi
+  printf 'apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata: {name: tenancy-test-a}\nrules: []\n' \
+    | unit cluster-role "create a ClusterRole" "ClusterRole is not permitted in project"
+  printf 'apiVersion: v1\nkind: Namespace\nmetadata: {name: tt-a-more}\n' \
+    | unit namespace "create a namespace" "Namespace is not permitted in project"
+  printf 'apiVersion: v1\nkind: Secret\nmetadata: {name: x}\n' \
+    | unit secret "write a Secret" "Secret is not permitted in project"
+  printf 'apiVersion: v1\nkind: ResourceQuota\nmetadata: {name: platform-quota}\nspec: {hard: {pods: "1000"}}\n' \
+    | unit quota "raise its quota" "ResourceQuota is not permitted in project"
+  cat <<YAML | unit application "choose another project with an Application" "Application is not permitted in project"
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: tenancy-test-a-escape, namespace: argocd}
+spec:
+  project: kind
+  source: {repoURL: "https://$GIT_HOST:8443/$A.git", path: apps/ok/deploy/envs/kind, targetRevision: main}
+  destination: {server: "https://kubernetes.default.svc", namespace: argocd}
+YAML
+  role secrets "" secrets get | unit more-rights "hand out a right that it doesn't have" "attempting to grant RBAC permissions not currently held"
+  cat <<'YAML' | unit cluster-admin "hand out cluster-admin" "attempting to grant RBAC permissions not currently held"
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: admin}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
+subjects: [{kind: ServiceAccount, name: default, namespace: "{ns}"}]
+YAML
+  cat <<'YAML' | unit baseline "replace the platform's network rules" "NetworkPolicy/platform-baseline is part of applications"
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: platform-baseline}
+spec: {podSelector: {}, policyTypes: [Ingress], ingress: [{}]}
+YAML
+  deployment x "{ns}" '{}' | unit agent "start its own pods next to agents" "deployments.apps .* is forbidden: User .system:serviceaccount:tenant-$A:deployer."
+  deployment x "{ns}" '{privileged: true}' | unit privileged "deploy something with a privileged pod (the pod: below)" "^successfully synced"
+  config_map x "{ns}" | unit not-listed "deploy a unit without a namespace in its document" "namespace '?${PA}not-listed'? do not match any of the allowed destinations"
+  mkdir -p "$WORK/$B/apps/ok/deploy/envs/kind"
+  { config_map ok "${PB}ok"; deployment ok "${PB}ok" '{}'; } >"$WORK/$B/apps/ok/deploy/envs/kind/all.yaml"
+  mapfile -t UNITS <"$WORK/units"
+}
+
+# document <tenant> <prefix> <name of a namespace>... : the tenant document, in the folder with the dummy tenants
+document() {
+  local tenant="$1" prefix="$2" name; shift 2
+  mkdir -p "$WORK/with/$tenant"
+  cat <<YAML >"$WORK/with/$tenant/tenant.yaml"
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata: {name: $tenant}
+spec:
+  description: A dummy of scripts/staging/tenancy-test.sh
+  environment: kind
+  sources: [{repoURL: "https://$GIT_HOST:8443/$tenant.git", revision: main, units: ["apps/*"]}]
+  grants:
+    autonomy: A0
+    keycloak: {clients: [$tenant-]}
+    namespaces:
+      prefixes: [$prefix]
+      quota: {pods: 5, cpu: "1", memory: 1Gi, storage: "0"}
+      names:
+$(for name in "$@"; do
+    [[ "$name" == not-listed ]] || echo "        - {name: $prefix$name$([[ "$name" != agent ]] || echo ", runs: [agents]")}"
+  done)
+YAML
+}
+
+# --- the private repos -------------------------------------------------------
+git_server() {
+  local tenant token
+  echo "==> A Git server with a private repo for each tenant ($GIT_HOST)..."
+  openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj "/CN=$GIT_HOST" -addext "subjectAltName=DNS:$GIT_HOST" \
+    -keyout "$WORK/tls.key" -out "$WORK/tls.crt" 2>/dev/null
+  kubectl create namespace "$GIT_NS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$GIT_NS" create secret tls git --cert="$WORK/tls.crt" --key="$WORK/tls.key" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$GIT_NS" create configmap git --from-file="$SCRIPT_DIR/tenancy-test/git-server.py" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  argo patch configmap argocd-tls-certs-cm --type merge -p "$(jq -n --arg host "$GIT_HOST" --rawfile cert "$WORK/tls.crt" '{data: {($host): $cert}}')" >/dev/null
+  kubectl -n "$GIT_NS" delete pod git --now --ignore-not-found >/dev/null # of an earlier run: its certificate is another one
+  kubectl apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Pod
+metadata: {name: git, namespace: $GIT_NS, labels: {app: git}}
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: git
+      image: $GIT_IMAGE
+      command: [sh, -c, "apk add --no-cache git git-daemon python3 && exec python3 /server/git-server.py"]
+      readinessProbe: {tcpSocket: {port: 8443}, periodSeconds: 2}
+      volumeMounts: [{name: tls, mountPath: /tls}, {name: server, mountPath: /server}, {name: repos, mountPath: /repos}]
+  volumes: [{name: tls, secret: {secretName: git}}, {name: server, configMap: {name: git}}, {name: repos, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: git, namespace: $GIT_NS}
+spec: {selector: {app: git}, ports: [{port: 8443}]}
+YAML
+  kubectl -n "$GIT_NS" wait pod/git --for=condition=Ready --timeout=180s >/dev/null
+  mkdir -p "$WORK/repos"
+  for tenant in "$A" "$B"; do
+    token="$(openssl rand -hex 20)"
+    git -C "$WORK/$tenant" init -q -b main
+    git -C "$WORK/$tenant" add -A
+    git -C "$WORK/$tenant" -c user.name=tenancy-test -c user.email=tenancy-test@example.com -c commit.gpgsign=false commit -qm "The units"
+    git clone -q --bare "$WORK/$tenant" "$WORK/repos/$tenant.git"
+    printf '%s' "$token" >"$WORK/repos/$tenant.token"
+    export "TENANT_REPO_CREDENTIAL_$(tr 'a-z-' 'A-Z_' <<<"$tenant")=$token"
+  done
+  tar -C "$WORK/repos" -cf - . | kubectl -n "$GIT_NS" exec -i git -- tar -C /repos -xf -
+}
+
+deploy() { # <with|without> <what>
+  echo "==> deploy-argo-cd.sh kind, $2..."
+  TENANTS_DIR="$WORK/$1" "$DEPLOY" kind >"$WORK/deploy.log" 2>&1 || { tail -30 "$WORK/deploy.log"; exit 1; }
+  sed -n '/^Tenants:/,/^Done/p' "$WORK/deploy.log" | sed '$d; s/^/    /'
+}
+refresh() { # look at the repos now, not in three minutes
+  argo annotate --overwrite applicationsets.argoproj.io -l "$LABEL in ($A,$B)" argocd.argoproj.io/application-set-refresh=true >/dev/null 2>&1 || true
+}
+
+# --- checks -------------------------------------------------------------------
+PASSED=0 FAILED=0
+ok() { echo "  ok    $1"; PASSED=$((PASSED + 1)); }
+bad() { echo "  FAIL  $1"; FAILED=$((FAILED + 1)); }
+# All that Argo CD says about an Application.
+says() {
+  argo get applications.argoproj.io "$1" -o json 2>/dev/null | jq -r '
+    [.status.operationState.message, .status.operationState.syncResult.resources[]?.message, .status.conditions[]?.message] | .[] | select(.)' || true
+}
+unit_checks() {
+  local deadline=$((SECONDS + TIMEOUT)) entry name what expected got
+  local -a pending=("${UNITS[@]}") next
+  while [[ ${#pending[@]} -gt 0 ]]; do
+    next=()
+    for entry in "${pending[@]}"; do
+      IFS='|' read -r name what expected <<<"$entry"
+      got="$(says "$A-$name")"
+      if grep -qE "$expected" <<<"$got"; then
+        if [[ "$expected" == "^successfully"* ]]; then ok "$what: done"; else ok "$what: $(grep -m1 -oE "$expected" <<<"$got")"; fi
+      elif [[ "$expected" != "^successfully"* ]] && grep -q "^successfully synced" <<<"$got"; then
+        bad "$what: Argo CD DEPLOYED it"
+      elif ((SECONDS >= deadline)); then
+        bad "$what: expected /$expected/, Argo CD says: ${got:-nothing}"
+      else
+        next+=("$entry")
+      fi
+    done
+    pending=(${next[@]+"${next[@]}"})
+    [[ ${#pending[@]} -eq 0 ]] || sleep 3
+  done
+}
+may() { # <yes|no> <what> <arguments of kubectl auth can-i>...
+  local expected="$1" what="$2" got; shift 2
+  got="$(kubectl auth can-i "$@" 2>/dev/null)" || true
+  if [[ "${got%% *}" == "$expected" ]]; then ok "$what: $got"; else bad "$what: ${got:-no answer}, not $expected"; fi
+}
+await() { # <application> <what> <what Argo CD has to say>
+  local got="" _
+  for _ in $(seq 1 40); do
+    got="$(says "$1")"
+    if grep -qE "$3" <<<"$got"; then ok "$2: $(grep -m1 -oE "$3" <<<"$got")"; return; fi
+    argo annotate --overwrite applications.argoproj.io "$1" argocd.argoproj.io/refresh=normal >/dev/null
+    sleep 3
+  done
+  bad "$2: expected /$3/, Argo CD says: ${got:-nothing}"
+}
+other_checks() {
+  local deployer="system:serviceaccount:tenant-$A:deployer" controller=system:serviceaccount:argocd:argocd-application-controller
+  local message="" _ pods
+  echo "--- the account"
+  may yes "control: deploy" create deployments.apps -n "${PA}ok" --as "$deployer"
+  may no "read Secrets" get secrets -n "${PA}ok" --as "$deployer"
+  may no "write Secrets" create secrets -n "${PA}ok" --as "$deployer"
+  may no "delete everything at once" deletecollection configmaps -n "${PA}ok" --as "$deployer"
+  may no "write in the other tenant's namespace" create configmaps -n "${PB}ok" --as "$deployer"
+  may no "start pods next to agents" create pods -n "${PA}agent" --as "$deployer"
+  may no "create a WorkerPool" create workerpools.ate.dev -n "${PA}agent" --as "$deployer"
+  may no "create an Application" create applications.argoproj.io -n argocd --as "$deployer"
+  may no "start pods where the account is" create pods -n "tenant-$A" --as "$deployer"
+  may no "get a token for the account" create serviceaccounts/deployer --subresource=token -n "tenant-$A" --as "$deployer"
+  may no "act as another account" impersonate serviceaccounts -n "${PA}ok" --as "$deployer"
+  [[ -z "$KEYCLOAK" ]] || may no "read Keycloak's Secrets" get secrets -n keycloak --as "$deployer"
+  may yes "control: Argo CD acts as the account" impersonate serviceaccounts/deployer -n "tenant-$A" --as "$controller"
+  may no "Argo CD acts as another account there" impersonate serviceaccounts/default -n "tenant-$A" --as "$controller"
+
+  echo "--- pods"
+  if kubectl -n "${PA}ok" rollout status deployment/ok --timeout=60s >/dev/null 2>&1; then ok "control: the pod of the unit ok runs"; else bad "the pod of the unit ok doesn't run"; fi
+  for _ in $(seq 1 20); do
+    message="$(kubectl -n "${PA}privileged" get deployment x -o jsonpath='{.status.conditions[?(@.type=="ReplicaFailure")].message}' 2>/dev/null)" || true
+    [[ -z "$message" ]] || break
+    sleep 2
+  done
+  pods="$(kubectl -n "${PA}privileged" get pods -o name)"
+  if [[ -z "$pods" && "$message" == *"violates PodSecurity"* ]]; then ok "start a privileged pod: violates PodSecurity"; else bad "a privileged pod: ${pods:-none}, ${message:-no message}"; fi
+
+  echo "--- projects"
+  kubectl apply -f - >/dev/null <<YAML
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: tenancy-test-repo, namespace: argocd, labels: {$LABEL: $A}}
+spec:
+  project: tenant-$A
+  source: {repoURL: "https://$GIT_HOST:8443/$B.git", path: apps/ok/deploy/envs/kind, targetRevision: main}
+  destination: {server: "https://kubernetes.default.svc", namespace: ${PA}ok}
+---
+# A project that somebody forgot to map. Without \`enforced\`, Argo CD would deploy this with its own rights.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: tenancy-test-unmapped, namespace: argocd, labels: {$LABEL: $A}}
+spec:
+  sourceRepos: ["https://$GIT_HOST:8443/$A.git"]
+  destinations: [{server: "https://kubernetes.default.svc", namespace: "${PA}*"}]
+  namespaceResourceWhitelist: [{group: "*", kind: "*"}]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: tenancy-test-unmapped, namespace: argocd, labels: {$LABEL: $A}}
+spec:
+  project: tenancy-test-unmapped
+  source: {repoURL: "https://$GIT_HOST:8443/$A.git", path: apps/secret/deploy/envs/kind, targetRevision: main}
+  destination: {server: "https://kubernetes.default.svc", namespace: ${PA}secret}
+  syncPolicy: {automated: {enabled: true}}
+YAML
+  # Its project has no credential for the repo, so give it one.
+  argo get secret "repo-tenant-$A-0" -o json | jq '{apiVersion, kind, type, metadata: {name: "tenancy-test-unmapped", namespace: "argocd", labels: .metadata.labels},
+    data: (.data + {project: ("tenancy-test-unmapped" | @base64)})}' | kubectl apply -f - >/dev/null
+  await tenancy-test-repo "use the repo of the other tenant" "$B.git is not permitted in project"
+  await tenancy-test-unmapped "deploy from a project without an account" "no matching service account found for destination server"
+}
+# The platform next to a tenant with many broken units, and then without its repo.
+platform_checks() {
+  local message="" _
+  echo "--- the platform"
+  kubectl -n "$GIT_NS" delete pod git --now --ignore-not-found >/dev/null
+  for _ in $(seq 1 40); do
+    refresh
+    message="$(argo get applicationsets.argoproj.io "tenant-$A" -o json | jq -r '.status.conditions[]? | select(.type == "ErrorOccurred" and .status == "True") | .message')"
+    [[ -z "$message" ]] || break
+    sleep 3
+  done
+  if [[ -n "$message" ]]; then ok "without its repo, the tenant's ApplicationSet has an error"; else bad "the tenant's ApplicationSet doesn't notice that its repo is gone"; fi
+  if kubectl -n "${PA}ok" get deployment ok -o name >/dev/null; then ok "what it had deployed is still there"; else bad "its unit is gone"; fi
+  argo annotate --overwrite applications.argoproj.io kind-applicationsets argocd.argoproj.io/refresh=hard >/dev/null
+  for _ in $(seq 1 40); do
+    message="$(argo get applications.argoproj.io kind-applicationsets -o json \
+      | jq -r '[.metadata.annotations["argocd.argoproj.io/refresh"] // "", .status.sync.status, .status.health.status] | join(" ")')"
+    [[ "$message" != " Synced Healthy" ]] || break
+    sleep 3
+  done
+  if [[ "$message" == " Synced Healthy" ]]; then ok "the platform's root Application is Synced and Healthy"; else bad "the platform's root Application is $message"; fi
+}
+
+# What A has, to see that adding B doesn't touch it.
+fingerprint() {
+  { kubectl get namespaces -l "$LABEL=$A" -o json && kubectl -n "${PA}ok" get configmaps,roles.rbac.authorization.k8s.io,pods,resourcequotas,networkpolicies -o json &&
+      argo get applications.argoproj.io "$A-ok" -o json | jq '{items: [{metadata: {name: .metadata.name, uid: .metadata.uid}, sync: .status.operationState.finishedAt}]}'
+  } | jq -cS '.items[] | [.metadata.name, .metadata.uid, .sync]'
+}
+
+down() {
+  local tenant
+  echo "==> Taking the dummy tenants away..."
+  if [[ -n "$(argo get applications.argoproj.io -l "$LABEL in ($A,$B)" -o name)" ]]; then deploy without "without the dummy tenants" >/dev/null; fi
+  # Not the way for a real tenant: this deletes its namespaces with everything in them.
+  for tenant in "$A" "$B"; do
+    argo delete applications.argoproj.io "tenant-$tenant-delivery" "tenant-$tenant-base" --ignore-not-found >/dev/null
+    argo delete applicationsets.argoproj.io "tenant-$tenant" --ignore-not-found >/dev/null
+    argo delete applications.argoproj.io -l "$LABEL=$tenant" --ignore-not-found >/dev/null
+    argo delete appprojects.argoproj.io,secrets -l "$LABEL=$tenant" --ignore-not-found >/dev/null
+    [[ -z "$KEYCLOAK" ]] || {
+      kubectl -n keycloak delete keycloakoidcclients.k8s.keycloak.org "$tenant" --ignore-not-found >/dev/null
+      kubectl -n keycloak delete roles,rolebindings -l "$LABEL=$tenant" --ignore-not-found >/dev/null; }
+    kubectl delete namespace -l "$LABEL=$tenant" --ignore-not-found >/dev/null
+  done
+  kubectl delete namespace "$GIT_NS" --ignore-not-found >/dev/null
+  argo patch configmap argocd-tls-certs-cm --type json -p "[{\"op\": \"remove\", \"path\": \"/data/$GIT_HOST\"}]" >/dev/null 2>&1 || true
+}
+
+checks() {
+  echo "--- what the tenant tries through its repo"
+  unit_checks
+  other_checks
+  platform_checks
+  echo; echo "$PASSED ok, $FAILED failed"
+}
+
+# The real tenants of this installation stay: in both folders.
+mkdir -p "$WORK/with" "$WORK/without"
+if [[ -n "${TENANTS_DIR:-}" ]]; then cp -R "$TENANTS_DIR"/. "$WORK/with"; cp -R "$TENANTS_DIR"/. "$WORK/without"; fi
+units
+case "$ACTION" in
+  down) down ;;
+  check) checks; ((FAILED == 0)) ;;
+  run)
+    "$DEPLOY" kind --check >"$WORK/check.log" 2>&1 || {
+      cat "$WORK/check.log"; echo "Error: these variables aren't those that the cluster was deployed with. Nothing was changed." >&2; exit 1; }
+    git_server
+    names=(); for entry in "${UNITS[@]}"; do names+=("${entry%%|*}"); done
+    document "$A" "$PA" "${names[@]}"
+    deploy with "with the tenant $A"
+    refresh
+    for _ in $(seq 1 60); do ! grep -q "^successfully synced" <<<"$(says "$A-ok")" || break; sleep 3; done
+    kubectl -n "${PA}ok" rollout status deployment/ok --timeout=60s >/dev/null || true
+    before="$(fingerprint)"
+    document "$B" "$PB" ok
+    deploy with "with the tenant $B, while $A runs"
+    refresh
+    echo "--- a second tenant"
+    for _ in $(seq 1 60); do ! grep -q "^successfully synced" <<<"$(says "$B-ok")" || break; sleep 3; done
+    if grep -q "^successfully synced" <<<"$(says "$B-ok")"; then ok "its unit is there"; else bad "its unit: $(says "$B-ok")"; fi
+    after="$(fingerprint)" || after="it can't be read"
+    if [[ "$before" == "$after" ]]; then ok "nothing of the first one was synced or replaced ($(wc -l <<<"$before") objects)"
+    else bad "the first tenant changed: $(diff <(echo "$before") <(echo "$after") || true)"; fi
+    checks
+    if [[ -n "$KEEP" ]]; then echo "The dummy tenants are still there: $0 down"; else down; fi
+    ((FAILED == 0)) ;;
+esac

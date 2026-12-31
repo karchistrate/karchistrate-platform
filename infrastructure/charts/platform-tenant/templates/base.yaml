@@ -1,0 +1,232 @@
+{{- if eq .Values.part "base" }}
+{{- $tenant := .Values.tenant.metadata.name }}
+{{- $grants := .Values.tenant.spec.grants }}
+{{- $quota := $grants.namespaces.quota }}
+# The tenant's account. In a namespace of its own, because the tenant's pods could use it in one of theirs.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tenant-{{ $tenant }}
+  labels:
+    {{- include "tenant.labels" . | nindent 4 }}
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+    {{- include "tenant.keep" . | nindent 4 }}
+---
+# What Argo CD's controller creates in it. Roles and namespaces it may create everywhere (cluster-rbac.yaml).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: argocd-appcontroller-ns
+  namespace: tenant-{{ $tenant }}
+  labels:
+    {{- include "tenant.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    verbs: [get, list, watch, create, update, patch, delete]
+  # Argo CD applies the tenant's manifests as this account, and as no other one here.
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    resourceNames: [deployer]
+    verbs: [impersonate]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argocd-appcontroller-ns
+  namespace: tenant-{{ $tenant }}
+  labels:
+    {{- include "tenant.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: argocd-appcontroller-ns}
+subjects:
+  - {kind: ServiceAccount, name: argocd-application-controller, namespace: argocd}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: deployer
+  namespace: tenant-{{ $tenant }}
+  labels:
+    {{- include "tenant.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+{{- range $namespace := $grants.namespaces.names }}
+{{- $runs := $namespace.runs | default list }}
+{{- $agents := has "agents" $runs }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $namespace.name }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+    # Substrate's worker pod, which the platform creates, is privileged. So a namespace with agents has only agents:
+    # the tenant can't create pods there.
+    pod-security.kubernetes.io/enforce: {{ $agents | ternary "privileged" "baseline" }}
+    pod-security.kubernetes.io/warn: {{ $agents | ternary "privileged" "restricted" }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+    {{- include "tenant.keep" $ | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: argocd-appcontroller-ns
+  namespace: {{ $namespace.name }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+rules:
+  - apiGroups: [""]
+    resources: [resourcequotas, limitranges]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argocd-appcontroller-ns
+  namespace: {{ $namespace.name }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: argocd-appcontroller-ns}
+subjects:
+  - {kind: ServiceAccount, name: argocd-application-controller, namespace: argocd}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: platform-quota
+  namespace: {{ $namespace.name }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+  annotations:
+    {{- include "tenant.keep" $ | nindent 4 }}
+spec:
+  hard:
+    pods: {{ $quota.pods | quote }}
+    requests.cpu: {{ $quota.cpu | quote }}
+    requests.memory: {{ $quota.memory | quote }}
+    requests.storage: {{ $quota.storage | quote }}
+    # On EKS each one would be a load balancer with a public address. Tenants use the gateways.
+    services.loadbalancers: "0"
+    services.nodeports: "0"
+---
+# The quota counts requests, so a pod without them would be refused. A container that needs more memory than this
+# limit says so itself.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: platform-defaults
+  namespace: {{ $namespace.name }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+  annotations:
+    {{- include "tenant.keep" $ | nindent 4 }}
+spec:
+  limits:
+    - type: Container
+      defaultRequest: {cpu: 50m, memory: 64Mi}
+      default: {memory: 1Gi}
+---
+# In: the same namespace, and the platform (whatever isn't a tenant's: gateways, operators, Prometheus).
+# Out: every pod of the cluster, whose own rules decide, the API server, and the internet only with the grant `egress`.
+# A NetworkPolicy doesn't know hostnames, so then it is all of the internet, on the ports of the origins. The tenant can add rules.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: platform-baseline
+  namespace: {{ $namespace.name }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+  annotations:
+    {{- include "tenant.keep" $ | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchExpressions:
+              - {key: platform.karchistrate.dev/tenant, operator: DoesNotExist}
+  egress:
+    - to:
+        - namespaceSelector: {}
+    # The API server has the address of a node (kind) or of the VPC (EKS).
+    - to:
+        - ipBlock: {cidr: 10.0.0.0/8}
+        - ipBlock: {cidr: 172.16.0.0/12}
+      ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 6443}
+    {{- with ($grants.egress | default dict).origins }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]
+      ports:
+        {{- $ports := list }}
+        {{- range . }}{{ $ports = append $ports (regexFind ":[0-9]+$" . | trimPrefix ":" | default "443" | int) }}{{ end }}
+        {{- range $ports | uniq }}
+        - {protocol: TCP, port: {{ . }}}
+        {{- end }}
+    {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tenant-deployer
+  namespace: {{ $namespace.name }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+rules:
+  {{- $lists := prepend (without $runs "agents") "everywhere" }}
+  {{- $lists = $agents | ternary (append $lists "agents") (append $lists "workloads") }}
+  {{- include "tenant.rules" (dict "root" $ "lists" $lists) | trim | nindent 2 }}
+  # `kubectl auth reconcile`, with which Argo CD applies Roles, looks at the namespace.
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get]
+  {{- if not $agents }}
+  # The account doesn't deploy these. It has the rights to give them to the tenant's own pods, for example to steps of a
+  # workflow: nobody can hand out what they don't have.
+  - apiGroups: [""]
+    resources: [pods, pods/log]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [argoproj.io]
+    resources: [workflows]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [argoproj.io]
+    resources: [workflowtaskresults]
+    verbs: [create, patch]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tenant-deployer
+  namespace: {{ $namespace.name }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tenant-deployer}
+subjects:
+  - {kind: ServiceAccount, name: deployer, namespace: tenant-{{ $tenant }}}
+{{- end }}
+{{- end }}

@@ -8,6 +8,7 @@ A file lists its Applications (list generator). What is the same for all of them
 sources (_sources.tpl), the templatePatch (application.yaml.gotmpl) and Prune=confirm: Argo CD deletes an
 ApplicationSet, and with it the product and its data, only after somebody has confirmed it.
 databases.<release name>: Helm values of a database that only this cluster has (scripts/bootstrap/cnpg-backups.sh).
+tenants: the tenant documents of this installation (_tenants.tpl).
 components.<Application>: kustomize components that are switched on at runtime (scripts/kafka/cruise-control.sh).
 */ -}}
 {{- if .Values.environment }}
@@ -61,12 +62,18 @@ components.<Application>: kustomize components that are switched on at runtime (
 {{-   $set := get $sets $name }}
 {{-   $_ := set $set.metadata "annotations" (merge ($set.metadata.annotations | default dict) (dict "argocd.argoproj.io/sync-options" "Prune=confirm")) }}
 {{-   $_ := set $set.spec "templatePatch" ($.Files.Get "application.yaml.gotmpl") }}
+{{-   $project := $set.spec.template.spec.project }}
 {{-   range $set.spec.generators }}
 {{-     range $element := .list.elements }}
+{{- /* An element's `project`. It has to be in the template: Argo CD ignores it in a templatePatch. */}}
+{{-       if $element.project }}
+{{-         $_ := set $set.spec.template.spec "project" (printf "{{ .project | default %q }}" $project) }}
+{{-       end }}
 {{-       $_ := set $element "sources" (include "sources" (dict "root" $ "element" $element) | fromJsonArray) }}
 {{-     end }}
 {{-   end }}
 ---
 {{ toYaml $set }}
 {{- end }}
+{{- include "tenants" (dict "root" $ "products" (keys $active | sortAlpha)) }}
 {{- end }}

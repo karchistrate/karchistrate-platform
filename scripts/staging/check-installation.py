@@ -10,10 +10,13 @@
       * the annotation platform.karchistrate.dev/requires of each product has exactly the products
         whose CRDs, namespaces and Services its manifests use
       * each ExternalSecret spells out the defaults that External Secrets would fill in
+      * Argo CD's impersonation is on and enforced, each AppProject maps an account for it, and each project
+        permits what its Applications deploy (docs/adr/0014). With the example of a tenant, if the environment has one
 
 Needs yq, and for render also helm, kubectl and jq. CI runs both (.github/workflows/render.yml).
 """
 import collections
+import fnmatch
 import glob
 import json
 import os
@@ -24,6 +27,7 @@ import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 ENVIRONMENTS = "infrastructure/environments"
+EXAMPLES = "infrastructure/schemas/v1alpha1/examples"
 ANNOTATION = "platform.karchistrate.dev/requires"
 
 # names: files that have to name something, and why.
@@ -114,11 +118,11 @@ def strings(value):
 def load(out, environment):
     """{product: [objects]}, {product: its annotation}"""
     product, declared = {}, {}
-    for item in yq("select(.) | {\"name\": .metadata.name, \"requires\": .metadata.annotations[\"" + ANNOTATION + "\"], "
-                   "\"apps\": [.spec.generators[].list.elements[].name]}", f"{out}/applicationsets.yaml"):
-        name = item["name"].removeprefix(environment + "-")
-        declared[name] = {need.strip() for need in (item["requires"] or "").split(",")} - {""}
-        product.update({app: name for app in item["apps"]})
+    for item in yq('select(.kind == "ApplicationSet")', f"{out}/applicationsets.yaml"):
+        name = item["metadata"]["name"].removeprefix(environment + "-")
+        needs_ = item["metadata"].get("annotations", {}).get(ANNOTATION, "")
+        declared[name] = {need.strip() for need in needs_.split(",")} - {""}
+        product.update({element["name"]: name for generator in item["spec"]["generators"] for element in generator["list"]["elements"]})
     objects = collections.defaultdict(list)
     for file in sorted(glob.glob(f"{out}/manifests/*.json")):
         app = os.path.basename(file).removesuffix(".json")
@@ -129,7 +133,7 @@ def load(out, environment):
                 item = json.loads(line)
                 item["metadata"].setdefault("namespace", namespace)
                 item["_app"] = app
-                objects[product[app]].append(item)
+                objects[product.get(app, "tenants")].append(item)
     return objects, declared
 
 
@@ -198,14 +202,89 @@ def external_secrets(objects):
     return bad
 
 
+CONTROLLER = "argocd:argocd-application-controller"
+CLUSTER_KINDS = {"APIService", "CSIDriver", "ClusterRole", "ClusterRoleBinding", "CustomResourceDefinition", "IngressClass",
+                 "MutatingAdmissionPolicy", "MutatingAdmissionPolicyBinding", "MutatingWebhookConfiguration", "Namespace",
+                 "PersistentVolume", "PriorityClass", "RuntimeClass", "StorageClass", "ValidatingAdmissionPolicy",
+                 "ValidatingAdmissionPolicyBinding", "ValidatingWebhookConfiguration"}
+
+
+def permits(project, namespace):
+    """As Argo CD does: some destination matches, and none that begins with ! excludes it."""
+    patterns = [d["namespace"] for d in project["spec"]["destinations"]]
+    return (any(fnmatch.fnmatchcase(namespace, p) for p in patterns if p[0] != "!")
+            and not any(fnmatch.fnmatchcase(namespace, p[1:]) for p in patterns if p[0] == "!"))
+
+
+def allowed(kinds, item):
+    group = item["apiVersion"].rpartition("/")[0]
+    return any(k["group"] in ("*", group) and k["kind"] in ("*", item["kind"]) for k in kinds or [])
+
+
+def projects(environment, out, values):
+    """With impersonation enforced, an Application whose project maps no account isn't synced any more."""
+    rendered = subprocess.run([f"{ROOT}/scripts/staging/render-apps.sh", "bootstrap", environment, *values],
+                              check=True, capture_output=True, text=True)
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml") as file:
+        file.write(rendered.stdout)
+        file.flush()
+        installed = yq('select(.kind == "AppProject" or .metadata.name == "argocd-cm")', file.name)
+    bad = []
+    settings_ = next(item["data"] for item in installed if item["kind"] == "ConfigMap")
+    for key in ("enabled", "enforced"):
+        if settings_.get(f"application.sync.impersonation.{key}") != "true":
+            bad.append(f'argocd-cm: application.sync.impersonation.{key} has to be "true"')
+    found, applications = {p["metadata"]["name"]: p for p in installed if p["kind"] == "AppProject"}, []
+    cluster_kinds = {(None, kind) for kind in CLUSTER_KINDS}
+    for path in sorted(glob.glob(f"{out}/apps/*.json")):
+        with open(path, encoding="utf-8") as file:
+            application = json.load(file)
+        with open(path.replace("/apps/", "/manifests/"), encoding="utf-8") as file:
+            objects = [json.loads(line) for line in file]
+        applications.append((application, objects))
+        for item in objects:
+            if item["kind"] == "AppProject":
+                found[item["metadata"]["name"]] = item
+            if item["kind"] == "CustomResourceDefinition" and item["spec"]["scope"] == "Cluster":
+                cluster_kinds.add((item["spec"]["group"], item["spec"]["names"]["kind"]))
+    for name, project in sorted(found.items()):
+        account = f"{name}:deployer" if name.startswith("tenant-") else CONTROLLER
+        servers = {destination["server"] for destination in project["spec"]["destinations"]}
+        mapped = project["spec"].get("destinationServiceAccounts") or []
+        if [(m["server"], m["namespace"], m["defaultServiceAccount"]) for m in mapped] != [(s, "*", account) for s in sorted(servers)]:
+            bad.append(f"the AppProject {name} has to map every destination to {account} (destinationServiceAccounts), not {mapped}")
+    for application, objects in applications:
+        name, spec = application["metadata"]["name"], application["spec"]
+        project = found.get(spec["project"])
+        if not project:
+            bad.append(f"{name}: there is no AppProject {spec['project']}")
+            continue
+        for item in objects:
+            cluster = (None, item["kind"]) in cluster_kinds or (item["apiVersion"].rpartition("/")[0], item["kind"]) in cluster_kinds
+            namespace = item["metadata"].get("namespace") or spec["destination"]["namespace"]
+            if not (allowed(project["spec"]["clusterResourceWhitelist"], item) if cluster
+                    else allowed(project["spec"]["namespaceResourceWhitelist"], item) and permits(project, namespace)):
+                bad.append(f"{name}: the AppProject {spec['project']} doesn't permit {item['kind']}/{item['metadata']['name']}"
+                           + ("" if cluster else f" in {namespace}"))
+    for line in bad:
+        print(f"  PROJECT {line}")
+    if not bad:
+        print(f"  OK {environment}: impersonation is enforced, and {', '.join(sorted(found))} map an account and permit "
+              f"what their {len(applications)} applications deploy")
+    return len(bad)
+
+
 def render(environment, out):
     has_aws = any("aws" in s for s in yq(".global.settings", f"{ROOT}/{ENVIRONMENTS}/{environment}/settings.yaml"))
     with tempfile.NamedTemporaryFile("w", suffix=".json") as file:
-        json.dump({"global": {"settings": MADE_UP | ({"aws": MADE_UP_AWS} if has_aws else {})}}, file)
+        tenants = [yq(".", path)[0] for path in sorted(glob.glob(f"{ROOT}/{EXAMPLES}/{environment}/tenants/*/tenant.yaml"))]
+        json.dump({"global": {"settings": MADE_UP | ({"aws": MADE_UP_AWS} if has_aws else {})},
+                   "applicationSets": {"tenants": tenants}}, file)
         file.flush()
         subprocess.run([f"{ROOT}/scripts/staging/render-apps.sh", environment, out, file.name], check=True)
+        bad = projects(environment, out, [file.name])
     objects, declared = load(out, environment)
-    bad = leftovers(objects) + needs(objects, declared) + external_secrets(objects)
+    bad += leftovers(objects) + needs(objects, declared) + external_secrets(objects)
     if not bad:
         print(f"  OK {environment}: no name of another installation in {sum(map(len, objects.values()))} objects, "
               f"{len(declared)} products require exactly what they use, and no ExternalSecret lacks a default")

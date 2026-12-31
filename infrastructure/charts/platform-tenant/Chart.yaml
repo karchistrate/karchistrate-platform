@@ -1,0 +1,12 @@
+# What the platform sets up for one tenant (docs/adr/0014). Our own chart, not a vendored one: edit it here.
+# The root Application renders two Applications with it for each tenant document (environments/templates/_tenants.tpl):
+#   part: base      before all products: the namespaces with quota, limits and network rules, and the tenant's
+#                   account with its rights there. kagent, Strimzi and Spark create Roles in these namespaces
+#   part: delivery  after all products: the rights in the namespaces of products, the AppProject, and the
+#                   ApplicationSet that finds the tenant's units in its repos
+# Look at the result: scripts/staging/render-apps.sh <env> <out dir> <file with applicationSets.tenants>
+apiVersion: v2
+name: platform-tenant
+description: The namespaces, the account, the rights and the delivery of one tenant.
+type: application
+version: 0.1.0

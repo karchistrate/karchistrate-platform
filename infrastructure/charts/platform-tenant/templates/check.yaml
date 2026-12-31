@@ -1,0 +1,1 @@
+{{- if not (has .Values.part (list "base" "delivery")) }}{{ fail (printf "part is base or delivery, not %q" .Values.part) }}{{ end }}

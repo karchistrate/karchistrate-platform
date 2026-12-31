@@ -1,0 +1,83 @@
+# What a tenant may deploy: <where>.<API group>.<kind>: <its plural>. The project of the tenant gets the kinds, its
+# account the plurals. What isn't here is refused. Left out on purpose:
+#   Secret, SecretStore            the platform creates a tenant's store (ADR 0014)
+#   ExternalSecret                 comes with that store (step 1.4b). Before, on EKS one could read every secret
+#   Namespace, ResourceQuota, LimitRange   the owner's decision, in the tenant document
+#   WorkerPool                     whoever may write one can take over a node
+#   Application, ApplicationSet, AppProject   everything of Argo CD
+#   ServiceMonitor                 can send Prometheus's own token to the tenant. PodMonitor can't
+#   DaemonSet                      runs on every node
+
+# In every namespace of the tenant.
+everywhere:
+  "":
+    ConfigMap: configmaps
+    ServiceAccount: serviceaccounts
+  networking.k8s.io:
+    NetworkPolicy: networkpolicies
+  rbac.authorization.k8s.io:
+    Role: roles
+    RoleBinding: rolebindings
+
+# In a namespace without agents: the tenant's own pods, and what goes with them.
+workloads:
+  "":
+    Service: services
+    PersistentVolumeClaim: persistentvolumeclaims
+  apps:
+    Deployment: deployments
+    StatefulSet: statefulsets
+  batch:
+    Job: jobs
+    CronJob: cronjobs
+  autoscaling:
+    HorizontalPodAutoscaler: horizontalpodautoscalers
+  policy:
+    PodDisruptionBudget: poddisruptionbudgets
+  gateway.networking.k8s.io:
+    HTTPRoute: httproutes
+    GRPCRoute: grpcroutes
+  agentgateway.dev:
+    AgentgatewayBackend: agentgatewaybackends
+    AgentgatewayPolicy: agentgatewaypolicies
+  gateway.kgateway.dev:
+    GatewayExtension: gatewayextensions
+    TrafficPolicy: trafficpolicies
+  postgresql.cnpg.io:
+    Cluster: clusters
+    ScheduledBackup: scheduledbackups
+  barmancloud.cnpg.io:
+    ObjectStore: objectstores
+  argoproj.io:
+    EventBus: eventbus
+    EventSource: eventsources
+    Sensor: sensors
+    WorkflowTemplate: workflowtemplates
+    CronWorkflow: cronworkflows
+  monitoring.coreos.com:
+    PodMonitor: podmonitors
+
+# In a namespace with `runs: [...]`.
+agents:
+  api.kagent.dev:
+    Agent: agents
+    Harness: harnesses
+    ModelConfig: modelconfigs
+    RemoteMCPServer: remotemcpservers
+    EgressPolicy: egresspolicies
+kafkaConnect:
+  kafka.strimzi.io:
+    KafkaConnect: kafkaconnects
+    KafkaConnector: kafkaconnectors
+spark:
+  spark.apache.org:
+    SparkApplication: sparkapplications
+
+# In the namespace of a product, with the grant of the same name. Which names and contents: policies (step 1.3).
+kafka:
+  kafka.strimzi.io:
+    KafkaTopic: kafkatopics
+    KafkaUser: kafkausers
+keycloak:
+  k8s.keycloak.org:
+    KeycloakOIDCClient: keycloakoidcclients

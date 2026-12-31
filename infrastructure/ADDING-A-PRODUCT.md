@@ -988,13 +988,28 @@ elements a **separate, scoped AppProject**:
   (default-deny cluster kinds) and list only the workload namespace in
   `destinationNamespaces`. The bootstrap chart renders it
   ([templates/additional-projects.yaml](bootstrap/templates/additional-projects.yaml)).
-- In the ApplicationSet, give those elements a `project` field (the shared
-  `templatePatch` puts it into `spec.project`). Put **control-plane**
+- In the ApplicationSet, give those elements a `project` field. The chart around the files
+  ([environments/templates/applicationsets.yaml](environments/templates/applicationsets.yaml)) then sets
+  `spec.project` in the **template** of that ApplicationSet: the element's project, or that of the environment. It can't
+  be in the `templatePatch`: Argo CD ignores a `project` there, on purpose and without an error, so until Step 1.2a
+  Keycloak's data plane ran in the privileged project. Put **control-plane**
   elements (operator/CRDs/ClusterRoles, prereq namespaces+RBAC, cluster-scoped
   storage) in the privileged `kind` project, and **data-plane** elements
   (workload CRs, NetworkPolicies, Secrets, namespaced RBAC) in the scoped
   project. This is the **two-Application / two-Project** pattern — see
   [platforms/keycloak/README.md](../platforms/keycloak/README.md).
+- **Every AppProject needs an account.** Argo CD syncs with impersonation
+  ([ADR 0014](../docs/adr/0014-workload-tenancy-and-delivery-contract.md)), and a project without
+  `destinationServiceAccounts` can't sync anything. The projects of the bootstrap chart get Argo CD's own account from the
+  helper `bootstrap.controllerAccount`, so for `additionalProjects` there is nothing to do.
+  `scripts/staging/check-installation.py render <env>` fails in CI if a project has no account, or doesn't permit what its
+  Applications deploy.
+- **Check it on the cluster**, because a wrong project is no error:
+  `kubectl -n argocd get applications -o custom-columns=NAME:.metadata.name,PROJECT:.spec.project`
+
+This is for the products of the platform. A team or repo that brings its own workloads is a **tenant**: a document in the
+configuration repo of the installation, and nothing in this repo
+([bootstrap/README.md "Tenants"](bootstrap/README.md#tenants)).
 
 ---
 

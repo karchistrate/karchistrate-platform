@@ -66,6 +66,9 @@ applicationSets:
   # Which products to deploy, e.g. [kagent]: these and everything they need. A name can also
   # be a profile (infrastructure/environments/profiles.yaml). Empty = every product.
   products: []
+  # The tenant documents of this installation (docs/adr/0014). deploy-argo-cd.sh reads them from TENANTS_DIR
+  # and checks them. Never here: this repo has no tenant.
+  tenants: []
   # Where these values come from (deploy-argo-cd.sh, dev and prod).
   configuration: []
   # The first archive of each database (deploy-argo-cd.sh). What the cluster has wins.
@@ -104,12 +107,29 @@ argo-cd:
       applicationsetcontroller.enable.progressive.syncs: "true"
     cm:
       # -------------------------------------------------------------------
+      # Sync impersonation (docs/adr/0014): Argo CD deploys an Application with the account that its project maps
+      # (destinationServiceAccounts). The platform's projects map Argo CD's own controller, a tenant's project an
+      # account with the tenant's rights. `enforced` is the default, but written out: with false, a tenant whose
+      # mapping is missing would deploy with Argo CD's rights. CI checks both, and that every project has a mapping.
+      # deploy-argo-cd.sh maps the projects of a running cluster before it turns this on.
+      # -------------------------------------------------------------------
+      application.sync.impersonation.enabled: "true"
+      application.sync.impersonation.enforced: "true"
+
+      # -------------------------------------------------------------------
       # Enable Argo CD health assessment for the Application CRD so sync-wave
       # steps / progressive syncs can gate on child Application health (off by
       # default in Argo CD).
+      # Those of a tenant always count as healthy here, so that no wave of the platform waits for them
+      # (docs/adr/0014). Their own state is on the Application itself, as ever.
       # -------------------------------------------------------------------
       resource.customizations.health.argoproj.io_Application: |
         hs = {}
+        if obj.metadata.labels ~= nil and obj.metadata.labels["platform.karchistrate.dev/tenant"] ~= nil then
+          hs.status = "Healthy"
+          hs.message = "The platform doesn't wait for a tenant"
+          return hs
+        end
         hs.status = "Progressing"
         hs.message = ""
         if obj.status ~= nil then

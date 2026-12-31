@@ -1,0 +1,8 @@
+# All of it comes from the root Application.
+part: ""             # base or delivery
+environment: ""
+destinationServer: https://kubernetes.default.svc
+# The products that are deployed. A grant for another one is left out, and deploy-argo-cd.sh names it.
+products: []
+# The tenant document (infrastructure/schemas/v1alpha1/tenant.json), checked by check-tenants.py.
+tenant: {}

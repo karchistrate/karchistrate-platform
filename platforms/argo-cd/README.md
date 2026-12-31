@@ -193,6 +193,15 @@ cross-namespace resources, so it cannot create its own cluster grant.
 > target); the RBAC above is the Kubernetes-level enforcement (what the controller
 > *can* actually do). Both must permit a namespace.
 
+### Sync impersonation
+
+Argo CD syncs as the account that the Application's AppProject names (`spec.destinationServiceAccounts`), and refuses a
+project without one (`application.sync.impersonation.enabled` and `.enforced`, both `"true"`). The platform's projects name
+the controller's own account, so nothing changed for them. A tenant's project names an account of the tenant
+([ADR 0014](../../docs/adr/0014-workload-tenancy-and-delivery-contract.md)). The built-in project `default` has no
+account on purpose: nothing uses it. How to turn it on, and off again:
+[bootstrap/README.md](../../infrastructure/bootstrap/README.md#sync-impersonation).
+
 ## Access
 
 Exposed at `cd.argo.kind.karchistrate.dev` through kgateway

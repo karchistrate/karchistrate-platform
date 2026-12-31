@@ -14,6 +14,11 @@
 #       Print the ApplicationSets only.
 #   scripts/staging/render-apps.sh root <env> [<values file>...]
 #       Print the root Application only.
+#   scripts/staging/render-apps.sh bootstrap <env> [<values file>...]
+#       Print everything that the bootstrap chart installs: Argo CD, the AppProjects, the root Application.
+#
+# With the tenant documents of an installation as applicationSets.tenants in a values file, their Applications
+# are rendered too (docs/adr/0014).
 #   scripts/staging/render-apps.sh diff <out dir> <out dir>
 #       Compare the manifests of two renders. Exit code 1 if they differ.
 #
@@ -46,7 +51,7 @@ if [[ "${1:-}" == diff ]]; then
   exit 1
 fi
 
-ONLY=""; case "${1:-}" in sets | root) ONLY="$1"; shift ;; esac
+ONLY=""; case "${1:-}" in sets | root | bootstrap) ONLY="$1"; shift ;; esac
 [[ $# -ge 1 && -d "$ROOT/infrastructure/environments/$1" ]] || usage
 ENVIRONMENT="$1"; shift
 if [[ -z "$ONLY" ]]; then [[ $# -ge 1 ]] || usage; OUT="$1"; shift; fi
@@ -68,6 +73,10 @@ if [[ -f "$CHART/Chart.yaml" ]]; then
   # Without its subchart, which a new clone doesn't have in charts/ yet.
   cp -R "$ROOT/infrastructure/bootstrap" "$TMP/bootstrap"
   rm -rf "$TMP/bootstrap/charts" "$TMP/bootstrap/Chart.lock"
+  if [[ "$ONLY" == bootstrap ]]; then
+    mkdir "$TMP/bootstrap/charts" && cp -R "$ROOT/infrastructure/charts/argo-cd" "$TMP/bootstrap/charts/"
+    helm template argocd "$TMP/bootstrap" -n argocd "${VALUES[@]}"; exit
+  fi
   yq -i 'del(.dependencies)' "$TMP/bootstrap/Chart.yaml"
   helm template argocd "$TMP/bootstrap" -n argocd "${VALUES[@]}" \
     -s templates/applicationsets-app.yaml >"$TMP/root.yaml"
@@ -94,12 +103,18 @@ mkdir -p "$TMP/expand/templates"
 printf 'apiVersion: v2\nname: expand\nversion: 0.0.0\n' >"$TMP/expand/Chart.yaml"
 cat >"$TMP/expand/templates/apps.yaml" <<'TEMPLATE'
 {{- range $set := .Values.sets }}
+{{- if eq $set.kind "Application" }}
+---
+{{ $set | toJson }}
+{{- end }}
 {{- range $set.spec.generators }}
 {{- range $element := .list.elements }}
 {{- $patch := tpl $set.spec.templatePatch $element | fromYaml }}
 {{- with $patch.Error }}{{ fail (printf "%s: %s" $element.name .) }}{{ end }}
+{{- $app := mergeOverwrite (deepCopy $set.spec.template) $patch }}
+{{- $_ := set $app.spec "project" (tpl $app.spec.project $element) }}
 ---
-{{ mergeOverwrite (deepCopy $set.spec.template) $patch | toJson }}
+{{ $app | toJson }}
 {{- end }}
 {{- end }}
 {{- end }}
@@ -114,7 +129,7 @@ done < <(yq -o json -I 0 'select(. != null)' "$TMP/apps.yaml")
 source_manifests() { # <application file> <index of the source> <work dir>
   local app="$1" work="$3" source path dir file name value
   local -a args=()
-  source="$(jq -c ".spec.sources[$2]" "$app")"
+  source="$(jq -c "(.spec.sources // [.spec.source])[$2]" "$app")"
   path="$(jq -r '.path // ""' <<<"$source")"
   [[ -n "$path" ]] || return 0 # only values files
   dir="$ROOT/$path"
@@ -157,7 +172,7 @@ render_app() { # <application file>
   local app="$1" name work index
   name="$(basename "$app" .json)"
   work="$(mktemp -d "$TMP/app.XXXXXX")"
-  for index in $(jq '.spec.sources | keys[]' "$app"); do
+  for index in $(jq '(.spec.sources // [.spec.source]) | keys[]' "$app"); do
     source_manifests "$app" "$index" "$work" >"$work/$index.yaml" 2>"$work/error" || { { echo "  FAIL $name"; sed 's/^/    /' "$work/error"; } >&2; return 1; }
     yq -o json -I 0 'select(. != null)' "$work/$index.yaml"
   done | jq -cS . | sort >"$OUT/manifests/$name.json"

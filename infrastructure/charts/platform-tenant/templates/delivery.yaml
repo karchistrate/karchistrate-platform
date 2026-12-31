@@ -1,0 +1,153 @@
+{{- if eq .Values.part "delivery" }}
+{{- $tenant := .Values.tenant.metadata.name }}
+{{- $spec := .Values.tenant.spec }}
+{{- $kinds := .Files.Get "files/kinds.yaml" | fromYaml }}
+{{- $shared := include "tenant.shared" . | fromJsonArray }}
+{{- $prefix := first $spec.grants.namespaces.prefixes }}
+{{- /* The kinds of the project: everything that one of its Roles allows. Which kind where: the Roles. */}}
+{{- $lists := list "everywhere" }}
+{{- $namespaces := $shared }}
+{{- range $spec.grants.namespaces.names }}
+{{-   $namespaces = append $namespaces .name }}
+{{-   $lists = concat $lists (has "agents" (.runs | default list) | ternary (list) (list "workloads")) (.runs | default list) }}
+{{- end }}
+{{- range $grant := $shared }}
+# The grant `{{ $grant }}`: its kinds in the product's namespace. RBAC doesn't know names, so until the policies of
+# step 1.3 the tenant can also change what isn't its own there.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tenant-{{ $tenant }}-deployer
+  namespace: {{ $grant }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+rules:
+  {{- include "tenant.rules" (dict "root" $ "lists" (list $grant)) | trim | nindent 2 }}
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tenant-{{ $tenant }}-deployer
+  namespace: {{ $grant }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tenant-{{ $tenant }}-deployer}
+subjects:
+  - {kind: ServiceAccount, name: deployer, namespace: tenant-{{ $tenant }}}
+---
+{{- end }}
+{{- if has "kafka" $shared }}
+# The tenant's pods may read the state of Kafka: topics, users and brokers, no Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tenant-{{ $tenant }}-read
+  namespace: kafka
+  labels:
+    {{- include "tenant.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [kafka.strimzi.io]
+    resources: [kafkas, kafkanodepools, kafkatopics, kafkausers]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tenant-{{ $tenant }}-read
+  namespace: kafka
+  labels:
+    {{- include "tenant.labels" . | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tenant-{{ $tenant }}-read}
+subjects:
+  {{- range $spec.grants.namespaces.names }}
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: "system:serviceaccounts:{{ .name }}"}
+  {{- end }}
+---
+{{- end }}
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: tenant-{{ $tenant }}
+  namespace: argocd
+  labels:
+    {{- include "tenant.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  description: {{ $spec.description | quote }}
+  sourceRepos:
+    {{- range $spec.sources }}
+    - {{ .repoURL | quote }}
+    {{- end }}
+  destinations:
+    {{- range $namespaces | sortAlpha }}
+    - {server: {{ $.Values.destinationServer | quote }}, namespace: {{ . }}}
+    {{- end }}
+  # Everything is applied as this account, not as Argo CD.
+  destinationServiceAccounts:
+    - {server: {{ .Values.destinationServer | quote }}, namespace: "*", defaultServiceAccount: "tenant-{{ $tenant }}:deployer"}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    {{- range $list := concat ($lists | uniq) $shared }}
+    {{- range $group, $names := get $kinds $list }}
+    {{- range $kind := keys $names | sortAlpha }}
+    - {group: {{ $group | quote }}, kind: {{ $kind }}}
+    {{- end }}
+    {{- end }}
+    {{- end }}
+---
+# One Application per unit: a folder <unit>/deploy/envs/{{ .Values.environment }} in a repo of the tenant. Only the folder's name comes from
+# there. The project, the namespace and the account are written here.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: tenant-{{ $tenant }}
+  namespace: argocd
+  labels:
+    {{- include "tenant.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  # A folder that is gone doesn't delete the unit, and neither does deleting its Application.
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
+  generators:
+    {{- range $spec.sources }}
+    - git:
+        repoURL: {{ .repoURL | quote }}
+        revision: {{ .revision | quote }}
+        directories:
+          {{- range .units }}
+          - path: {{ printf "%s/deploy/envs/%s" . $.Values.environment | quote }}
+          {{- end }}
+        values:
+          repoURL: {{ .repoURL | quote }}
+          revision: {{ .revision | quote }}
+    {{- end }}
+  template:
+    metadata:
+      name: {{ printf "%s-{{ index .path.segments 1 }}" $tenant | quote }}
+      labels:
+        {{- include "tenant.labels" . | nindent 8 }}
+    spec:
+      project: tenant-{{ $tenant }}
+      source:
+        repoURL: {{ "{{ .values.repoURL }}" | quote }}
+        targetRevision: {{ "{{ .values.revision }}" | quote }}
+        path: {{ "{{ .path.path }}" | quote }}
+      destination:
+        server: {{ .Values.destinationServer | quote }}
+        namespace: {{ printf "%s{{ index .path.segments 1 }}" $prefix | quote }}
+      syncPolicy:
+        automated: {enabled: true, prune: true, selfHeal: true}
+        # FailOnSharedResource: an object that belongs to another Application is an error, not a fight. In a namespace
+        # of a product it can be another tenant's.
+        syncOptions: [ServerSideApply=true, FailOnSharedResource=true]
+        retry: {limit: 10, backoff: {duration: 10s, factor: 2, maxDuration: 5m}}
+{{- end }}

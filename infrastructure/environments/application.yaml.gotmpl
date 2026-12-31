@@ -8,9 +8,6 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "{{ .wave }}"
 spec:
-  {{- with .project }}
-  project: {{ . }}
-  {{- end }}
   destination:
     namespace: {{ .namespace }}
   sources: {{ .sources | toJson }}
