@@ -220,9 +220,15 @@ kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
 if [[ "$ENVIRONMENT" == "kind" ]]; then
   TLS_DIR="${TLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/karchistrate/tls}"
   GATEWAY_CA="${GATEWAY_CA:-$TLS_DIR/ca.crt}"
-  [[ -s "$GATEWAY_CA" ]] || { echo "Error: $GATEWAY_CA not found; run kind/scripts/deploy-kgateway.sh first." >&2; exit 1; }
-  kubectl -n argocd create configmap kind-gateway-ca --from-file=ca.crt="$GATEWAY_CA" \
-    --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f - >/dev/null
+  if [[ -s "$GATEWAY_CA" ]]; then
+    kubectl -n argocd create configmap kind-gateway-ca --from-file=ca.crt="$GATEWAY_CA" \
+      --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f - >/dev/null
+  elif kubectl -n argocd get configmap kind-gateway-ca >/dev/null 2>&1; then
+    # Another machine created the cluster. deploy-kgateway.sh would make another CA here.
+    echo "==> $GATEWAY_CA isn't on this machine. Argo CD keeps the CA that the cluster has."
+  else
+    echo "Error: $GATEWAY_CA not found; run kind/scripts/deploy-kgateway.sh first." >&2; exit 1
+  fi
 fi
 
 # --- Git repository credential (private GitOps repo) ------------------------

@@ -4,6 +4,7 @@
 * **Date:** 2026-12-31
 * **Roadmap step:** 1.1 (built in 1.2 to 1.4b)
 * **Decides:** D8 (how a tenant's applications are delivered) and D10 (how many namespaces). D11, the policy engine, stays open for 1.3
+* **Corrected:** 2026-12-31 after building it in 1.2 (owner agreed): what waits for a tenant's health, names that overlap, and the order of cleaning up a tenant
 * **Amends:** [ADR 0013](0013-installation-settings-and-product-dependencies.md): an installation's configuration repo also has its tenants
 
 ## Context
@@ -66,7 +67,9 @@ account of the tenant (1). A namespace per unit.**
    [`infrastructure/schemas/v1alpha1/examples/`](../../infrastructure/schemas/v1alpha1/examples/kind/tenants/workloads/tenant.yaml); nothing deploys them.
 2. **The schema is [`tenant.json`](../../infrastructure/schemas/v1alpha1/tenant.json).** A grant that isn't in the document isn't given, and an unknown field is an
    error. `check-tenants.py` also checks what a schema can't: names are within the tenant's prefixes, and prefixes don't overlap with those of
-   another tenant or with the platform's own names. **The schema is meant to grow:** a new grant is a new optional field, and existing documents stay valid (point 12).
+   another tenant or with the platform's own names. The names of tenants can't overlap either: the unit `b-c` of a tenant `a` and the unit `c` of a tenant `a-b` would both be the
+   Application `a-b-c`. So `a` and `a-b` can't both be tenants, and `kind`, `dev`, `prod`, `tenant` and `ex` are refused as names, because names of the platform and of the examples
+   begin with them. **The schema is meant to grow:** a new grant is a new optional field, and existing documents stay valid (point 12).
 3. **`deploy-argo-cd.sh` validates the documents** and puts them into the values of the root Application, **in every environment: kind, dev and prod**. For dev and prod it takes only
    committed files and records the commit, and `--check` compares them with the cluster, all as for the settings. On kind any folder will do.
 4. **No domain, bucket name of AWS or account is in a document.** It says `wl-*`, and the installation makes `wl-*.<domain>` of it.
@@ -77,8 +80,9 @@ account of the tenant (1). A namespace per unit.**
    * *delivery*, after all products: the rights in the namespaces of products, the worker pools for agents, the project `tenant-<name>`, and the
      ApplicationSet of the units
 
-   The namespaces come first because kagent, Strimzi and Spark create Roles in them. Neither is in a RollingSync, so nothing waits for their health. If a product is faster
-   than *base*, its sync is retried. Both have a project of their own (`tenancy`), which can create only the kinds that they need.
+   The namespaces come first because kagent, Strimzi and Spark create Roles in them. Neither is in a RollingSync, but both are in a sync wave of the root
+   Application, and Argo CD waits for the health of a wave. So a health rule in Argo CD's settings makes every Application with a tenant's label count as healthy **for the root**; its
+   own status stays true. If a product is faster than *base*, its sync is retried. Both have a project of their own (`tenancy`), which can create only the kinds that they need.
 6. **One ApplicationSet per tenant** finds its units by their folders, `<unit>/deploy/envs/<environment>`. The project, the destination and the account
    are written in it, not read from the tenant's repo. There is no matrix over all tenants: an error in one part of a matrix is an error of the whole ApplicationSet (`matrix.go`), so one
    unreachable repo would stop the changes of every tenant. Two settings protect what is deployed: `applicationsSync: create-update` never deletes an Application, and `preserveResourcesOnDeletion: true`
@@ -166,7 +170,8 @@ that needs a topic fails alone, with an error that names the missing kind.
 ### Can a broken tenant stop the platform?
 No, as long as nothing in the platform's order waits for something of a tenant. Argo CD waits for the health of a wave before it starts the next one, so:
 * a tenant's units are Applications of a separate ApplicationSet, which the root Application doesn't wait for
-* *base* and *delivery* have only files of the platform, and *delivery* is in the last wave
+* *base* and *delivery* have only files of the platform, and *delivery* is in the last wave. They can still be unhealthy, for example with a unit's repo that can't be read, so the
+  health rule of point 5 keeps the root from waiting for them
 * a tenant's repo is read only by its own ApplicationSet
 
 The trial also shows the opposite: an ApplicationSet with an unreachable tenant repo in an early wave stopped every product after it.
@@ -199,14 +204,15 @@ The platform creates, and **nothing that is taken out of a document or a repo de
    and clients in namespaces of products. `preserveResourcesOnDeletion` doesn't stand in the way: it only means that a plain deletion deletes no objects. If the folder is still there, the
    Application comes back. Objects with `Delete=false` stay until the next step.
 3. *A namespace:* take it out of the document, run `deploy-argo-cd.sh`, then delete the namespace with everything in it.
-4. *A tenant:* backup, then all its units as in 2, then its document, because the platform would make the namespaces again. Then its namespaces and buckets, its ApplicationSet and project, and
-   **`tenant-<name>` last**. Argo CD deletes with the tenant's account too: without that namespace the Applications can't be deleted, and topics and clients would be left over.
+4. *A tenant:* backup, then **take its document away first** and run `deploy-argo-cd.sh`, or the platform makes everything again. That deletes nothing, and the account still works. Then the
+   script deletes the ApplicationSet, so that no unit comes back, the units with cascade, the namespaces, the project, and **`tenant-<name>` last**. The units' folders may stay in the
+   tenant's repo. Buckets follow in 1.4b. Argo CD deletes with the tenant's account too: without that namespace the Applications can't be deleted, and topics and clients would be left over.
 
 **To stop a tenant at once,** without deleting anything, delete only the namespace `tenant-<name>`: the right to impersonate is in it. If its document still exists, take that away first, or the namespace
 comes back. To clean up later, put the document back.
 
-These steps become a script that shows what it will delete and asks (1.2), and a runbook (1.7). `deploy-argo-cd.sh` names every tenant and namespace on the cluster that has no document any
-more, so that nobody believes they are gone. Buckets on EKS get `prevent_destroy`.
+The script `scripts/bootstrap/clean-tenant.sh` does this for a unit, a namespace or a tenant: it shows what it will delete, and asks (1.2). A runbook follows (1.7).
+`deploy-argo-cd.sh` names every tenant and namespace on the cluster that has no document any more, so that nobody believes they are gone. Buckets on EKS get `prevent_destroy`.
 
 ### How is a tenant added to a running platform?
 The same way as the first one, at any time and without an interruption:
