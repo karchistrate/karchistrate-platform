@@ -58,6 +58,10 @@ rules:
   - apiGroups: ["trust.cert-manager.io"]
     resources: ["bundles"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # The one store that every ExternalSecret of dev and prod reads from (kind has a SecretStore per namespace).
+  - apiGroups: ["external-secrets.io"]
+    resources: ["clustersecretstores"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   # PriorityClasses for stateful data tiers (opensearch-data).
   - apiGroups: ["scheduling.k8s.io"]
     resources: ["priorityclasses"]

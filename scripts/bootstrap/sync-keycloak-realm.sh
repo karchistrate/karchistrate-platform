@@ -60,7 +60,7 @@
 #
 # Env:
 #   KUBECONFIG          honoured if set (e.g. ~/.kube/config-remote); otherwise
-#                       ~/.kube/config_kind (kind) or ~/.kube/config
+#                       ~/.kube/config_kind (kind) or the file of scripts/aws/up.sh
 #   KC_NAMESPACE        Keycloak namespace            (default keycloak)
 #   KC_POD              pod to exec kcadm in           (default: first Ready
 #                       pod of the Keycloak StatefulSet)
@@ -116,10 +116,10 @@ skip_or_die() {
 # --- kcadm launcher -----------------------------------------------------------
 if [[ -z "${KCADM_EXEC:-}" ]]; then
   command -v kubectl >/dev/null 2>&1 || { echo "Error: kubectl is required."; exit 1; }
-  if [[ -z "${KUBECONFIG:-}" ]]; then
-    case "$ENVIRONMENT" in
-      kind) [[ -f "$HOME/.kube/config_kind" ]] && export KUBECONFIG="$HOME/.kube/config_kind" ;;
-    esac
+  if [[ "$ENVIRONMENT" != kind ]]; then
+    SETTINGS_ENVIRONMENT="$ENVIRONMENT" eks_cluster || exit 1
+  elif [[ -z "${KUBECONFIG:-}" && -f "$HOME/.kube/config_kind" ]]; then
+    export KUBECONFIG="$HOME/.kube/config_kind"
   fi
   kubectl cluster-info >/dev/null 2>&1 || skip_or_die "cluster unreachable (KUBECONFIG=${KUBECONFIG:-default})"
 

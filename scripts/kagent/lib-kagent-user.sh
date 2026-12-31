@@ -25,13 +25,15 @@
 DOMAIN="$(setting domain)"
 ISSUER="${ISSUER:-https://iam.$DOMAIN/realms/platform}"
 REDIRECT_URI="${REDIRECT_URI:-https://kagent.$DOMAIN/oauth2/callback}"
-KAGENT_CURL=(curl -sS); [[ "$ISSUER" == https://*."$DOMAIN"/* ]] && KAGENT_CURL+=(-k)
+KAGENT_CURL=(curl -sS)
 KAGENT_TOKEN=""; KAGENT_URL=""; KAGENT_PF_PID=""
 
 kagent_user_preflight() {
   local c
   for c in kubectl curl jq; do command -v "$c" >/dev/null 2>&1 || { echo "Error: $c is required." >&2; exit 1; }; done
   if [[ -z "${KUBECONFIG:-}" && -f "$HOME/.kube/config_kind" ]]; then export KUBECONFIG="$HOME/.kube/config_kind"; fi
+  # Only kind can have a certificate that this computer doesn't trust.
+  if [[ "$ISSUER" == https://*."$DOMAIN"/* && "$(kubectl config current-context 2>/dev/null)" == kind-* ]]; then KAGENT_CURL+=(-k); fi
   kubectl --request-timeout=10s -n keycloak get secret kagent-oidc-client -o name >/dev/null \
     || { echo "Error: cannot read keycloak/kagent-oidc-client (KUBECONFIG=${KUBECONFIG:-default}; e.g. export KUBECONFIG=~/.kube/config-remote)" >&2; exit 1; }
 }
