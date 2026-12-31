@@ -71,7 +71,7 @@ Keycloak is, so it uses no scoped tenant project).
      │ kagent-tools (MCP server)    │ │  │ WorkerPool `kagent-default` ─────┼──▶│ ate-controller, atelet    │
      │ CNPG `kagent-db` (2 replicas)│ │  │   worker pods = actor sandboxes  │   │ pod-cert signer, IdP      │
      │  logins via db-setup Job     │ │  │ ModelConfig, RemoteMCPServers    │   └──────────────────────────┘
-     │ HTTPRoute kagent.kind.karchistrate.dev       │ └─▶│ builtin-prompts, kagent-openai   │          ▲ mTLS (SPIFFE)
+     │ HTTPRoute kagent.kind.karchistrate.test       │ └─▶│ builtin-prompts, kagent-openai   │          ▲ mTLS (SPIFFE)
      └──────────────────────────────┘    └─────────────────────────────────┘          │
               └───────────────── substrate API (actor templates, actors, ingress) ─────┘
 ```
@@ -94,7 +94,7 @@ here:
   `oauth2-proxy.namespaceOverride: kagent-system`).
 - **CNPG `kagent-db` Cluster**, the `kagent-db-setup` Sync-hook Job and the
   ESO-rendered `kagent-postgres-owner` / `kagent-postgres-readwrite` Secrets.
-- **HTTPRoutes** (`kagent.kind.karchistrate.dev`, HTTP→HTTPS redirect).
+- **HTTPRoutes** (`kagent.kind.karchistrate.test`, HTTP→HTTPS redirect).
 
 ### 2. Workloads — `kagent`
 
@@ -282,13 +282,13 @@ issuer Argo CD uses), using the chart's bundled **oauth2-proxy** subchart.
   (oauth2-proxy `config.existingSecret`) and `kagent-oidc-client` in `keycloak`
   (the CRD's `auth.secretRef`). Both read the **same** vault entry, so client
   secrets always match. Swap the SecretStore to a real vault in dev/prod.
-- **Issuer / DNS** — `https://iam.kind.karchistrate.dev/realms/platform`, resolved in-cluster by
-  the CoreDNS `iam.kind.karchistrate.dev` rewrite (wired by
+- **Issuer / DNS** — `https://iam.kind.karchistrate.test/realms/platform`, resolved in-cluster by
+  the CoreDNS `iam.kind.karchistrate.test` rewrite (wired by
   [deploy-kgateway.sh](../../kind/scripts/deploy-kgateway.sh)); oauth2-proxy verifies the gateway's
   Let's Encrypt or local-CA certificate (no `ssl-insecure-skip-verify`; the local CA comes from the
   trust-manager Bundle `kind-gateway-ca` via `SSL_CERT_DIR`).
 - **Exposure** — [networking.yaml](../../infrastructure/environments/kind/kagent/manifests/networking.yaml)
-  publishes `https://kagent.kind.karchistrate.dev` at the shared kgateway and 301-redirects HTTP
+  publishes `https://kagent.kind.karchistrate.test` at the shared kgateway and 301-redirects HTTP
   to HTTPS; the route lives in `kagent-system` (same namespace as the oauth2-proxy
   Service, so no ReferenceGrant is needed).
 
@@ -604,10 +604,10 @@ cluster and the db-setup Job reuse the mirrored `postgresql:18.4` image.
 Add a hosts entry:
 
 ```
-127.0.0.1   kagent.kind.karchistrate.dev
+127.0.0.1   kagent.kind.karchistrate.test
 ```
 
-- kagent UI: `https://kagent.kind.karchistrate.dev` — log in via Keycloak (`platform` realm).
+- kagent UI: `https://kagent.kind.karchistrate.test` — log in via Keycloak (`platform` realm).
 
 The OpenAI key is the one **out-of-band** secret Argo CD can't hold in Git. Export
 it before bootstrap so the seeder script populates the local backing vault:
@@ -644,7 +644,7 @@ infrastructure/
 │       ├── keycloak-client.yaml                          # kagent-owned KeycloakOIDCClient (→ keycloak ns)
 │       ├── agent-callers.yaml                            # routes for machine callers, one Agent each
 │       ├── storage.yaml                                  # kagent-db local PVs
-│       └── networking.yaml                               # HTTPRoute kagent.kind.karchistrate.dev + HTTP→HTTPS
+│       └── networking.yaml                               # HTTPRoute kagent.kind.karchistrate.test + HTTP→HTTPS
 ├── products/kagent/db-setup/                             # Job + vendored upstream setup.sql
 ├── environments/kind/appsets/kind-kagent.yaml    # the kagent tier
 └── environments/kind/keycloak/manifests/realm-import.yaml # argocd OIDC client (kagent owns its own, see kagent manifests)

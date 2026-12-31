@@ -15,8 +15,8 @@
 # single source of truth. Older markers (archistrate, archistrate-kind,
 # devenv-kind) and pre-0.6b `*.local` aliases are replaced too.
 #
-# Public DNS also maps *.<domain> to the karchistrate.dev owner's
-# kind host on their LAN; everyone else needs this block.
+# The default domain ends in .test, which no DNS server has, so the names need this
+# block. A domain of yours with a DNS record for *.<domain> doesn't need it.
 #
 # Env: HOSTS_FILE (default /etc/hosts; tests point it at a scratch file, which
 # is then written without sudo).

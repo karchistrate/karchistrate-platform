@@ -9,7 +9,7 @@ Read [README.md](README.md) for the overview. This file is the operating manual.
 | Path | What |
 |---|---|
 | `infrastructure/environments/<env>/<product>/` | Per-environment values and `manifests/` (incl. `prereq/`) |
-| `infrastructure/environments/<env>/settings.yaml` | What differs between installations: domain, name prefix, registry, Git repo. Files use `${settings.domain}` ([ADR 0013](docs/adr/0013-installation-settings-and-product-dependencies.md)) |
+| `infrastructure/environments/<env>/settings.yaml` | What differs between installations: domain, name prefix, registry, Git repo. Files use `${settings.domain}`. For kind these are defaults for anybody, and `SETTINGS_FILE` is laid over them; for dev and prod a template that it replaces. Nothing private goes in here ([ADR 0013](docs/adr/0013-installation-settings-and-product-dependencies.md)) |
 | `infrastructure/environments/<env>/appsets/` | One static ApplicationSet per product tier ([ADR 0002](docs/adr/0002-static-applicationsets.md)). The chart around them (`environments/templates/`) adds the settings, the sources and the `templatePatch` |
 | `infrastructure/bootstrap/` | The Argo CD bootstrap chart, the one manual step |
 | `infrastructure/charts/`, `chart-patches/`, `registry.yaml` | Vendored charts, their local patches, and version pins ([ADR 0005](docs/adr/0005-vendored-charts-and-patch-policy.md)). `charts/platform-tenant/` is our own: what the platform gives a tenant ([ADR 0014](docs/adr/0014-workload-tenancy-and-delivery-contract.md)) |
@@ -69,8 +69,8 @@ CI runs the same checks through [.github/workflows/ci.yml](.github/workflows/ci.
 
 ## Live clusters
 
-* `kind/scripts/use-cluster.sh local|remote|status` picks the kind cluster that `kubectl` targets. The remote kind host
-  is an arm64 Mac mini, so images must be multi-arch.
+* `kind/scripts/use-cluster.sh local|remote|status` picks the kind cluster that `kubectl` targets. The project's own
+  cluster is remote and arm64, so images must be multi-arch.
 * The live cluster auto-syncs `main`. Anything merged is deployed, so check a branch against a cluster first
   ([UPGRADING.md §E](infrastructure/UPGRADING.md#e-point-argo-cd-at-the-branch-kind)).
 * EKS costs money while it is up: `scripts/aws/up.sh` needs the owner's OK every time, and `down.sh` ends the session. Only

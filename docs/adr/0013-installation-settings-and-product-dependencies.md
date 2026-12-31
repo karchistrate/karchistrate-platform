@@ -3,6 +3,7 @@
 * **Status:** Accepted (owner, 2026-12-30)
 * **Date:** 2026-12-30
 * **Roadmap step:** 1.0a (built in 1.0b and 1.0c)
+* **Amended:** 2026-12-31, roadmap step 1.2d: on kind, `SETTINGS_FILE` is laid over defaults that work for anybody (decision 1)
 * **Amends:** [ADR 0002](0002-static-applicationsets.md): the ApplicationSets stay static files, but a chart fills them in
 
 ## Context
@@ -74,13 +75,22 @@ cycle: jaeger needs opensearch, which needs kagent.
 ## Decision
 **B and 2.** The folder `infrastructure/environments` is a Helm chart, and the root Application renders it.
 
-1. **One settings file per installation:** `environments/<env>/settings.yaml`, or a file outside of the repo with `SETTINGS_FILE=`. It has
+1. **The settings of an installation** are in `environments/<env>/settings.yaml` and in a file outside of the repo that `SETTINGS_FILE` names. They are
    `domain`, `namePrefix`, `registry`, `repoURL`, `revision`, and for AWS `aws.accountId` and `aws.region`.
    `scripts/aws/up.sh` adds what only Terraform knows: `aws.hostedZoneId`, `aws.vpcId` and `aws.oidcIssuer` (1.0d2).
    `infrastructure/bootstrap/values.schema.json` checks it. Prefixes of labels and APIs, event types and paths in containers are not settings.
    **dev and prod:** the settings and the selection are in a private configuration repo, because this one is public and the settings get the real AWS
    account. The deploy script refuses a file that isn't committed, and records its repo and commit on the root Application (1.0c). So Git says what a
    cluster runs, and who changed it. On kind any file will do. The file isn't encrypted: it has no secrets, and nobody could review the changes.
+   **How the two files go together (1.2d):**
+   * *kind:* the public file has defaults that work for anybody, with the reserved domain `kind.karchistrate.test`. `SETTINGS_FILE` is laid over it and has only
+     what differs; a list in it replaces the default list. So a new default reaches everybody, and nobody's own values are in this repo.
+   * *dev and prod:* the public file is a template with made-up values. `SETTINGS_FILE` replaces it, and a setting that is missing there is an error.
+     Laid over the template, a forgotten account or domain would become the made-up one.
+   * *Both:* an unknown key is an error, because with defaults below it a misspelled one would do nothing. So is a `SETTINGS_FILE` that doesn't exist.
+   * `scripts/lib/settings.sh` alone decides this, for every script and for `render-apps.sh`. The chart gets the merged settings, as before.
+   * *The danger of defaults:* a shell without `SETTINGS_FILE` has a valid domain, the wrong one. So the scripts that write names into a running kind
+     platform compare the domain with its root Application, and stop if it is another one (`same_domain_as_cluster`; `CHANGE_DOMAIN=1` allows it).
 2. **`${settings.domain}` in a file** is replaced with the setting. Everything else stays as it is: `{{ }}`, `${VARIABLE}`. An unknown or empty
    setting is an error.
 3. **An Application gets settings from the root Application only**, in one of three ways that its list element decides:
@@ -146,7 +156,7 @@ The 15 GiB workstation is just enough for kagent's selection, next to an editor.
 recovered only with one Keycloak instance instead of two. So the rest of the prototype ran with one.
 
 ## Consequences
-* A new installation edits one file, and nothing in this repo.
+* A new installation writes one file with what differs, and changes nothing in this repo. On kind it needs none.
 * A merge is deployed in two steps: the root Application changes the ApplicationSets, which change the Applications. The Argo CD UI shows
   the filled values, and each Application shows the commit that it runs.
 * One chart renders most Applications (102 of 161 on kind are raw manifests), so a mistake in a template reaches all of them, and CI shows what a PR changes
@@ -177,7 +187,8 @@ recovered only with one Keycloak instance instead of two. So the rest of the pro
 1.0b is done when all 18 products run under another domain and name prefix. They use about 26 GiB on the Mac mini, and the workstation has 15 GiB: it holds
 kagent and its seven dependencies, but not OpenSearch and Kafka with theirs. **Decided** (owner, 2026-12-30): one deployment on the Mac mini for
 1.0a to 1.0c. It has the owner's domain, because the suites name it. So another domain is tested with kagent's selection on the workstation, and with the
-rendered manifests of every product (CI). **Open:** the other nine products on a cluster under another domain, sign-in above all.
+rendered manifests of every product (CI). **Open:** the other nine products on a cluster under another domain, sign-in above all. More urgent since 1.2d: the default
+domain is now one that only kagent's selection has run under.
 
 ## References
 * `infrastructure/environments/Chart.yaml` and `templates/`: the chart. `scripts/staging/render-apps.sh` renders an environment as Argo CD does.

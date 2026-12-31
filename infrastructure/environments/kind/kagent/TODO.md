@@ -16,7 +16,7 @@ Quick reference:
 - Seed the local vault (OpenAI key, OIDC client/cookie secrets, DB login
   passwords): `OPENAI_API_KEY=... scripts/bootstrap/deploy-kagent.sh kind`
   (run automatically by `scripts/bootstrap/seed-secrets.sh`).
-- UI: `https://kagent.kind.karchistrate.dev` (`127.0.0.1 kagent.kind.karchistrate.dev` in `/etc/hosts`).
+- UI: `https://kagent.kind.karchistrate.test` (the default domain).
 
 ## Follow-ups
 

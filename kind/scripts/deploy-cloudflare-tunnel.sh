@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# Step 0.7: Cloudflare Tunnel connector (cloudflared) in the kind cluster.
+# Cloudflare Tunnel connector (cloudflared) in the kind cluster. An option: nothing else needs it.
 #
 # The tunnel is remotely managed: its public hostnames are "Published application"
 # routes on the tunnel's Routes tab in Cloudflare (e.g.
-# github-webhooks.karchistrate.dev -> http://platform-gateway.kgateway-system.svc.cluster.local:80).
-# Only hostnames routed there are public; *.<domain> stays LAN-only.
+# github-webhooks.example.com -> http://platform-gateway.kgateway-system.svc.cluster.local:80).
+# Only hostnames routed there are public; *.<domain> stays private.
 #
 # The token is read from a mounted file (--token-file): passed as an environment
 # variable, cloudflared prints it in its startup log.

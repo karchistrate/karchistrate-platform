@@ -48,6 +48,9 @@ HARMLESS = re.compile(
 # A product uses these only if they are there, so it doesn't require them.
 OPTIONAL = {("kagent", "jaeger"), ("substrate", "jaeger")}  # traces
 
+# Domains of the maintainers' own installations. Their settings are in a private repo, so no file here has them.
+PRIVATE_DOMAINS = ("kind.karchistrate.dev", "dev.karchistrate.dev")
+
 MADE_UP = {
     "domain": "platform.made-up.org",
     "namePrefix": "madeup",
@@ -57,6 +60,9 @@ MADE_UP = {
 }
 MADE_UP_AWS = {"accountId": "999988887777", "region": "eu-central-2",
                "oidcIssuer": "oidc.eks.eu-central-2.amazonaws.com/id/MADEUP"}
+
+
+os.environ.pop("SETTINGS_FILE", None)  # the check is about this repo, not about the installation of whoever runs it
 
 
 def yq(expression, *files):
@@ -70,7 +76,7 @@ def settings():
 
 def pattern(prefixes):
     """What today's installations are called. prefixes: also their name prefixes, which are common words in source files."""
-    found = set()
+    found = {re.escape(domain) for domain in PRIVATE_DOMAINS}
     for s in settings():
         found |= {re.escape(s["domain"]), re.escape(s["registry"]), re.escape(re.sub(r"\.git$", "", s["repoURL"]))}
         if "aws" in s:

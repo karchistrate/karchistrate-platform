@@ -226,7 +226,7 @@ lakehouse/S3.
 ```bash
 TOKEN=$(scripts/spark/spark-connect-token.sh)           # device login; needs spark-connect-user
 export GRPC_DEFAULT_SSL_ROOTS_FILE_PATH="${XDG_STATE_HOME:-$HOME/.local/state}/karchistrate/tls/ca.crt"     # kind local dev CA (deploy-kgateway.sh) only
-pyspark --remote "sc://spark-connect.kind.karchistrate.dev:443/;use_ssl=true;token=$TOKEN"
+pyspark --remote "sc://spark-connect.kind.karchistrate.test:443/;use_ssl=true;token=$TOKEN"
 ```
 
 ### D) Isolated team namespace (hybrid)
@@ -304,7 +304,7 @@ Iceberg + Delta via Polaris with a Keycloak token) under the default-deny
 NetworkPolicies; Kafka produce + `spark-kafka-to-lakehouse`; History Server SSO
 (scripted Keycloak login); Spark Connect edge (no token → `UNAUTHENTICATED`,
 no role → `PERMISSION_DENIED`, role → served); PodMonitors + dashboards in
-Grafana; `polaris.kind.karchistrate.dev` 200/401. The built image was verified locally (jar
+Grafana; `polaris.kind.karchistrate.test` 200/401. The built image was verified locally (jar
 checksums, class loading, S3A init, Delta + Iceberg end to end against a local
 Polaris). Dev/prod manifests pass server-side dry-run against the live CRD
 schemas; Terraform validates.
@@ -330,7 +330,7 @@ infrastructure/
   products/spark/monitoring/             Grafana dashboards (applications, operator)
   environments/<env>/spark/              operator-values.yaml, manifests/ (see FOLDERS.md)
   environments/<env>/appsets/<env>-spark.yaml
-scripts/bootstrap/deploy-spark.sh        kind vault seeder (+ /etc/hosts)
+scripts/bootstrap/deploy-spark.sh        kind vault seeder
 scripts/spark/spark-connect-token.sh     device-flow token for Spark Connect
 scripts/spark/check-token-renewal.sh     long-running commits past the token's lifetime
 ```
@@ -341,11 +341,11 @@ scripts/spark/check-token-renewal.sh     long-running commits past the token's l
 # 1. Push the branch (CI: build-images.yml builds `spark`; mirror-images.yml mirrors the rest).
 # 2. Recreate kind — new shared lakehouse + polaris-db mounts (kind/kind-config.yaml):
 kind/scripts/deploy-kind-argocd.sh
-# 3. Bootstrap (seeds the spark/polaris vaults + /etc/hosts, runs the realm sync):
+# 3. Bootstrap (seeds the spark/polaris vaults, runs the realm sync):
 scripts/bootstrap/deploy-argo-cd.sh kind
 # 4. Once the Keycloak clients exist (first time):
 scripts/bootstrap/sync-keycloak-realm.sh kind
 # 5. Smoke:
 argo submit -n argo-workflows-system --from workflowtemplate/spark-platform-smoke --watch
-# Browse https://spark.kind.karchistrate.dev (platform-admin is in lakehouse-admins on kind).
+# Browse https://spark.kind.karchistrate.test (platform-admin is in lakehouse-admins on kind).
 ```

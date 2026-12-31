@@ -1,4 +1,4 @@
-# Public TLS for the shared kind gateway (Step 0.7). Applied by
+# Public TLS for the shared kind gateway, with KIND_PUBLIC_TLS=1. Applied by
 # deploy-cloudflare-dns-tls.sh, NOT by Argo CD: the issuer needs the out-of-band
 # Secret cert-manager/cloudflare-dns-api-token, and a Certificate stuck pending
 # would otherwise hold the cert-manager tier (and the whole bootstrap) Progressing.

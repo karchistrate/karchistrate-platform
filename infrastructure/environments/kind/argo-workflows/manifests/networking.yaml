@@ -9,7 +9,7 @@
 # (see deploy-kgateway.sh): workflows.argo.${settings.domain}, events.argo.${settings.domain}.
 #
 # TLS is terminated at the gateway (https listener); backends are plain HTTP.
-# Add these hostnames to /etc/hosts -> 127.0.0.1 (deploy-argo-cd.sh seeds them).
+# On the host, kind/scripts/quickstart.sh maps the names (kind/scripts/lib-hosts.sh).
 # ---------------------------------------------------------------------------
 ---
 # 1) Webhook EventSource ingress. Routes events.argo.${settings.domain} to the webhook

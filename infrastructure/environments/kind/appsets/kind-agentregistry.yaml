@@ -49,7 +49,7 @@
 # out-of-band (kind/scripts/deploy-kgateway.sh, agentregistry.<domain> SAN).
 # Host prerequisite: /opt/agentregistry-db-data/instance-1 (kind/kind-config.yaml,
 # filled by kind/scripts/deploy-kind-argocd.sh — requires a kind (re)create).
-# Local secrets + /etc/hosts: scripts/bootstrap/deploy-agentregistry.sh
+# Local secrets: scripts/bootstrap/deploy-agentregistry.sh
 # (auto-run by scripts/bootstrap/seed-secrets.sh). Realm roles/groups and
 # the CLI client's device grant reach an EXISTING realm via
 # scripts/bootstrap/sync-keycloak-realm.sh kind.

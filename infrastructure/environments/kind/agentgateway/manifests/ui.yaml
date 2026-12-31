@@ -21,8 +21,8 @@
 # Only users with the `agentgateway-ui-viewer` realm role (group
 # `agentgateway-ui-users`, realm-import.yaml) may sign in.
 #
-# Host setup: `127.0.0.1  agentgateway.${settings.domain}` in /etc/hosts (deploy-argo-cd.sh
-# seeds it) and the name is in the kgateway cert SANs (deploy-kgateway.sh).
+# On the host, kind/scripts/quickstart.sh maps agentgateway.${settings.domain} (kind/scripts/lib-hosts.sh).
+# The name is in the kgateway cert SANs (deploy-kgateway.sh).
 # ---------------------------------------------------------------------------
 ---
 # Dedicated ClusterIP Service for the admin/UI port so it is NOT added to the

@@ -15,15 +15,23 @@ scripts/bootstrap/deploy-argo-cd.sh kind
 
 [`environments/<env>/settings.yaml`](../environments/kind/settings.yaml) has everything that differs from one
 installation to the next: domain, name prefix, image registry, Git repo and revision, and the AWS account and region.
-[`values.schema.json`](values.schema.json) lists and checks the keys. Keep yours outside of the repo if you like:
+[`values.schema.json`](values.schema.json) lists and checks the keys. Keep yours outside of the repo, in a file that `SETTINGS_FILE` names:
 
 ```
 SETTINGS_FILE=~/my-platform.yaml scripts/bootstrap/deploy-argo-cd.sh kind
 ```
 
+* **kind:** the file in this repo has defaults that work for anybody. Yours is laid over it and needs only what differs. A list
+  in it replaces the default list.
+* **dev and prod:** the file in this repo is a template with made-up values. Yours replaces it, so it has to be complete. A setting that is
+  missing there is an error, and never comes from the template.
+* **Both:** a key that doesn't exist and a file that doesn't exist are errors. The script prints the files that it used, and `--check`
+  compares the merged result with the cluster.
+
 A file says `${settings.domain}` where the domain belongs. How it gets in:
-[ADR 0013](../../docs/adr/0013-installation-settings-and-product-dependencies.md). Scripts take the settings from the same file
-with [`scripts/lib/settings.sh`](../../scripts/lib/settings.sh), which honours `SETTINGS_FILE` too. So export it for every script.
+[ADR 0013](../../docs/adr/0013-installation-settings-and-product-dependencies.md). Every script takes the settings
+from [`scripts/lib/settings.sh`](../../scripts/lib/settings.sh), the only place that puts the files together. So export `SETTINGS_FILE` for every script.
+Scripts that would write another domain into a running kind platform stop. `CHANGE_DOMAIN=1` allows it.
 
 After a change of the settings, run the script again. To see what it does first, without a cluster:
 `scripts/staging/render-apps.sh kind <out dir>`.
@@ -33,7 +41,7 @@ Argo CD itself is **not** managed by Argo CD: a merged change to `environments/<
 `deploy-argo-cd.sh` with the same variables as before. To check the change first, compare `helm get manifest argocd -n argocd` with
 
 ```
-helm template argocd infrastructure/bootstrap -n argocd -f infrastructure/environments/<env>/settings.yaml \
+helm template argocd infrastructure/bootstrap -n argocd -f <(SETTINGS_ENVIRONMENT=<env> scripts/lib/settings.sh settings) \
   -f <(SETTINGS_ENVIRONMENT=<env> scripts/lib/settings.sh fill infrastructure/environments/<env>/bootstrap/values.yaml)
 ```
 
@@ -194,9 +202,8 @@ scripts any more — each product ships a `manifests/prereq/` bundle
 `-2`**, before the operator (wave `0`). The broadened cluster ClusterRole in
 `cluster-rbac.yaml` lets the controller lay down those namespaced grants itself.
 
-What remains genuinely out-of-band (true secrets / host config): the kagent
-`OPENAI_API_KEY` backing secret, the postgres vault secret, and the kafka
-`/etc/hosts` entries. See `scripts/bootstrap/deploy-{kafka,kagent}.sh`.
+What remains genuinely out-of-band are the true secrets: on kind, the local vaults that
+`scripts/bootstrap/deploy-<product>.sh` seeds with generated passwords, and kagent's `OPENAI_API_KEY`.
 
 ## Registry auth is node-level (no imagePullSecrets)
 

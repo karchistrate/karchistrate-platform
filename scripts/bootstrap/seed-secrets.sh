@@ -11,8 +11,8 @@
 #   SETTINGS_FILE, BOOTSTRAP_VALUES_EXTRA  as for deploy-argo-cd.sh: they decide
 #                    which products are active.
 #   OPENAI_API_KEY   for the kagent seeder (scripts/bootstrap/deploy-kagent.sh).
-#   CLOUDFLARE_API_TOKEN  for the cert-manager seeder (kind): public gateway
-#                    certificate (scripts/bootstrap/deploy-cert-manager.sh).
+#   KIND_PUBLIC_TLS, CLOUDFLARE_API_TOKEN  for the cert-manager seeder (kind): public
+#                    gateway certificate (scripts/bootstrap/deploy-cert-manager.sh).
 #   SEED_NAMESPACE_TIMEOUT  seconds each seeder waits for its namespace
 #                    (default 3600: the ApplicationSet waves create the last
 #                    tiers' namespaces 20-30 min into a bootstrap).
@@ -47,9 +47,8 @@ kubectl cluster-info >/dev/null 2>&1 || { echo "Error: cluster unreachable (KUBE
 echo "Environment : $ENVIRONMENT"
 
 # --- Active products ---------------------------------------------------------
-# The ApplicationSets that the root Application creates with the same values.
+# The ApplicationSets that the root Application creates with the same values. render-apps.sh reads the settings itself.
 VALUES=()
-[[ -z "${SETTINGS_FILE:-}" ]] || VALUES+=("$SETTINGS_FILE")
 IFS=: read -r -a _extra <<<"${BOOTSTRAP_VALUES_EXTRA:-}"
 for f in ${_extra[@]+"${_extra[@]}"}; do [[ -z "$f" ]] || VALUES+=("$f"); done
 ACTIVE="$("$REPO_ROOT/scripts/staging/render-apps.sh" sets "$ENVIRONMENT" ${VALUES[@]+"${VALUES[@]}"} | yq -N 'select(. != null) | .metadata.name')"

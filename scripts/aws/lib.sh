@@ -54,7 +54,7 @@ state_bucket_exists() {
 
 # The products that Argo CD will deploy, with everything they need, as a JSON list.
 products() {
-  "$ROOT/scripts/staging/render-apps.sh" sets "$ENVIRONMENT" "$SETTINGS_FILE" \
+  "$ROOT/scripts/staging/render-apps.sh" sets "$ENVIRONMENT" \
     | yq ea -o json -I0 '[select(.kind == "ApplicationSet") | .metadata.name | sub("^'"$ENVIRONMENT"'-", "")]'
 }
 

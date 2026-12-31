@@ -150,7 +150,7 @@ alternative.
    `${...}` in your files stay as they are. [`kagent`](environments/kind/kagent) is the
    example. Files under `products/` can't have settings; if an image is there, override it in a Kustomize folder of the
    environment ([Keycloak's operator](environments/kind/keycloak/manifests/operator/kustomization.yaml)). A script reads them with
-   [`scripts/lib/settings.sh`](../scripts/lib/settings.sh): `setting domain`, or `fill <file>` for a file that has them.
+   [`scripts/lib/settings.sh`](../scripts/lib/settings.sh), and never from the files themselves: `setting domain`, or `fill <file>` for a file that has them.
 
    **Say what the product needs** in an annotation next to its wave:
    `platform.karchistrate.dev/requires: "keycloak,shared-infra"`. These are the products whose CRDs,
@@ -829,7 +829,7 @@ finished app to `ResourceReleased`), re-run
 `scripts/bootstrap/deploy-argo-cd.sh <env>`, and test offline:
 
 ```bash
-helm template bs infrastructure/bootstrap -f infrastructure/environments/kind/settings.yaml \
+helm template bs infrastructure/bootstrap -f <(scripts/lib/settings.sh settings) \
     -f <(scripts/lib/settings.sh fill infrastructure/environments/kind/bootstrap/values.yaml) \
   | yq 'select(.kind=="ConfigMap" and .metadata.name=="argocd-cm")' > /tmp/argocd-cm.yaml
 argocd admin settings resource-overrides health my-cr.yaml --argocd-cm-path /tmp/argocd-cm.yaml
@@ -937,7 +937,7 @@ the East/West `Gateway` so every agent/MCP/A2A call must carry a valid Keycloak
 JWT (mode `Strict`). Two split-horizon-aware settings matter:
 
 - **issuer** must equal the token `iss` — Keycloak stamps its **frontend** URL
-  (`https://iam.kind.karchistrate.dev/realms/platform`), not the in-cluster service.
+  (`https://iam.kind.karchistrate.test/realms/platform`), not the in-cluster service.
 - **jwks.remote.url** is where the gateway *fetches* keys — point it at the
   **in-cluster** Keycloak Service over plain HTTP
   (`http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs`)
@@ -1374,8 +1374,7 @@ controller SA needs explicit grants — see
 For every environment you enable, create the product's `manifests/prereq/`
 bundle (namespaces + `argocd-rbac.yaml`). On the ApplicationSet path it is
 deployed by the product's tier at wave `-2` — no per-product bootstrap script is
-needed for namespaces/RBAC (only for true secrets: pull secrets, vault keys,
-`/etc/hosts`).
+needed for namespaces/RBAC (only for true secrets: vault keys).
 
 ### 10. Validation map — [scripts/staging/validate-helm.sh](../scripts/staging/validate-helm.sh)
 
@@ -1454,7 +1453,7 @@ Script folders (by purpose):
   `<env>-applicationsets`), then runs `seed-secrets.sh`, which only seeds what
   Git doesn't have. It can also run on its own.
   `deploy-{kafka,kagent,opensearch}.sh` are slim **secret-seeders** for TRUE out-of-band
-  items only (`/etc/hosts`, the OPENAI vault key) — namespaces + RBAC are GitOps
+  items only (generated passwords, the OPENAI vault key) — namespaces + RBAC are GitOps
   prereqs and registry auth is node-level, so there are no pull-secret seeders.
   `deploy-kind.sh` runs `deploy-argo-cd.sh` after the cluster.
   `sync-keycloak-realm.sh <env>` reconciles realm roles/groups/scope mappings (and
@@ -1475,7 +1474,7 @@ Script folders (by purpose):
 - **Branch test on kind:** push the branch, then
   `ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind`. The whole
   environment follows that branch until you run it again without.
-- **True secrets:** if the product needs vault keys / `/etc/hosts` (image pull
+- **True secrets:** if the product needs vault keys (image pull
   auth is node-level, so NOT pull secrets), add/keep
   `scripts/bootstrap/deploy-<product>.sh` (secret-seeder, modeled on
   `deploy-kagent.sh`) and run it once after the namespace exists. Wait with
@@ -1509,7 +1508,7 @@ product — e.g. [`environments/dev/keycloak`](environments/dev/keycloak) — an
 | **Image pull auth** | node kubelet `config.json` (GHCR) | **node IAM role** `AmazonEC2ContainerRegistryReadOnly` — so **drop `imagePullSecrets`** entirely |
 | **Storage** | static local PVs + `no-provisioner` StorageClass pinned to kind workers | **dynamic gp3** via the AWS EBS CSI addon — a dedicated `<product>-gp3-retain` StorageClass (`provisioner: ebs.csi.aws.com`, `reclaimPolicy: Retain`, `encrypted: "true"`), **no static PVs** |
 | **Secrets (ESO)** | per-namespace `kubernetes`-provider `SecretStore` over an in-cluster mock vault, seeded by a `deploy-<product>.sh` script | the **shared `aws-secrets-manager` `ClusterSecretStore`** (AWS Secrets Manager via **EKS Pod Identity**). `ExternalSecret`s reference it **directly** — **no per-namespace `ServiceAccount` / reader `Role` / `SecretStore`**. Store one JSON secret `karchistrate-dev/<product>` and address keys with `remoteRef.property` |
-| **Hostnames** | `*.kind.karchistrate.dev` (Cloudflare DNS only → LAN IP, or `/etc/hosts`) + Let's Encrypt kgateway cert (local-CA fallback); OIDC clients verify it | real `*.dev.example.com` (Route53) + Let's Encrypt/cert-manager TLS. Keep the **same kgateway** `HTTPRoute`/`TLSRoute` shape; only the `hostnames` change |
+| **Hostnames** | `*.kind.karchistrate.test` by default, in the managed `/etc/hosts` block + kgateway cert of a local CA (Let's Encrypt as an option for a domain of your own); OIDC clients verify it | real `*.dev.example.com` (Route53) + Let's Encrypt/cert-manager TLS. Keep the **same kgateway** `HTTPRoute`/`TLSRoute` shape; only the `hostnames` change |
 | **Replicas / resources** | single-node footprint | HA counts + real requests/limits (multi-node/multi-AZ anti-affinity) |
 | **AWS API access** | n/a | if the product's controller calls an AWS API (Secrets Manager, S3, Route53…), add a **Pod Identity role** for its ServiceAccount in Terraform — see below |
 | **Dedicated nodes** (optional) | kind workers | memory/IO-heavy stateful tiers get their own Terraform node group with `labels` + `taints` (`modules/eks` `node_groups`); the workload adds the matching `nodeSelector` + `tolerations` and a zone `topologySpreadConstraints` (e.g. OpenSearch: `workload=opensearch`, `dedicated=opensearch:NoSchedule`) |

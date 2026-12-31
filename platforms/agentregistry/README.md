@@ -13,7 +13,7 @@ agents query it through its read-only MCP server.
 | Chart | `agentregistry` 0.4.0 (`oci://ghcr.io/agentregistry-dev/agentregistry/charts`), vendored, no patches |
 | Image | `agentregistry-server` v0.4.0 (mirrored; [images.yaml](../../infrastructure/images/agentregistry/images.yaml)) |
 | Database | app-owned CNPG cluster `agentregistry-db` (chart's bundled Postgres disabled) |
-| UI / API | `https://agentregistry.kind.karchistrate.dev` (kind), `agentregistry.dev.example.com`, `agentregistry.example.com` |
+| UI / API | `https://agentregistry.kind.karchistrate.test` (kind), `agentregistry.dev.example.com`, `agentregistry.example.com` |
 | In-cluster API | `http://agentgateway.agentgateway.svc.cluster.local:8080/agentregistry` (`arctl --registry-url`) |
 | MCP | `…agentgateway…:8080/mcp/agentregistry` (Keycloak), `/mcp/actors/agentregistry` (kagent agents) |
 | Access | realm roles `agentregistry-user` (read) / `agentregistry-publisher` (write) |
@@ -70,11 +70,11 @@ allow-list is unchanged.
 
 ```mermaid
 flowchart LR
-  B[Browser] -->|https://agentregistry.kind.karchistrate.dev| KG[kgateway edge]
+  B[Browser] -->|https://agentregistry.kind.karchistrate.test| KG[kgateway edge]
   CLI["arctl (device-flow token)"] --> KG
   KG --> OP[agentregistry-oauth2-proxy<br/>Keycloak SSO, agentregistry-user]
   OP -->|UI pages| AR[agentregistry :8080]
-  OP -->|"/v0 + user JWT, Host agentregistry.kind.karchistrate.dev"| AGW[agentgateway East/West]
+  OP -->|"/v0 + user JWT, Host agentregistry.kind.karchistrate.test"| AGW[agentgateway East/West]
   CI[in-cluster clients] -->|/agentregistry/v0 + Keycloak JWT| AGW
   KA[kagent agent<br/>Substrate actor] -->|atenet-egress injects actor JWT| AGW
   AGW -->|"/v0: GET user, else publisher"| AR
@@ -134,7 +134,7 @@ upstream's authorizer hook or CEL on `request.path`.
 
 ```bash
 export ARCTL_API_TOKEN=$(scripts/agentregistry/agentregistry-token.sh)   # device flow, client agentregistry-cli
-SSL_CERT_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/karchistrate/tls/ca.crt" arctl --registry-url https://agentregistry.kind.karchistrate.dev get prompts   # kind: local dev CA (deploy-kgateway.sh)
+SSL_CERT_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/karchistrate/tls/ca.crt" arctl --registry-url https://agentregistry.kind.karchistrate.test get prompts   # kind: local dev CA (deploy-kgateway.sh)
 ```
 
 `POST` and `DELETE /v0/apply` answer **200 even when an entry fails**: a script
@@ -152,7 +152,7 @@ Tokens live 5 minutes. oauth2-proxy accepts them because
 | keycloak | realm `platform`, roles/groups above, `microprofile-jwt` `groups` claim | owns clients `agentregistry` (STANDARD) and `agentregistry-cli` (DEVICE); `sync-keycloak-realm.sh` enables the device grant |
 | argo cd | AppProject destination `agentregistry`; namespaced controller Role (prereq) | static ApplicationSet; no new cluster kinds, no health checks |
 | agentgateway | Gateway `agentgateway/agentgateway` (`http`, `from: All`), Gateway-wide `keycloak-jwt` | routes `agentregistry-api` (Host `agentregistry.<host>`, `/v0`), `agentregistry-api-internal` (`/agentregistry/v0`), `agentregistry-mcp`, `agentregistry-mcp-actors`; policies in `agentregistry` |
-| kgateway (out-of-band) | edge Gateway `platform-gateway`, cert SAN `agentregistry.kind.karchistrate.dev` (`deploy-kgateway.sh`) | HTTPRoutes `agentregistry`, `agentregistry-http-to-https` |
+| kgateway (out-of-band) | edge Gateway `platform-gateway`, cert SAN `agentregistry.kind.karchistrate.test` (`deploy-kgateway.sh`) | HTTPRoutes `agentregistry`, `agentregistry-http-to-https` |
 | kagent | `kagent` namespace, Harness `kagent`, `default-model-config`, `kagent-builtin-prompts` | `RemoteMCPServer agentregistry`, sample `Agent agentregistry-catalog-agent` |
 | substrate | actor JWT issuer `https://idp.ate-system.svc`, egress injection, `substrate-ca-bundle` (namespace label) | audience `agentregistry`; accepts atespace `kagent` and the listed agent namespaces (§7) |
 | postgres | CloudNativePG operator (+ Barman plugin on kind) | Cluster `agentregistry-db` |
@@ -246,7 +246,7 @@ client):
 | same, user without the role | 403 |
 | `POST …/agentregistry/v0/apply`, `agentregistry-user` | 403 |
 | same, `agentregistry-publisher` | 200 |
-| `GET …:8080/v0/prompts` with `Host: agentregistry.kind.karchistrate.dev` | 200 (edge route) |
+| `GET …:8080/v0/prompts` with `Host: agentregistry.kind.karchistrate.test` | 200 (edge route) |
 | MCP `initialize` on `/mcp/agentregistry` without the role | 403 |
 | MCP `tools/list` | exactly the 18 allowed tools |
 
@@ -260,7 +260,7 @@ The actor route needs a running substrate; check it with the sample Agent
 | | kind | dev / prod |
 | --- | --- | --- |
 | Images | GHCR mirror | ECR `karchistrate-<env>/agentregistry-server`, `oauth2-proxy`, `postgresql` (Terraform `ecr_repositories`) |
-| Host | `agentregistry.kind.karchistrate.dev` (`/etc/hosts`, edge cert SAN) | `agentregistry.dev.example.com` / `agentregistry.example.com` (listener cert + Route53) |
+| Host | `agentregistry.kind.karchistrate.test` (edge cert SAN) | `agentregistry.dev.example.com` / `agentregistry.example.com` (listener cert + Route53) |
 | Secrets | `agentregistry-local-vault` seeded by `scripts/bootstrap/deploy-agentregistry.sh` | AWS SM `karchistrate-<env>/agentregistry` (`oidc-client-secret`, `cookie-secret`) |
 | Database | 1 instance, local PV `/opt/agentregistry-db-data/instance-1` (worker 1), Barman → RustFS | 2 (dev) / 3 (prod) instances on gp3, PDB, no backups yet (like every dev/prod CNPG DB) |
 | Server / proxy | 1 / 1 replica | 2 / 2 replicas, zone spread, proxy PDB |
@@ -271,8 +271,8 @@ The actor route needs a running substrate; check it with the sample Agent
 
 ```bash
 # kind: the DB volume is a new kind mount -> recreate kind once (kind/scripts/deploy-kind-argocd.sh);
-# deploy-kgateway.sh regenerates tls.crt when the agentregistry.kind.karchistrate.dev SAN is missing.
-scripts/bootstrap/deploy-agentregistry.sh kind      # /etc/hosts + vault (auto-run by seed-secrets.sh)
+# deploy-kgateway.sh regenerates tls.crt when the agentregistry.kind.karchistrate.test SAN is missing.
+scripts/bootstrap/deploy-agentregistry.sh kind      # local vault (auto-run by seed-secrets.sh)
 scripts/bootstrap/sync-keycloak-realm.sh kind       # existing realm: roles, groups, CLI device grant
 scripts/bootstrap/cnpg-backups.sh status            # agentregistry-db generation/backups
 kubectl -n agentregistry logs deploy/agentregistry
@@ -311,6 +311,6 @@ infrastructure/
       external-secrets.yaml  keycloak-client.yaml  oauth2-proxy.yaml
       networking.yaml  agentgateway.yaml  kagent.yaml
   environments/<env>/appsets/<env>-agentregistry.yaml
-scripts/bootstrap/deploy-agentregistry.sh       # kind seeder (/etc/hosts, vault)
+scripts/bootstrap/deploy-agentregistry.sh       # kind seeder (local vault)
 scripts/agentregistry/agentregistry-token.sh    # arctl token (device flow)
 ```

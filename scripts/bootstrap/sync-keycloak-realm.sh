@@ -122,6 +122,8 @@ if [[ -z "${KCADM_EXEC:-}" ]]; then
     export KUBECONFIG="$HOME/.kube/config_kind"
   fi
   kubectl cluster-info >/dev/null 2>&1 || skip_or_die "cluster unreachable (KUBECONFIG=${KUBECONFIG:-default})"
+  # The realm has the domain in its roles' and clients' URLs.
+  [[ "$ENVIRONMENT" != kind ]] || same_domain_as_cluster || exit 1
 
   POD="${KC_POD:-}"
   deadline=$((SECONDS + READY_TIMEOUT))

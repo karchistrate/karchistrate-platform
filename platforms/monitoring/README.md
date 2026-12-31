@@ -179,5 +179,5 @@ infrastructure/
   environments/<env>/keycloak/manifests/realm-import.yaml   grafana-* roles + groups
   terraform/modules/observability/       enable_managed_prometheus / enable_managed_grafana
   terraform/modules/platform/main.tf     alertmanager Pod Identity role
-scripts/bootstrap/deploy-monitoring.sh   kind vault seeder (OIDC client secret, admin password, /etc/hosts)
+scripts/bootstrap/deploy-monitoring.sh   kind vault seeder (OIDC client secret, admin password)
 ```

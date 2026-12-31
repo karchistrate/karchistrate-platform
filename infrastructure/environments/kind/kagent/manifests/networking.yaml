@@ -9,7 +9,7 @@
 # oauth2-proxy OIDC_REDIRECT_URL in values.yaml. The oauth2-proxy Service is
 # <release>-oauth2-proxy on port 4180.
 #
-# Add `127.0.0.1  kagent.${settings.domain}` to /etc/hosts to reach it from the host.
+# On the host, kind/scripts/quickstart.sh maps the name (kind/scripts/lib-hosts.sh).
 # ---------------------------------------------------------------------------
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

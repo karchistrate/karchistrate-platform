@@ -1,8 +1,8 @@
 # Quick start: Karchistrate on your own kind cluster
 
 `kind/scripts/quickstart.sh` builds the whole platform on a local [kind](https://kind.sigs.k8s.io/) cluster: Argo CD,
-Keycloak SSO, and every product tier, reconciled from this repository. It needs no accounts or tokens of the
-project owner. It runs on macOS (Docker Desktop) and Linux, on arm64 and amd64.
+Keycloak SSO, and every product tier, reconciled from this repository. It needs no account, no token,
+no domain and no other repository. It runs on macOS (Docker Desktop) and Linux, on arm64 and amd64.
 
 ## What you need
 
@@ -17,7 +17,7 @@ project owner. It runs on macOS (Docker Desktop) and Linux, on arm64 and amd64.
   Plus 200+ GB of free disk for images and data (less with fewer products). On Docker Desktop: *Settings → Resources*.
 * The CLIs `kind`, `kubectl`, `helm`, [`yq` v4 (mikefarah)](https://github.com/mikefarah/yq), `jq`, `openssl`,
   `curl`, `git` (see [scripts/prereqs/](scripts/prereqs/README.md)).
-* `sudo`, once at the end: for the `/etc/hosts` block and for trusting the local CA. On Linux, the script may also
+* `sudo`, once at the end: for a block in `/etc/hosts` (the default domain has no DNS) and for trusting the local CA. On Linux, the script may also
   raise two kernel limits (`vm.max_map_count`, inotify) with `sudo` before it creates the cluster.
 * No tokens: the repository and its images are public. Only a private fork needs `ARGOCD_REPO_TOKEN` (fine-grained,
   *Contents: read*).
@@ -72,30 +72,51 @@ The needs are declared by the products themselves (`platform.karchistrate.dev/re
 Your choice is saved to `~/.local/state/karchistrate/quickstart-values.yaml` and layered onto the bootstrap chart
 (`BOOTSTRAP_VALUES_EXTRA`). To change it, run the quick start again with other names.
 
-## Your own domain
+## Your own values
 
-The domain, the cluster's name, the image registry and the Git repository are in one settings file. Copy it, change what you need, and
-export its path. Nothing in the repository changes:
+You don't need any for the quick start. The defaults are in
+[`infrastructure/environments/kind/settings.yaml`](infrastructure/environments/kind/settings.yaml): the domain `kind.karchistrate.test`,
+the cluster name `karchistrate`, this Git repository and its images.
 
-```bash
-cp infrastructure/environments/kind/settings.yaml ~/my-platform.yaml   # e.g. domain: lab.example.test, namePrefix: lab
-export SETTINGS_FILE=~/my-platform.yaml                                # for every script, not only this one
-kind/scripts/quickstart.sh up                                          # https://kagent.lab.example.test
+To change something, don't edit that file. Write a file of your own, outside of the repository, **with only what differs**, and
+export its path:
+
+```yaml
+# ~/my-platform.yaml
+global:
+  settings:
+    domain: lab.example.test
 ```
 
+```bash
+export SETTINGS_FILE=~/my-platform.yaml   # for every script, not only this one: put it into your shell's profile
+kind/scripts/quickstart.sh up             # https://kagent.lab.example.test
+```
+
+* Everything that your file doesn't name keeps its default. A list in your file replaces the default list. A complete copy of the
+  defaults works too, but then you don't get later changes of them.
+* A misspelled key is an error, and so is a `SETTINGS_FILE` that doesn't exist. The scripts print which files they used.
 * `domain` needs at least two parts. It doesn't have to exist: the script maps the names in `/etc/hosts`, and the local CA signs them.
 * `namePrefix` names the kind cluster. Two clusters can't run at the same time, because both need ports 80 and 443.
 * Change `repoURL` for a fork, and `registry` if you mirror the images yourself.
-* Pick them before the first `up`: that is when the certificate and the names inside the cluster are made.
+* **Choose the domain before the first `up`.** The certificate, the names inside the cluster and the sign-in clients are made for it. To change it
+  later, start over with `teardown --purge`, which deletes the data. On a running cluster, the scripts refuse another domain, so a shell
+  without your `SETTINGS_FILE` can't move your platform back to the default one.
+
+These are options of your machine, not settings of the platform, so they are environment variables:
+
+* `KIND_LISTEN_ADDRESS=0.0.0.0`: other machines can reach the cluster's ports. The default is `127.0.0.1`, only yours. Set it before
+  the cluster is created.
+* `KIND_PUBLIC_TLS=1`: a public certificate and a DNS record, for a domain that you own ([README.md](README.md#a-cluster-for-other-machines)).
 
 ## How it works
 
-* **Hostnames.** The default domain is `kind.karchistrate.dev`. Public DNS points its names at the project
-  owner's LAN, so the script adds a managed block to your `/etc/hosts` (`# BEGIN karchistrate` … `# END karchistrate`)
+* **Hostnames.** The default domain is `kind.karchistrate.test`. `.test` is reserved for uses like this one, so
+  no DNS server has these names. The script adds a managed block to your `/etc/hosts` (`# BEGIN karchistrate` … `# END karchistrate`)
   that maps them to `127.0.0.1`, and checks that they resolve before it prints the URLs. Inside the cluster, CoreDNS
-  sends `iam.<domain>` to the gateway.
-* **TLS.** `.dev` is HSTS-preloaded, so browsers won't let you click through a bad certificate. A CA generated on
-  your machine (`~/.local/state/karchistrate/tls/ca.crt`, name-constrained to your domain) signs the
+  sends `iam.<domain>` to the gateway. Don't add names by hand: `quickstart.sh hosts` writes the whole block again. With a domain
+  that has a DNS record for `*.<domain>`, you don't need the block.
+* **TLS.** A CA generated on your machine (`~/.local/state/karchistrate/tls/ca.crt`, name-constrained to your domain) signs the
   gateway certificate. The script adds it to your OS trust store, and every SSO client in the cluster trusts it too.
 * **Data.** Databases start empty. Persistent volumes live in `local_mount/` in your clone. Every database archives
   to the in-cluster RustFS (`local_mount/rustfs-data`), so a rebuild restores them; `teardown --purge` starts over.
@@ -113,7 +134,7 @@ kind/scripts/quickstart.sh up                                          # https:/
   `[network] generateHosts = false`; Windows browsers need `kind/scripts/use-cluster.sh local`.
 * **Apps stay Progressing.** A first sync takes 30–60 min while images download. Watch with
   `KUBECONFIG=~/.kube/config_kind kubectl -n argocd get applications`. Pods in `ImagePullBackOff` usually mean
-  missing GHCR credentials. Evictions or `OOMKilled` mean Docker needs more memory, or fewer products.
+  no connection to `ghcr.io`, or your own `registry` without the images or without credentials. Evictions or `OOMKilled` mean Docker needs more memory, or fewer products.
 * **An app stays OutOfSync/Missing** (a RollingSync step finished without syncing it and left auto-sync off): the
   quick start syncs such apps once progress stalls for 5 min; otherwise sync it once in the Argo CD UI.
 * **Signing in to an app fails right after the bootstrap.** Re-run `scripts/bootstrap/sync-keycloak-realm.sh kind`.

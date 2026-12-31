@@ -25,7 +25,7 @@ your own user, M2M clients, agents), see [IDENTITIES.md](IDENTITIES.md).
 | **Direct grant** (`DIRECT_GRANT`) | Username/password → token. Only enabled on M2M test clients for CLI token tests. |
 | **JWKS validation** | A resource server verifies a JWT's signature locally with Keycloak's public keys (`/protocol/openid-connect/certs`) and checks `iss` — no call to Keycloak per request. |
 | **`groups` claim** | Two sources: Argo CD's client has a **group-membership mapper** (group names). Product clients can't declare mappers, so they request the built-in **`microprofile-jwt`** scope, whose `groups` claim carries **realm roles** (made visible via `scopeMappings`). |
-| **Split-horizon `iam.kind.karchistrate.dev`** | Tokens carry `iss = https://iam.kind.karchistrate.dev/realms/platform` (Keycloak's public URL). On the LAN, public DNS (`*.kind.karchistrate.dev`, DNS only) or `/etc/hosts` → kgateway; in-cluster a CoreDNS rewrite → kgateway Service ([kind/scripts/deploy-kgateway.sh](../kind/scripts/deploy-kgateway.sh)). JWKS fetches use the in-cluster `keycloak-service:8080` directly. |
+| **Split-horizon `iam.kind.karchistrate.test`** | Tokens carry `iss = https://iam.kind.karchistrate.test/realms/platform` (Keycloak's public URL). On the host, the managed block in `/etc/hosts`, or DNS of your own domain → kgateway; in-cluster a CoreDNS rewrite → kgateway Service ([kind/scripts/deploy-kgateway.sh](../kind/scripts/deploy-kgateway.sh)). JWKS fetches use the in-cluster `keycloak-service:8080` directly. |
 | **Static key** | A long-lived access key + secret key (an IAM user's credentials). It must be stored and distributed (vault → ESO → Secret) and works for whoever holds it until someone rotates it. See §4.12. |
 | **Web identity** (IRSA / Pod Identity) | No stored secret: the pod presents its short-lived, kubelet-rotated Kubernetes ServiceAccount token to STS (`AssumeRoleWithWebIdentity`) and gets **1h temporary** credentials scoped to that ServiceAccount. EKS Pod Identity in dev/prod; RustFS STS + an admission policy on kind. See §4.12. |
 
@@ -80,7 +80,7 @@ store** is the system of record:
   (`argocd-admins`, `argo-workflows-admins`, `agentgateway-ui-users`, …).
 - **Provisioning**: kind seeds test users (`platform-admin`, `limited-user`)
   via the realm import; personal users and M2M clients come from an untracked,
-  idempotent `kcadm` script, or the Admin Console (`https://iam.kind.karchistrate.dev/admin`).
+  idempotent `kcadm` script, or the Admin Console (`https://iam.kind.karchistrate.test/admin`).
   See [IDENTITIES.md](IDENTITIES.md).
 - **Login + SSO**: Keycloak hosts the login page and sets an SSO session cookie
   on its own host. The first app redirects you to log in; every other app that
@@ -91,14 +91,14 @@ sequenceDiagram
   autonumber
   actor U as User
   participant A1 as App 1 (e.g. Argo CD)
-  participant K as Keycloak (iam.kind.karchistrate.dev)
+  participant K as Keycloak (iam.kind.karchistrate.test)
   participant DB as keycloak-db (users, hashed passwords)
   participant A2 as App 2 (e.g. agentgateway UI)
   U->>A1: open app
   A1-->>U: redirect to Keycloak (client A1)
   U->>K: username + password
   K->>DB: verify password hash, load groups/roles
-  K-->>U: SSO session cookie on iam.kind.karchistrate.dev + code for A1
+  K-->>U: SSO session cookie on iam.kind.karchistrate.test + code for A1
   U->>A1: code, A1 exchanges it for tokens
   U->>A2: open second app
   A2-->>U: redirect to Keycloak (client A2)
@@ -212,7 +212,7 @@ redirect to Keycloak and authorize on the same realm groups/roles.
 | **Polaris** → Postgres | server + bootstrap Job → CNPG `polaris-db` | SCRAM-SHA-256 | CNPG-generated `polaris-db-app` | DB owner `polaris`; **NetworkPolicy** `polaris-db` | — |
 | **cert-manager** (platform PKI) | Products → `ClusterIssuer platform-internal-ca`; clients trust via `platform-ca-bundle` | X.509 issuance (root CA in `cert-manager`), trust-manager CA distribution | Secret `platform-internal-ca` (root key, never leaves `cert-manager`) | Namespace label `platform.karchistrate.dev/trust-bundle: "true"` selects bundle targets | — |
 | **External Secrets** | ESO → secret backend | kind: K8s ServiceAccount token (`kubernetes` provider). dev/prod: **EKS Pod Identity** | — | kind: `Role` granting `get` on the `*-local-vault` Secret only. dev/prod: IAM on `karchistrate-<env>/*` | — |
-| **kgateway** (edge) | Browser/CLI → `*.kind.karchistrate.dev` / `*.<env>.example.com` | TLS server auth only (local dev CA on kind; CA-signed in dev/prod); TLS **passthrough** for Kafka | `platform-tls` Secret (kind) | None at the edge — auth is per app behind it | — |
+| **kgateway** (edge) | Browser/CLI → `*.kind.karchistrate.test` / `*.<env>.example.com` | TLS server auth only (local dev CA on kind; CA-signed in dev/prod); TLS **passthrough** for Kafka | `platform-tls` Secret (kind) | None at the edge — auth is per app behind it | — |
 | **Image pulls** | kubelet → GHCR / ECR | Node-level registry auth | kind: kubelet `config.json`; EKS: node IAM role (ECR read-only) | Registry permissions | — |
 | **CI** | GitHub Actions → AWS / GHCR | **GitHub OIDC** → `AWS_TERRAFORM_ROLE_ARN`; `GITHUB_TOKEN` → GHCR | GitHub | IAM role trust policy; `packages: write` | — |
 | **AWS controllers** (dev/prod) | ESO, EBS CSI, LB controller, cluster-autoscaler, external-dns, Argo Workflows | EKS Pod Identity | Terraform `modules/platform/main.tf` | Least-privilege IAM per ServiceAccount | — |
@@ -298,7 +298,7 @@ sequenceDiagram
   participant GW as kgateway (TLS)
   participant A as argocd-server
   participant K as Keycloak (platform)
-  U->>GW: https://cd.argo.kind.karchistrate.dev
+  U->>GW: https://cd.argo.kind.karchistrate.test
   GW->>A: HTTP
   A-->>U: 302 to Keycloak authorize (client argocd)
   U->>K: login (username/password)
@@ -331,7 +331,7 @@ sequenceDiagram
   participant S as argo-server
   participant K as Keycloak
   participant API as Kubernetes API
-  U->>GW: https://workflows.argo.kind.karchistrate.dev/argo-workflows
+  U->>GW: https://workflows.argo.kind.karchistrate.test/argo-workflows
   GW->>S: strip prefix, HTTP
   S-->>U: 302 authorize (client argo-workflows, scopes incl. microprofile-jwt)
   U->>K: login
@@ -371,7 +371,7 @@ sequenceDiagram
   participant P as oauth2-proxy
   participant K as Keycloak
   participant APP as Upstream (kagent UI / agentgateway :15000)
-  U->>GW: https://kagent.kind.karchistrate.dev or https://agentgateway.kind.karchistrate.dev
+  U->>GW: https://kagent.kind.karchistrate.test or https://agentgateway.kind.karchistrate.test
   GW->>P: allowed paths only (agentgateway)
   P-->>U: no cookie, 302 to Keycloak authorize
   U->>K: login
@@ -463,7 +463,7 @@ sequenceDiagram
   participant D as Dashboards :5601
   participant K as Keycloak (platform)
   participant O as OpenSearch :9200 (TLS)
-  U->>GW: https://opensearch.kind.karchistrate.dev
+  U->>GW: https://opensearch.kind.karchistrate.test
   GW->>D: HTTP (NetworkPolicy: kgateway-system only)
   D-->>U: 302 authorize (client opensearch-dashboards, scope microprofile-jwt)
   U->>K: login
@@ -567,7 +567,7 @@ sequenceDiagram
   participant G as Grafana :3000
   participant K as Keycloak (platform)
   participant DB as grafana-db (CNPG, TLS)
-  U->>GW: https://grafana.kind.karchistrate.dev
+  U->>GW: https://grafana.kind.karchistrate.test
   GW->>G: HTTP (NetworkPolicy: kgateway-system only)
   G-->>U: 302 authorize (client grafana, PKCE S256, scope microprofile-jwt) — auto_login
   U->>K: login
@@ -715,8 +715,8 @@ sequenceDiagram
   participant GW as kgateway (TLS passthrough, SNI)
   participant B as Broker oauth listener :9095
   C->>K: POST token - grant_type=client_credentials, client kafka-app
-  K-->>C: access token (iss=https://iam.kind.karchistrate.dev/realms/platform, azp=kafka-app)
-  C->>GW: TLS ClientHello SNI kafka-oauth.kind.karchistrate.dev
+  K-->>C: access token (iss=https://iam.kind.karchistrate.test/realms/platform, azp=kafka-app)
+  C->>GW: TLS ClientHello SNI kafka-oauth.kind.karchistrate.test
   GW->>B: raw TLS stream (not terminated)
   C->>B: SASL OAUTHBEARER token
   B->>K: GET JWKS (cached, in-cluster keycloak-service:8080)
@@ -748,7 +748,7 @@ sequenceDiagram
   participant G as agentgateway proxy :8080
   participant U as Upstream (agent, MCP server, LLM)
   A->>K: client_credentials (or propagated user token)
-  K-->>A: JWT (iss=https://iam.kind.karchistrate.dev/realms/platform)
+  K-->>A: JWT (iss=https://iam.kind.karchistrate.test/realms/platform)
   A->>G: request + Authorization Bearer JWT
   G->>K: GET JWKS (cached 5m, in-cluster HTTP)
   G->>G: AgentgatewayPolicy jwtAuthentication mode Strict - verify sig + iss
@@ -951,7 +951,7 @@ sequenceDiagram
   `spark-platform-credentials` into env, and Kubernetes `$(VAR)` expansion builds
   `SPARK_SUBMIT_OPTS`; SparkConf loads `spark.*` system properties. The Spark UI
   shows it as `*********(redacted)` (`spark.redaction.regex` adds `credential`).
-- **Issuer**: kind tokens are minted in-cluster (`iss` http://iam.kind.karchistrate.dev:8080/…),
+- **Issuer**: kind tokens are minted in-cluster (`iss` http://iam.kind.karchistrate.test:8080/…),
   so Polaris skips the issuer check on kind (signature + expiry + principal
   existence still enforced); dev/prod engines use the CA-signed public token
   endpoint and Polaris pins `iss`.
@@ -1207,9 +1207,9 @@ See [platforms/cert-manager/README.md](../platforms/cert-manager/README.md) (CA 
 
 | Concern | kind | dev / prod |
 | --- | --- | --- |
-| Issuer | `https://iam.kind.karchistrate.dev/realms/platform` | `https://iam.dev.example.com/...` / `https://iam.example.com/...` |
-| Edge TLS | Owner (`CLOUDFLARE_API_TOKEN`): Let's Encrypt wildcard via DNS-01 ([deploy-cloudflare-dns-tls.sh](../kind/scripts/deploy-cloudflare-dns-tls.sh)), issued by the bootstrap (`scripts/bootstrap/deploy-cert-manager.sh`) and restored from a saved copy on rebuilds. Everyone else ([QUICKSTART.md](../QUICKSTART.md)): a per-machine local CA, name-constrained to `kind.karchistrate.dev` (`deploy-kgateway.sh`, `use-cluster.sh trust-ca`). OIDC clients verify the issuer (no skip-verify) against the system roots **plus** the local CA (trust-manager Bundle `kind-gateway-ca`) | CA-signed; no skip-verify |
-| In-cluster issuer resolution | CoreDNS rewrite `iam.kind.karchistrate.dev` → kgateway | real DNS |
+| Issuer | `https://iam.kind.karchistrate.test/realms/platform` | `https://iam.dev.example.com/...` / `https://iam.example.com/...` |
+| Edge TLS | Default ([QUICKSTART.md](../QUICKSTART.md)): a per-machine local CA, name-constrained to the domain (`deploy-kgateway.sh`, `use-cluster.sh trust-ca`). Option for a domain of your own (`KIND_PUBLIC_TLS=1`): Let's Encrypt wildcard via DNS-01 ([deploy-cloudflare-dns-tls.sh](../kind/scripts/deploy-cloudflare-dns-tls.sh)), issued by the bootstrap (`scripts/bootstrap/deploy-cert-manager.sh`) and restored from a saved copy on rebuilds. OIDC clients verify the issuer (no skip-verify) against the system roots **plus** the local CA (trust-manager Bundle `kind-gateway-ca`) | CA-signed; no skip-verify |
+| In-cluster issuer resolution | CoreDNS rewrite `iam.kind.karchistrate.test` → kgateway | real DNS |
 | Client / proxy secrets | ESO over `*-local-vault`, generated per cluster by `scripts/bootstrap/deploy-<product>.sh` | ESO from AWS Secrets Manager `karchistrate-<env>/<product>` |
 | Users | seeded `platform-admin` (admin group of every product), `limited-user` (agentgateway UI only); personal users from an untracked script ([IDENTITIES.md](IDENTITIES.md)) | none seeded — federate a corporate IdP into groups |
 | JWKS fetch | in-cluster `keycloak-service:8080` (HTTP) | same (public JWKS optional once CA trusted) |
@@ -1220,7 +1220,7 @@ See [platforms/cert-manager/README.md](../platforms/cert-manager/README.md) (CA 
 | Alert delivery | Alertmanager default (null) receiver | in-cluster Alertmanager → SNS via Pod Identity (AMP/AMG off) |
 | Internal TLS | cert-manager `platform-internal-ca` | same (prod: consider an external KMS/Private CA issuer) |
 | NetworkPolicy enforcement | kindnet | VPC CNI with `enableNetworkPolicy` |
-| Polaris JWT issuer | `quarkus.oidc.token.issuer=any` (in-cluster tokens carry `http://iam.kind.karchistrate.dev:8080/…`) | pinned to the public issuer; Spark fetches tokens from the CA-signed public endpoint |
+| Polaris JWT issuer | `quarkus.oidc.token.issuer=any` (in-cluster tokens carry `http://iam.kind.karchistrate.test:8080/…`) | pinned to the public issuer; Spark fetches tokens from the CA-signed public endpoint |
 | Lakehouse storage auth | shared RWX volume (UID 185 for Spark and Polaris) | S3: Pod Identity (Spark, History Server) + Polaris-vended STS credentials (Iceberg) |
 | Spark Connect | element commented out (enable to test) | enabled; same gateway JWT/RBAC |
 

@@ -73,10 +73,10 @@ environment's realm import (scope-mapped into `microprofile-jwt`, so clients
 must request that scope). Polaris registers no Keycloak client of its own.
 
 **Issuer**: kind relaxes the issuer check (`quarkus.oidc.token.issuer=any`)
-because in-cluster tokens carry `http://iam.kind.karchistrate.dev:8080/…` (Keycloak derives it
-from the request) while browser/CLI tokens carry `https://iam.kind.karchistrate.dev/…`;
+because in-cluster tokens carry `http://iam.kind.karchistrate.test:8080/…` (Keycloak derives it
+from the request) while browser/CLI tokens carry `https://iam.kind.karchistrate.test/…`;
 signature (realm JWKS from the in-cluster Service — discovery is off because
-in-cluster discovery advertises unreachable `iam.kind.karchistrate.dev:8080` URLs), expiry and
+in-cluster discovery advertises unreachable `iam.kind.karchistrate.test:8080` URLs), expiry and
 principal existence are still enforced. dev/prod pin the public issuer.
 
 ### Storage (credential vending on EKS)
@@ -149,5 +149,5 @@ infrastructure/
   products/polaris/monitoring/          Grafana dashboard JSON
   environments/<env>/polaris/           polaris-values.yaml, db-cluster-values.yaml, manifests/
   environments/<env>/appsets/<env>-polaris.yaml
-scripts/bootstrap/deploy-polaris.sh     kind vault seeder (root secret, token-broker RSA pair, /etc/hosts)
+scripts/bootstrap/deploy-polaris.sh     kind vault seeder (root secret, token-broker RSA pair)
 ```

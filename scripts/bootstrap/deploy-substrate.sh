@@ -11,8 +11,8 @@
 #     substrate-db login passwords (snapshot-store keys: deploy-rustfs.sh),
 #     generated ONCE and kept on re-run;
 #   * ConfigMap substrate-oidc-ca (ate-system) — the per-machine local kind CA
-#     that signs the fallback kgateway cert (ca.crt in deploy-kgateway.sh's
-#     TLS_DIR) plus the Let's Encrypt roots (Step 0.7's public gateway cert), so
+#     that signs the kgateway cert (ca.crt in deploy-kgateway.sh's
+#     TLS_DIR) plus the Let's Encrypt roots (for KIND_PUBLIC_TLS=1), so
 #     ate-api-server can verify Keycloak's https://iam.<domain> issuer.
 # dev/prod: no-op (AWS Secrets Manager entry karchistrate-<env>/substrate; CA-signed
 # Keycloak issuer).

@@ -88,7 +88,7 @@ git init --bare
 
 **Clone and use:**
 ```bash
-git clone file:///Users/stevenenglehardt/git-repos/my-app.git
+git clone "file://$HOME/git-repos/my-app.git"
 ```
 
 **For Argo CD:** Use  protocol or expose via HTTP with git-http-backend

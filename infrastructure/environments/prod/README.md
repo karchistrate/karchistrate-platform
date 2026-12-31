@@ -38,7 +38,7 @@ environments/prod/
 | Storage | static local-path PVs pinned to workers | **gp3** EBS, dynamically provisioned (Retain for roots of trust) |
 | Image registry | GHCR mirror (`ghcr.io/karchistrate/images/...`) | **ECR** (`<account>.dkr.ecr.us-east-1.amazonaws.com/karchistrate-prod/...`) |
 | Image pull auth | kubelet `config.json` | node IAM role (`AmazonEC2ContainerRegistryReadOnly`) |
-| Hostnames | `*.kind.karchistrate.dev` (Cloudflare DNS only → LAN IP, or `/etc/hosts`) | `*.example.com` (Route53 + ACM/CA-signed TLS) |
+| Hostnames | `*.kind.karchistrate.test` by default (managed block in `/etc/hosts`) | `*.example.com` (Route53 + ACM/CA-signed TLS) |
 | Argo CD OIDC | Let's Encrypt cert, verified | CA-signed cert, no skip-verify |
 | Argo Workflows SSO | local dev client secret, Let's Encrypt cert verified | client secret from AWS SM via ESO, CA-signed cert |
 | Argo Workflows artifacts | none | **S3** (`karchistrate-prod-argo-workflows-artifacts`) via EKS Pod Identity |

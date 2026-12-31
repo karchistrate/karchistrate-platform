@@ -88,7 +88,7 @@ Where it's going (an event backbone, governance and human-in-the-loop, an agenti
 
 | Environment | State |
 |---|---|
-| `kind` | Running: every tier Synced/Healthy on a 4-node arm64 cluster, with SSO, continuous database backups and a RAG agent. `*.kind.karchistrate.dev` resolves on the LAN and the gateway serves a publicly trusted Let's Encrypt certificate; a Cloudflare Tunnel publishes selected hostnames for inbound webhooks |
+| `kind` | Running: every tier Synced/Healthy on a 4-node arm64 cluster, with SSO, continuous database backups and a RAG agent. Works on one machine without DNS or accounts. Options: a domain of your own with a Let's Encrypt certificate, and a Cloudflare Tunnel for inbound webhooks |
 | `dev` (EKS) | Not running; it comes up on demand. The core (Argo CD, cert-manager, PostgreSQL, Keycloak, agentgateway, Agent Substrate and kagent) ran on EKS once, on 2026-12-30: installed and removed by script, with trusted certificates, sign-in through Keycloak, and an agent that answered from a Substrate sandbox ([evidence](docs/roadmap/handoffs/1.0d4-evidence.md)). The other tiers are only validated in CI and never ran on EKS |
 | `prod` (EKS) | Placeholder, migrated to the `dev` shape when needed |
 
@@ -101,22 +101,26 @@ kind/scripts/quickstart.sh products       # what each product costs and needs
 kind/scripts/quickstart.sh up [<product>...]  # create kind, bootstrap Argo CD, trust the local CA, print URLs
 ```
 
-No owner tokens are needed: the gateway uses a certificate from a CA generated on your machine, and databases start
+No tokens are needed: the gateway uses a certificate from a CA generated on your machine, and databases start
 empty. See **[QUICKSTART.md](QUICKSTART.md)** for prerequisites, opting out of tiers, troubleshooting and teardown.
 
-### Owner setup (`karchistrate.dev`)
+The defaults work without an account, a domain or another repository. Your own domain, cluster name or fork go into a file with
+only what differs, and `SETTINGS_FILE` names it ([Your own values](QUICKSTART.md#your-own-values)).
 
-The project owner's rebuilds add a Let's Encrypt gateway certificate, the LAN DNS record and webhooks. The owner
-profile in `senglehardt/devenv` sets the non-secret settings (`KIND_PUBLIC_TLS=1`, `KIND_API_SANS`,
-`KIND_REMOTE_IP`) and loads the tokens from an untracked file:
+### A cluster for other machines
+
+By default only your machine reaches the cluster, under `kind.karchistrate.test`. To share it on your network, use a domain that you
+own and that is a zone in Cloudflare. All of this is optional, and each part works without the others:
 
 ```bash
-export GHCR_USER=<github-user> GHCR_TOKEN=<PAT with read:packages>   # node-level pull auth for the GHCR mirrors
-export ARGOCD_REPO_TOKEN=<fine-grained, Contents: read>               # Argo CD's credential for this repo
-export OPENAI_API_KEY=<key>                                           # LLM egress for agents
-export CLOUDFLARE_API_TOKEN=<token>   # DNS-01; permissions in kind/scripts/deploy-cloudflare-dns-tls.sh
+export SETTINGS_FILE=~/my-platform.yaml    # global: {settings: {domain: kind.example.com}}
+export KIND_LISTEN_ADDRESS=0.0.0.0         # other machines reach the ports; the default is 127.0.0.1
+export KIND_API_SANS=<IP of the machine>   # kubectl from another machine (kind/scripts/use-cluster.sh remote)
+export KIND_PUBLIC_TLS=1                   # Let's Encrypt certificate and the DNS record *.<domain>
+export KIND_REMOTE_IP=<IP of the machine>  # where that record points
+export CLOUDFLARE_API_TOKEN=<token>        # for KIND_PUBLIC_TLS; permissions in kind/scripts/deploy-cloudflare-dns-tls.sh
 
-kind/scripts/deploy-kind-argocd.sh     # create the cluster, install Argo CD, apply the ApplicationSets
+kind/scripts/deploy-kind-argocd.sh     # deletes and creates the cluster without asking, installs Argo CD, deploys every product
 kubectl -n argocd get applications     # watch it converge (20–40 min)
 
 cp scripts/local/identities.example.sh scripts/local/identities.sh   # then edit; gitignored
@@ -124,7 +128,7 @@ scripts/local/identities.sh            # your users and clients in Keycloak; re-
 ```
 
 With `KIND_PUBLIC_TLS=1` the bootstrap checks the Cloudflare token before it deletes anything, then issues the
-gateway's Let's Encrypt certificate and publishes the `*.kind.karchistrate.dev` DNS record once cert-manager is up.
+gateway's Let's Encrypt certificate and publishes the `*.<domain>` DNS record once cert-manager is up.
 The issued certificate is saved under `~/.local/state/karchistrate/tls/` and restored on the next rebuild, so
 rebuilds don't order a new one (Let's Encrypt allows 5 identical certificates a week). Until it's issued, the
 gateway serves the local-CA certificate, which every SSO client also trusts. For inbound webhooks, also run
