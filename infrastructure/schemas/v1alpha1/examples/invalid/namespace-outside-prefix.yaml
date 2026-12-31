@@ -1,0 +1,18 @@
+# expect: namespace keycloak doesn't begin with a prefix
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  description: Asks for a namespace of the platform
+  environment: kind
+  sources:
+    - repoURL: https://example.com/acme/workloads.git
+      revision: main
+      units: ["apps/*"]
+  grants:
+    autonomy: A2
+    namespaces:
+      prefixes: [acme-]
+      names: [{name: keycloak}]
+      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}

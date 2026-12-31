@@ -1,0 +1,30 @@
+# ---------------------------------------------------------------------------
+# Check the schema of tenant documents (docs/adr/0014), on PRs via the ci.yml gate (workflow_call): the valid
+# examples pass, and each invalid one is refused for its own reason. This repo has no real tenant.
+# Locally: scripts/staging/check-tenants.py test
+# ---------------------------------------------------------------------------
+name: tenants
+
+on:
+  workflow_call: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  HELM_VERSION: v4.1.1
+  YQ_VERSION: v4.53.3
+
+jobs:
+  examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install helm + yq
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" | sudo tar -xz -C /usr/local/bin --strip-components=1 linux-amd64/helm
+          sudo curl -fsSL -o /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64"
+          sudo chmod +x /usr/local/bin/yq
+      - run: scripts/staging/check-tenants.py test

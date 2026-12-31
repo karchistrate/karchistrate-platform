@@ -1,0 +1,38 @@
+# An example that nothing deploys. An installation's tenants are in its own configuration repo (docs/adr/0014), one
+# document per environment: <environment>/tenants/<tenant>/tenant.yaml. dev has less than kind: not the lake yet.
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata:
+  name: workloads
+spec:
+  description: Karchistrate's own agents, MCP servers and applications
+  environment: dev
+  sources:
+    - repoURL: https://github.com/karchistrate/karchistrate-workloads.git
+      revision: v1.0.0
+      # Not examples/*: their own scripts deploy them.
+      units: ["agents/*", "apps/*", "mcp/*", "services/*", "systems/*"]
+  grants:
+    autonomy: A2
+    namespaces:
+      prefixes: [wl-]
+      names:
+        - name: wl-ledger           # apps/ledger
+        - name: wl-platform-mcp     # mcp/platform-mcp
+        - name: wl-sdlc-coder       # agents/sdlc-coder
+          runs: [agents]
+      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
+    kafka:
+      prefixes: [wl.]
+      users: [wl-]
+      operations: [Read, Write, Create, Describe, DescribeConfigs]
+      clusterOperations: [Describe]
+    opensearch:
+      indexPatterns: [wl-*]
+    keycloak:
+      clients: [wl-]
+      realmRoles: [polaris-lakehouse-reader]
+    egress:
+      origins: ["https://api.github.com"]
+    gateway:
+      hostnames: [wl-*]
