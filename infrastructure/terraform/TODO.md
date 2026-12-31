@@ -43,7 +43,7 @@ what is still **placeholder, unverified, or not built yet**.
 - [x] Remote state in `us-east-2`: `scripts/aws/up.sh` creates the bucket on its first run (1.0d2).
 - [x] Provider lock files for Linux and macOS are committed (1.0d2).
 - [x] Local tools: AWS CLI v2, Terraform >= 1.11, helm, yq.
-- [ ] kubectl within one minor version of the cluster (1.36 to 1.38). The workstation has 1.30. `KUBECTL=<file>` names another one.
+- [x] kubectl within one minor version of the cluster (1.36 to 1.38): the workstation has 1.38. `KUBECTL=<file>` names another one.
 
 ### Service quotas (request increases early — approval can take days)
 
@@ -98,6 +98,10 @@ what is still **placeholder, unverified, or not built yet**.
 ## 3. After `terraform apply`
 
 - [x] `scripts/aws/up.sh` writes the kubeconfig, and `scripts/aws/node-test.sh` tests the cluster.
+- [x] The core (`products: [kagent]`) on the cluster: `scripts/aws/platform-test.sh` passed on 2026-12-30 (1.0d4).
+- [ ] The other tiers on EKS: none of them has run there (Phase D, D.5).
+- [x] `scripts/aws/down.sh` with Argo CD and the core in the cluster: nothing left in any region that costs money (1.0d5).
+- [ ] The real cost of 1.0d: on the bill from 2027-01-02 on. It goes into the private configuration repo.
 - [ ] Add-ons healthy: `aws eks list-addons --cluster-name karchistrate-<env>`; `kubectl top nodes` works.
 - [ ] Monitoring: Grafana login at `https://grafana.<domain>` (Keycloak), Prometheus targets up, a test
       alert reaches the SNS topic (Alertmanager Pod Identity). (With AMP on: `aws amp describe-scraper`.)
@@ -115,7 +119,8 @@ what is still **placeholder, unverified, or not built yet**.
 - [x] kgateway + Gateway API CRDs: `scripts/aws/deploy-prereqs.sh` (1.0d3), like the next two and the certificate.
 - [x] AWS Load Balancer Controller (SA `kube-system/aws-load-balancer-controller`).
 - [x] ExternalDNS (SA `external-dns/external-dns`).
-- [ ] Cluster Autoscaler (SA `kube-system/cluster-autoscaler`) — or replace with Karpenter.
+- [ ] Cluster Autoscaler (SA `kube-system/cluster-autoscaler`) — or replace with Karpenter. Until then the `general` group has 4 nodes in dev: the
+      core needs about 88 pods, and an `m7g.large` takes 29.
 - [x] The gateway's certificate: Let's Encrypt with cert-manager (1.0d3; the owner chose it over ACM, whose certificates only work
       on the load balancer, so TLS would end there and not at kgateway as on kind).
 - [ ] prod: `environments/prod/prereqs/` for `deploy-prereqs.sh`.

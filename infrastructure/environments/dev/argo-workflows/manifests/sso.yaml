@@ -45,6 +45,9 @@ spec:
   data:
     - secretKey: clientSecret
       remoteRef:
+        conversionStrategy: Default
+        decodingStrategy: None
+        metadataPolicy: None
         key: ${settings.namePrefix}/argo-workflows
         property: oidc-client-secret
 ---

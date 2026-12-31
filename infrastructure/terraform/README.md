@@ -99,7 +99,7 @@ a version. The CronJob `clickhouse-backup` owns retention (output
 
 | Group | dev | prod | Label / taint | Runs |
 | --- | --- | --- | --- | --- |
-| `general` | 3–6× m7g.large | 3–9× m7g.xlarge | `workload=general` | everything else |
+| `general` | 4–6× m7g.large | 3–9× m7g.xlarge | `workload=general` | everything else |
 | `opensearch` (only with that product) | 3× r7g.large | 3–6× r7g.xlarge | `workload=opensearch` / `dedicated=opensearch:NoSchedule` | OpenSearch cluster managers + data nodes only (they tolerate the taint and select the label) |
 
 The managed node group spans the 3 private subnets, so with 3 nodes there is one
@@ -107,8 +107,9 @@ per AZ — matching the pods' zone spread and OpenSearch's `zone` allocation
 awareness. The cluster OIDC issuer (output `cluster_oidc_issuer_url`) is also
 OpenSearch's trusted issuer for ServiceAccount JWTs.
 
-Three `m7g.large` are enough for `products: [kagent]`: its seven products request about 4 vCPU and 9 GiB, and Argo CD and
-Keycloak come on top. The limit that comes first is pods: 29 per `m7g.large`.
+dev has four `m7g.large` for `products: [kagent]`. Pods are the limit that comes first, 29 per node: the products and Argo CD
+need about 85, and Jobs and rollouts come on top. With three nodes (87) nearly nothing was left, and the products' requests
+(about 4 vCPU and 12 GiB, without the EKS add-ons) would have filled their CPUs too.
 
 This is how dev/prod replace kind's local fakes: ESO reads **AWS Secrets
 Manager** (not a kubernetes-provider mock vault), storage is **gp3 EBS** (not

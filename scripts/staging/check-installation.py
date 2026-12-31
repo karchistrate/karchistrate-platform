@@ -9,6 +9,7 @@
       * none of the names of today's installations is in what Argo CD would deploy
       * the annotation platform.karchistrate.dev/requires of each product has exactly the products
         whose CRDs, namespaces and Services its manifests use
+      * each ExternalSecret spells out the defaults that External Secrets would fill in
 
 Needs yq, and for render also helm, kubectl and jq. CI runs both (.github/workflows/render.yml).
 """
@@ -180,6 +181,23 @@ def needs(objects, declared):
     return bad
 
 
+def external_secrets(objects):
+    """Argo CD shows an ExternalSecret without these defaults as OutOfSync for good, and the rollout stops at its wave."""
+    defaults = {"conversionStrategy": "Default", "decodingStrategy": "None", "metadataPolicy": "None"}
+    bad = 0
+    for items in objects.values():
+        for item in items:
+            if item["kind"] != "ExternalSecret":
+                continue
+            refs = [entry["remoteRef"] for entry in item["spec"].get("data") or [] if "remoteRef" in entry]
+            missing = sorted({key for ref in refs for key in defaults if key not in ref})
+            if missing:
+                print(f"  DEFAULTS {item['_app']} ExternalSecret/{item['metadata']['name']}: each remoteRef needs "
+                      + ", ".join(f"{key}: {defaults[key]}" for key in missing))
+                bad += 1
+    return bad
+
+
 def render(environment, out):
     has_aws = any("aws" in s for s in yq(".global.settings", f"{ROOT}/{ENVIRONMENTS}/{environment}/settings.yaml"))
     with tempfile.NamedTemporaryFile("w", suffix=".json") as file:
@@ -187,10 +205,10 @@ def render(environment, out):
         file.flush()
         subprocess.run([f"{ROOT}/scripts/staging/render-apps.sh", environment, out, file.name], check=True)
     objects, declared = load(out, environment)
-    bad = leftovers(objects) + needs(objects, declared)
+    bad = leftovers(objects) + needs(objects, declared) + external_secrets(objects)
     if not bad:
         print(f"  OK {environment}: no name of another installation in {sum(map(len, objects.values()))} objects, "
-              f"and {len(declared)} products require exactly what they use")
+              f"{len(declared)} products require exactly what they use, and no ExternalSecret lacks a default")
     return bad
 
 

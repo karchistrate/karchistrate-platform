@@ -32,6 +32,9 @@ spec:
   data:
     - secretKey: client-secret
       remoteRef:
+        conversionStrategy: Default
+        decodingStrategy: None
+        metadataPolicy: None
         key: ${settings.namePrefix}/agentgateway
         property: client-secret
 ---
@@ -76,6 +79,9 @@ spec:
     # Same property feeds the oauth2-proxy secret (ui-secrets.yaml).
     - secretKey: client-secret
       remoteRef:
+        conversionStrategy: Default
+        decodingStrategy: None
+        metadataPolicy: None
         key: ${settings.namePrefix}/agentgateway
         property: ui-oidc-client-secret
 ---

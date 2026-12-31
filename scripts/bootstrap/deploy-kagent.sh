@@ -21,15 +21,17 @@ ENVIRONMENT="${1:-kind}"
 NAMESPACE="kagent"
 REGISTRY_FILE="$REPO_ROOT/infrastructure/registry.yaml"
 
+if [[ "$ENVIRONMENT" != "kind" ]]; then
+  echo "==> kagent [$ENVIRONMENT]: nothing to seed — secrets come from AWS Secrets Manager"
+  exit 0
+fi
+
 command -v kubectl >/dev/null 2>&1 || { echo "Error: kubectl is required."; exit 1; }
 command -v yq >/dev/null 2>&1 || { echo "Error: yq is required."; exit 1; }
 command -v openssl >/dev/null 2>&1 || { echo "Error: openssl is required."; exit 1; }
 [[ -f "$REGISTRY_FILE" ]] || { echo "Error: required file missing: $REGISTRY_FILE"; exit 1; }
 
-case "$ENVIRONMENT" in
-  kind) PREFERRED_KUBECONFIG="$HOME/.kube/config_kind" ;;
-  *)    PREFERRED_KUBECONFIG="$HOME/.kube/config" ;;
-esac
+PREFERRED_KUBECONFIG="$HOME/.kube/config_kind"
 FALLBACK_KUBECONFIG="$HOME/.kube/config"
 if [[ -f "$PREFERRED_KUBECONFIG" ]] && kubectl --kubeconfig "$PREFERRED_KUBECONFIG" config current-context >/dev/null 2>&1; then
   export KUBECONFIG="$PREFERRED_KUBECONFIG"

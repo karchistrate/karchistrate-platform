@@ -1,0 +1,29 @@
+# ---------------------------------------------------------------------------
+# A small Agent without tools, so that dev has one with `products: [kagent]` alone:
+# the RAG agent comes with opensearch. scripts/aws/platform-test.sh talks to it. It is
+# dev's version of examples/01-hello-agent in karchistrate-workloads, which runs only on kind.
+#
+# It runs on the platform's own Harness and WorkerPool (harness.yaml, worker-pool.yaml). Argo CD
+# shows it as Healthy once its sandbox has started and its golden snapshot is in S3.
+# ---------------------------------------------------------------------------
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: hello-agent
+  namespace: kagent
+  labels:
+    app.kubernetes.io/part-of: kagent-platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  harnessRef:
+    name: kagent
+  template:
+    inline:
+      description: A minimal agent that greets the caller. It has no tools.
+      modelConfig:
+        name: default-model-config
+      systemPrompt: |
+        You are hello-agent, a small test agent of the Karchistrate platform.
+        Answer in one short sentence. When asked to greet, reply with a greeting
+        that contains the word "hello". You have no tools and no other abilities.

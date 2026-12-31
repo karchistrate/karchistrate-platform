@@ -88,6 +88,12 @@ if [[ -n "$VPC" ]] && aws eks describe-cluster --name "$NAME" >/dev/null 2>&1; t
   left="$(load_balancers)"
   [[ -z "${left//[[:space:]]/}" ]] || die "these load balancers are still there: $left"
   echo "none left"
+  # EKS drains the nodes before it deletes them and waits for PodDisruptionBudgets, which can't be met any more when
+  # the last nodes go. The operator of the databases would create its own again, so it stops first.
+  if k version >/dev/null 2>&1; then
+    if k get namespace cnpg-system >/dev/null 2>&1; then k -n cnpg-system scale --replicas=0 deployment --all; fi
+    k delete poddisruptionbudgets --all -A
+  fi
 fi
 
 # What ExternalDNS didn't get to delete, e.g. because the cluster was already gone.

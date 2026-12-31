@@ -36,11 +36,13 @@ locals {
       ami_type       = "AL2023_ARM_64_STANDARD"
       instance_types = ["m7g.large"]
       capacity_type  = "ON_DEMAND"
-      desired_size   = 3
-      min_size       = 3
-      max_size       = 6
-      disk_size      = 50
-      labels         = { "workload" = "general" }
+      # Pods are the limit, 29 per node: products: [kagent] needs about 85 with Argo CD, and Jobs and
+      # rollouts come on top.
+      desired_size = 4
+      min_size     = 4
+      max_size     = 6
+      disk_size    = 50
+      labels       = { "workload" = "general" }
     }
     # Dedicated memory-optimised group for OpenSearch (3 managers + 3 data
     # nodes, one of each per AZ). Only pods tolerating dedicated=opensearch land

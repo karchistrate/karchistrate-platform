@@ -26,12 +26,13 @@ command -v kubectl >/dev/null 2>&1 || { echo "Error: kubectl is required."; exit
 command -v yq >/dev/null 2>&1 || { echo "Error: yq is required."; exit 1; }
 
 # --- kubeconfig selection (kind prefers ~/.kube/config_kind) -----------------
-case "$ENVIRONMENT" in
-  kind) PREFERRED_KUBECONFIG="$HOME/.kube/config_kind" ;;
-  *)    PREFERRED_KUBECONFIG="$HOME/.kube/config" ;;
-esac
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+source "$SCRIPT_DIR/../lib/settings.sh"
+PREFERRED_KUBECONFIG="$HOME/.kube/config_kind"
 FALLBACK_KUBECONFIG="$HOME/.kube/config"
-if [[ -n "${KUBECONFIG:-}" ]]; then
+if [[ "$ENVIRONMENT" != kind ]]; then
+  SETTINGS_ENVIRONMENT="$ENVIRONMENT" eks_cluster || exit 1
+elif [[ -n "${KUBECONFIG:-}" ]]; then
   : # an exported KUBECONFIG wins (e.g. ~/.kube/config-remote)
 elif [[ -f "$PREFERRED_KUBECONFIG" ]] && kubectl --kubeconfig "$PREFERRED_KUBECONFIG" config current-context >/dev/null 2>&1; then
   export KUBECONFIG="$PREFERRED_KUBECONFIG"

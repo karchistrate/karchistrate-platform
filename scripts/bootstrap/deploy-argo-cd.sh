@@ -37,7 +37,8 @@
 #          settings' revision. To go back, run it without.
 #
 # Kubeconfig: an exported KUBECONFIG wins (e.g. ~/.kube/config-remote); else
-# ~/.kube/config_kind (kind) or ~/.kube/config.
+# ~/.kube/config_kind or ~/.kube/config (kind), or the file that scripts/aws/up.sh
+# wrote (dev, prod). dev and prod refuse a kind cluster.
 # Prereqs: a running cluster + helm/kubectl/yq. For private-mirror image pulls
 # export GHCR_USER + GHCR_TOKEN. A private GitOps repo needs ARGOCD_REPO_TOKEN
 # (fine-grained, read-only; + optional ARGOCD_REPO_USER); the script fails
@@ -108,12 +109,12 @@ merged_value() { yq ea -r ". as \$i ireduce ({}; . * \$i) | $1" "${VALUES_FILES[
 # --- kubeconfig selection ---------------------------------------------------
 # An exported KUBECONFIG wins (e.g. ~/.kube/config-remote for a kind cluster on
 # another machine); otherwise the per-environment default, then ~/.kube/config.
-case "$ENVIRONMENT" in
-  kind) PREFERRED_KUBECONFIG="$HOME/.kube/config_kind" ;;
-  *)    PREFERRED_KUBECONFIG="$HOME/.kube/config" ;;
-esac
+PREFERRED_KUBECONFIG="$HOME/.kube/config_kind"
 FALLBACK_KUBECONFIG="$HOME/.kube/config"
-if [[ -n "${KUBECONFIG:-}" ]]; then
+if [[ "$ENVIRONMENT" != kind ]]; then
+  eks_cluster || exit 1
+  echo "Using KUBECONFIG=$KUBECONFIG"
+elif [[ -n "${KUBECONFIG:-}" ]]; then
   echo "Using KUBECONFIG=$KUBECONFIG (from the environment)"
 elif [[ -f "$PREFERRED_KUBECONFIG" ]] && kubectl --kubeconfig "$PREFERRED_KUBECONFIG" config current-context >/dev/null 2>&1; then
   export KUBECONFIG="$PREFERRED_KUBECONFIG"

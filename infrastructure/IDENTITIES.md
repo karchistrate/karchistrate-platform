@@ -885,6 +885,10 @@ bypassed (§7.5, step 1).
   the corporate IdP (identity brokering or LDAP federation, see
   [AUTH.md §0.1](AUTH.md#where-a-domain-controller-or-corporate-idp-would-plug-in))
   and map its groups to the same realm groups. The products don't change.
+- **A user without an IdP:** `scripts/keycloak/user.sh create dev` creates one
+  person's user, or adds groups to it. It asks for the password without showing
+  it. The groups are `argocd-admins,kagent-users` unless `--groups` names others
+  (§3), and `user.sh delete dev --username <name>` deletes the user.
 - **Break-glass** passwords come from AWS Secrets Manager (`karchistrate-<env>/<product>`)
   through ESO, never from Git.
 - **The local script works** (`scripts/local/identities.sh dev` with

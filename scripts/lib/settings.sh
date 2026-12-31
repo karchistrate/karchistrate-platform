@@ -6,6 +6,8 @@
 #   setting <key>   one of them: domain, namePrefix, registry, repoURL, revision,
 #                   aws.accountId, aws.region, or the derived registryHost and
 #                   registryPath. An error if it is not set.
+#   eks_cluster     for dev and prod: KUBECONFIG, if it isn't set, becomes the file that scripts/aws/up.sh
+#                   wrote. An error if it is of a kind cluster: ~/.kube/config often is.
 #   fill <file>     the file with every ${settings.<key>} filled in, on stdout. For
 #                   what Argo CD doesn't deploy; the chart infrastructure/environments
 #                   does the same for the rest.
@@ -25,6 +27,18 @@ setting() {
   value="$(yq -r ".global.settings.$1 // \"\"" "$file")" || return 1
   [[ -n "$value" ]] || { echo "Error: no global.settings.$1 in $file" >&2; return 1; }
   printf '%s\n' "$value"
+}
+
+eks_cluster() {
+  local name context
+  if [[ -z "${KUBECONFIG:-}" ]]; then
+    name="$(setting namePrefix)" || return 1
+    export KUBECONFIG="$HOME/.kube/config-eks-$name"
+  fi
+  context="$(kubectl config current-context 2>/dev/null)" \
+    || { echo "Error: no cluster in KUBECONFIG=$KUBECONFIG. scripts/aws/up.sh writes the file." >&2; return 1; }
+  [[ "$context" != kind-* ]] \
+    || { echo "Error: KUBECONFIG=$KUBECONFIG is of the kind cluster $context, not of dev or prod." >&2; return 1; }
 }
 
 fill() {
