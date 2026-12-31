@@ -15,6 +15,9 @@ Each entry:
   destinationNamespaces       (required) list of allowed namespaces
   clusterResourceWhitelist    (optional) list of {group,kind}; DEFAULT [] (none)
   namespaceResourceWhitelist  (optional) list; DEFAULT [{group: "*", kind: "*"}]
+
+Each one deploys as Argo CD's controller, like the primary project. A tenant's project has an account of its
+own instead, and comes from the chart infrastructure/charts/platform-tenant (docs/adr/0014).
 */ -}}
 {{- range $proj := .Values.additionalProjects }}
 ---
@@ -40,6 +43,7 @@ spec:
     - server: {{ $.Values.global.destinationServer | quote }}
       namespace: {{ $ns | quote }}
     {{- end }}
+  {{- include "bootstrap.controllerAccount" $ | nindent 2 }}
   # Cluster-scoped resources: DEFAULT-DENY (empty list) unless explicitly listed.
   clusterResourceWhitelist:
     {{- with $proj.clusterResourceWhitelist }}

@@ -57,6 +57,10 @@ spec:
         products:
           {{- toYaml . | nindent 10 }}
         {{- end }}
+        {{- with .Values.applicationSets.tenants }}
+        tenants:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
         {{- with mergeOverwrite (deepCopy .Values.applicationSets.databases) ($values.databases | default dict) }}
         databases:
           {{- toYaml . | nindent 10 }}

@@ -15,6 +15,17 @@ valuesRef: {{ .Values.global.valuesRef | default "values" | quote }}
 {{- end -}}
 
 {{/*
+The account that Argo CD deploys an existing project's Applications with: its own controller, as before
+impersonation was turned on (argo-cd.configs.cm, docs/adr/0014). A project without this deploys nothing.
+*/}}
+{{- define "bootstrap.controllerAccount" -}}
+destinationServiceAccounts:
+  - server: {{ .Values.global.destinationServer | quote }}
+    namespace: "*"
+    defaultServiceAccount: {{ printf "argocd:%s" .Values.clusterRbac.controllerServiceAccount | quote }}
+{{- end -}}
+
+{{/*
 Standard labels applied to bootstrap-rendered objects.
 */}}
 {{- define "bootstrap.labels" -}}

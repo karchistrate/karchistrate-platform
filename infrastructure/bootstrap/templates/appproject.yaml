@@ -28,6 +28,7 @@ spec:
     - server: {{ $.Values.global.destinationServer | quote }}
       namespace: {{ $ns | quote }}
     {{- end }}
+  {{- include "bootstrap.controllerAccount" . | nindent 2 }}
   # Permissive whitelists — operator charts install CRDs/ClusterRoles and the
   # storage manifests create StorageClasses/PVs. Tighten per policy once stable.
   clusterResourceWhitelist:

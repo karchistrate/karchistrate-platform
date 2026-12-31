@@ -19,6 +19,11 @@
           "type": "array",
           "items": { "type": "string" }
         },
+        "tenants": {
+          "description": "The tenant documents (infrastructure/schemas/v1alpha1/tenant.json). Read and checked by deploy-argo-cd.sh, from TENANTS_DIR.",
+          "type": "array",
+          "items": { "type": "object", "required": ["metadata", "spec"] }
+        },
         "configuration": {
           "description": "Where the settings and the selection come from: <repo>@<commit>:<path>. Written by deploy-argo-cd.sh.",
           "type": "array",

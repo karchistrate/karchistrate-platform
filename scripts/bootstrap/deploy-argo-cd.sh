@@ -19,9 +19,14 @@
 #              last wins), e.g. the products that kind/scripts/quickstart.sh up was
 #              given, or an owner overlay.
 #   products : applicationSets.products in one of these files. Default: all.
-#   Run it again after a change of the settings or the values, with the same
-#   SETTINGS_FILE and BOOTSTRAP_VALUES_EXTRA: this is an imperative Helm release,
-#   so an upgrade without them drops them.
+#   tenants  : TENANTS_DIR, a folder with <tenant>/tenant.yaml (docs/adr/0014), for
+#              example <configuration repo>/dev/tenants. Default: no tenant. They are
+#              checked before anything changes. A private repo of a tenant needs
+#              TENANT_REPO_CREDENTIAL_<TENANT> once (scripts/lib/tenants.sh).
+#   Run it again after a change of the settings, the values or the tenants, with the
+#   same SETTINGS_FILE, BOOTSTRAP_VALUES_EXTRA and TENANTS_DIR: this is an imperative
+#   Helm release, so an upgrade without them drops them. A tenant that is dropped stays
+#   on the cluster with its data, and the script names it.
 #
 # dev and prod take these files only as they are committed, in this repo or in another
 # one, so that Git says what a cluster runs and who changed it. The root Application's
@@ -31,7 +36,7 @@
 #   scripts/bootstrap/deploy-argo-cd.sh [environment]        # default: kind
 #   scripts/bootstrap/deploy-argo-cd.sh [environment] --check
 #       -> change nothing. Compare the live root Application with the files: settings,
-#          products, repo and revision. Exit code 1 if they differ.
+#          products, tenants, repo and revision. Exit code 1 if they differ.
 #   ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind
 #       -> deploy everything from a pushed branch (or tag, or commit) instead of the
 #          settings' revision. To go back, run it without.
@@ -96,10 +101,32 @@ if [[ "$ENVIRONMENT" != kind ]]; then
   for f in "$VALUES_FILE" "${VALUES_FILES[@]}"; do source="$(committed "$f")" || exit 1; CONFIGURATION+=("$source"); done
 fi
 
+# The tenants, checked against each other and the platform's own names.
+TENANTS_DIR="${TENANTS_DIR:-}"
+if [[ -n "$TENANTS_DIR" ]]; then
+  command -v python3 >/dev/null 2>&1 || { echo "Error: python3 is required for TENANTS_DIR."; exit 1; }
+  echo "==> Checking the tenant documents..."
+  "$REPO_ROOT/scripts/staging/check-tenants.py" "$ENVIRONMENT" "$TENANTS_DIR"
+  if [[ "$ENVIRONMENT" != kind ]]; then
+    # Also a document that was deleted, but not in Git.
+    if [[ -n "$(git -C "$TENANTS_DIR" status --porcelain -- . 2>&1)" ]]; then
+      echo "Error: $TENANTS_DIR has changes that aren't committed. $ENVIRONMENT takes only what is in Git." >&2; exit 1
+    fi
+    for f in "$TENANTS_DIR"/*/tenant.yaml; do
+      [[ -f "$f" ]] || continue
+      source="$(committed "$f")" || exit 1; CONFIGURATION+=("$source")
+    done
+  fi
+fi
+
 # Argo CD's own values, with the settings filled in. They come first, so that the others win.
 # shellcheck source=SCRIPTDIR/../lib/settings.sh
 source "$SCRIPT_DIR/../lib/settings.sh"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+# shellcheck source=SCRIPTDIR/../lib/tenants.sh
+source "$SCRIPT_DIR/../lib/tenants.sh"
+TENANTS_FILE="$TMP/tenants.json"; echo "{}" >"$TENANTS_FILE"
+if [[ -n "$TENANTS_DIR" ]]; then tenants_values "$TENANTS_DIR" >"$TENANTS_FILE"; VALUES_FILES+=("$TENANTS_FILE"); fi
 yq ea '. as $i ireduce ({}; . * $i)' "${VALUES_FILES[@]}" >"$TMP/settings.yaml"
 SETTINGS_FILE="$TMP/settings.yaml" fill "$VALUES_FILE" >"$TMP/values.yaml"
 VALUES_FILES=("$TMP/values.yaml" "${VALUES_FILES[@]}")
@@ -133,16 +160,24 @@ echo "Chart       : $CHART (-f $VALUES_FILE ${VALUES_FILES[*]:1})"
 [[ -n "$TARGET_REVISION" ]] && echo "Branch      : $TARGET_REVISION (ARGOCD_TARGET_REVISION override)"
 
 # A mistake in the selection or the settings stops here, before anything changes.
-"$REPO_ROOT/scripts/staging/render-apps.sh" sets "$ENVIRONMENT" "${VALUES_FILES[@]:1}" >/dev/null
+"$REPO_ROOT/scripts/staging/render-apps.sh" sets "$ENVIRONMENT" "${VALUES_FILES[@]:1}" >"$TMP/sets.yaml"
+PRODUCTS="$(yq -N 'select(.kind == "ApplicationSet") | .metadata.name' "$TMP/sets.yaml" | sed "s/^$ENVIRONMENT-//")"
+# What is worth knowing about the tenants, but is no error.
+tenants_report() {
+  local notes
+  notes="$(tenants_unused "$TENANTS_FILE" "$PRODUCTS"; tenants_unreadable "$TENANTS_FILE"; tenants_left "$TENANTS_FILE")"
+  [[ -z "$notes" ]] || printf 'Tenants:\n%s\n' "$notes"
+}
 
 if [[ -n "$CHECK" ]]; then
   # What only the cluster knows is not in the files: databases and components.
   comparable() { jq -S '.spec.source | del(.helm.valuesObject.databases, .helm.valuesObject.components)'; }
   root="$(kubectl -n argocd get applications.argoproj.io "$ENVIRONMENT-applicationsets" -o json)"
+  tenants_report
   echo "Deployed from: $(jq -r '.metadata.annotations["platform.karchistrate.dev/configuration"] // "files that it has no record of"' <<<"$root")"
   if diff -u --label "the cluster" --label "the files" <(comparable <<<"$root") \
     <("$REPO_ROOT/scripts/staging/render-apps.sh" root "$ENVIRONMENT" "${VALUES_FILES[@]:1}" | yq -o json | comparable); then
-    echo "The cluster has the settings and products of these files."; exit 0
+    echo "The cluster has the settings, products and tenants of these files."; exit 0
   fi
   echo "The cluster differs from these files. To deploy them: the same command without --check." >&2; exit 1
 fi
@@ -200,6 +235,8 @@ else
     | kubectl apply -f -
 fi
 
+tenants_credentials "$TENANTS_FILE"
+
 # --- kind: where the databases archive, and what they restore ----------------
 # Chosen before Argo CD runs: a database created without it starts EMPTY instead
 # of restored.
@@ -228,6 +265,19 @@ fi
 if [[ -n "$TARGET_REVISION" ]]; then
   HELM_ARGS+=(--set-string "global.settings.revision=$TARGET_REVISION")
 fi
+# On a cluster from before impersonation (docs/adr/0014): first map the projects that are in use to Argo CD's own
+# account. Helm would turn it on before it writes the mappings, and what syncs in between would fail.
+if [[ "$(kubectl -n argocd get configmap argocd-cm --ignore-not-found \
+  -o jsonpath='{.data.application\.sync\.impersonation\.enabled}')" != true ]] \
+  && kubectl get crd appprojects.argoproj.io >/dev/null 2>&1; then
+  while read -r project; do
+    echo "==> Mapping the project $project to Argo CD's own account, before impersonation is turned on..."
+    kubectl -n argocd patch appprojects.argoproj.io "$project" --type merge -p '{"spec": {"destinationServiceAccounts": [
+      {"server": "https://kubernetes.default.svc", "namespace": "*", "defaultServiceAccount": "argocd:argocd-application-controller"}]}}' >/dev/null
+  done < <(kubectl -n argocd get appprojects.argoproj.io,applications.argoproj.io -o json | jq -r '
+    ([.items[] | select(.kind == "Application") | .spec.project] | unique) as $used
+    | .items[] | select(.kind == "AppProject" and (.spec.destinationServiceAccounts // []) == []) | .metadata.name | select(IN($used[]))')
+fi
 # On a cluster that already runs: what is OutOfSync before the change.
 OUT_OF_SYNC=""
 if kubectl -n argocd get applications.argoproj.io "$ENVIRONMENT-applicationsets" >/dev/null 2>&1; then
@@ -247,8 +297,9 @@ kubectl -n argocd rollout status deploy/argocd-server --timeout=300s
 
 if [[ -n "$OUT_OF_SYNC" ]]; then "$SCRIPT_DIR/sync-changed-apps.sh" sync "$ENVIRONMENT" "$OUT_OF_SYNC"; fi
 
+tenants_report
 echo "Done. Argo CD manages the environment from Git, through the root Application ${ENVIRONMENT}-applicationsets:"
-echo "  merge a change and it is deployed. Run this script again only for a changed setting or selection."
+echo "  merge a change and it is deployed. Run this script again only for a changed setting, selection or tenant."
 echo "Admin password:"
 echo "  kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo"
 DOMAIN="$(merged_value .global.domain)"

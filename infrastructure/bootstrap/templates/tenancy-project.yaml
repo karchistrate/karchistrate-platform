@@ -1,0 +1,44 @@
+{{- if .Values.project.enabled }}
+{{- /*
+AppProject `tenancy`: the two Applications that the platform renders for each tenant, <tenant>'s base and delivery
+(infrastructure/environments/templates/tenants.yaml, docs/adr/0014). Without a tenant nothing uses it.
+
+It can create only the kinds that they need, and nothing in a namespace of the platform, except in those where a
+grant gives a tenant single kinds, and in argocd. ex-*, the examples' namespaces on kind, are to become a tenant's.
+*/ -}}
+{{- $allowed := list "argocd" "kafka" "keycloak" "ex-*" }}
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: tenancy
+  namespace: argocd
+  labels:
+    {{- include "bootstrap.labels" . | nindent 4 }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io/foreground
+spec:
+  description: "What the platform sets up for each tenant: namespaces, limits, rights, project and ApplicationSet."
+  sourceRepos:
+    - {{ .Values.global.settings.repoURL | quote }}
+  destinations:
+    - server: {{ .Values.global.destinationServer | quote }}
+      namespace: "*"
+    {{- range $ns := concat (list "default" "kube-*") .Values.project.destinationNamespaces .Values.project.extraDestinationNamespaces | uniq | sortAlpha }}
+    {{- if not (has $ns $allowed) }}
+    - server: {{ $.Values.global.destinationServer | quote }}
+      namespace: {{ printf "!%s" $ns | quote }}
+    {{- end }}
+    {{- end }}
+  {{- include "bootstrap.controllerAccount" . | nindent 2 }}
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace}
+  namespaceResourceWhitelist:
+    - {group: "", kind: LimitRange}
+    - {group: "", kind: ResourceQuota}
+    - {group: "", kind: ServiceAccount}
+    - {group: networking.k8s.io, kind: NetworkPolicy}
+    - {group: rbac.authorization.k8s.io, kind: Role}
+    - {group: rbac.authorization.k8s.io, kind: RoleBinding}
+    - {group: argoproj.io, kind: AppProject}
+    - {group: argoproj.io, kind: ApplicationSet}
+{{- end }}

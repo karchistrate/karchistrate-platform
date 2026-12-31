@@ -1,0 +1,37 @@
+{{- define "tenant.labels" -}}
+app.kubernetes.io/part-of: platform-tenant
+platform.karchistrate.dev/tenant: {{ .Values.tenant.metadata.name }}
+{{- end }}
+
+{{- /*
+rules: RBAC rules for some lists of files/kinds.yaml, as YAML. include "tenant.rules" (dict "root" $ "lists" (list "everywhere"))
+No deletecollection, and no bind or escalate on Roles: the tenant can't hand out more than it has.
+*/ -}}
+{{- define "tenant.rules" -}}
+{{- $kinds := .root.Files.Get "files/kinds.yaml" | fromYaml }}
+{{- range $list := .lists }}
+{{- range $group, $names := get $kinds $list }}
+- apiGroups: [{{ $group | quote }}]
+  resources: [{{ values $names | sortAlpha | join ", " }}]
+  verbs: [get, list, watch, create, update, patch, delete]
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /* grants: those that have a namespace of a product, and whose product is deployed: kafka, keycloak. */ -}}
+{{- define "tenant.shared" -}}
+{{- $shared := list }}
+{{- range $grant := list "kafka" "keycloak" }}
+{{-   if and (hasKey $.Values.tenant.spec.grants $grant) (has $grant $.Values.products) }}{{ $shared = append $shared $grant }}{{ end }}
+{{- end }}
+{{- $shared | toJson }}
+{{- end }}
+
+{{- /*
+keep: annotations of a namespace and its limits. Taken out of the document it stays, and isn't an error: Argo CD shows
+it, deploy-argo-cd.sh names it. The tenant's rights don't stay: Roles are pruned.
+*/ -}}
+{{- define "tenant.keep" -}}
+argocd.argoproj.io/sync-options: Prune=false,Delete=false
+argocd.argoproj.io/compare-options: IgnoreExtraneous
+{{- end }}
