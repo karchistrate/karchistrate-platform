@@ -52,10 +52,10 @@ TLS_DNS_NAMES=(
 TLS_SAN="$(printf 'DNS:%s,' "${TLS_DNS_NAMES[@]}")"
 TLS_SAN="${TLS_SAN%,}"
 
-# .dev is HSTS-preloaded, so browsers refuse to click through an untrusted cert.
-# A local CA, kept across rebuilds, signs the fallback gateway cert; trust ca.crt once per
+# Without a trusted certificate, browsers warn on every name, and refuse a domain with HSTS (all of .dev).
+# A local CA, kept across rebuilds, signs the gateway cert; trust ca.crt once per
 # machine (kind/scripts/use-cluster.sh trust-ca). The name constraint limits the
-# CA to *.<domain>. The bootstrap replaces it with the Let's Encrypt
+# CA to *.<domain>. With KIND_PUBLIC_TLS=1 the bootstrap replaces it with a Let's Encrypt
 # certificate (scripts/bootstrap/deploy-cert-manager.sh), or restores a saved one below.
 # A CA made for another domain (before the rename to Karchistrate) may not sign
 # for this one. Its certificate is kept, so that it can be removed from trust stores.
@@ -200,7 +200,7 @@ elif command -v jq >/dev/null 2>&1 && public_snapshot_is_current; then
         | .metadata.annotations["cert-manager.io/certificate-name"] = "platform-tls"' "$PUBLIC_SNAPSHOT" \
         | kubectl apply --server-side --force-conflicts -f -
 else
-    echo "Creating the local-CA TLS secret in $KGATEWAY_NAMESPACE (with CLOUDFLARE_API_TOKEN, Let's Encrypt replaces it)..."
+    echo "Creating the local-CA TLS secret in $KGATEWAY_NAMESPACE (with KIND_PUBLIC_TLS=1, Let's Encrypt replaces it)..."
     kubectl create secret tls platform-tls \
         --cert="$TLS_CERT" \
         --key="$TLS_KEY" \
@@ -263,8 +263,7 @@ kubectl apply -k "$REPO_ROOT/infrastructure/environments/kind/mock-oauth/manifes
 # --- In-cluster DNS for iam.$KIND_DOMAIN (split-horizon fix for OIDC) ---------
 # On the HOST, /etc/hosts maps iam.$KIND_DOMAIN to kgateway. IN-CLUSTER pods
 # (argocd-server doing Keycloak OIDC discovery at https://iam.$KIND_DOMAIN/realms/platform)
-# would otherwise get NXDOMAIN, or, once Step 0.7 publishes the public A record,
-# 127.0.0.1 (the pod itself). A CoreDNS `rewrite` sends the name to the kgateway
+# would otherwise get NXDOMAIN, or the address that the domain has in public DNS. A CoreDNS `rewrite` sends the name to the kgateway
 # proxy Service so the OIDC handshake completes in-cluster. See
 # platforms/keycloak/README.md "Known limitation — split-horizon DNS".
 GATEWAY_FQDN="platform-gateway.${KGATEWAY_NAMESPACE}.svc.cluster.local"

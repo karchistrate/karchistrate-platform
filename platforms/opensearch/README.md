@@ -60,7 +60,7 @@ Terraform, validated offline: `validate-helm.sh`, CRD schemas, kustomize,
 | TLS HTTP + transport from cert-manager, hot reload | 🧪 | 📦 | 📦 | 1 | `CN=opensearch-node`, PKCS#8 |
 | Persistent storage (local PVs, claimRef-pinned, one per worker) | ✅ | 📦 gp3 | 📦 gp3 | 1 / 3 | kind: PVC names `data-opensearch-nodes-N` verified from operator source; dev/prod: dynamic gp3 `opensearch-gp3-retain` (bootstrap pod: `opensearch-gp3-ephemeral`) |
 | PDB (minAvailable 2), hard anti-affinity, PriorityClass `opensearch-data` | ✅ | 📦 | 📦 | 1 | dev/prod: per pool (managers, nodes) + zone topology spread |
-| OpenSearch Dashboards 3.9.0 behind kgateway (`opensearch.kind.karchistrate.dev`) | ✅ | 📦 | 📦 | 1 | dev/prod: `opensearch.<env domain>`, 2 replicas; needs the full kind cluster (Keycloak) to verify live |
+| OpenSearch Dashboards 3.9.0 behind kgateway (`opensearch.kind.karchistrate.test`) | ✅ | 📦 | 📦 | 1 | dev/prod: `opensearch.<env domain>`, 2 replicas; needs the full kind cluster (Keycloak) to verify live |
 | Dashboards **Keycloak SSO** (native OIDC, product-owned client) | ✅ | 📦 | 📦 | 1 | roles via `microprofile-jwt` `groups` claim |
 | REST authn: break-glass basic (`admin`) | 🧪 | 📦 | 📦 | 1 | |
 | REST authn: **mTLS client certificate** (`clientcert`) | 🧪 | 📦 | 📦 | 1 | `CN=opensearch-config` → `all_access` verified |
@@ -83,7 +83,7 @@ Terraform, validated offline: `validate-helm.sh`, CRD schemas, kustomize,
 | **Built-in MCP server** (`/_plugins/_ml/mcp`) + tool registration | 🧪 | 📦 | 📦 | 2 | tools `RagSemanticSearch` (VectorDBTool), `RagQuerySearch` (SearchIndexTool). VectorDBTool parameters are strings: `source_field` is a JSON-encoded string; an array made ML Commons skip the tool (`ClassCastException`) |
 | Standalone **opensearch-mcp-server-py** 0.12.0 Deployment | ✅ | 📦 | 📦 | 2 | no own credentials: forwards the caller's Bearer (`OPENSEARCH_HEADER_AUTH`), URL pinned |
 | agentgateway MCP routes `/mcp/opensearch`, `/mcp/opensearch-ml` (+ role authz, token passthrough) | ✅ | 📦 | 📦 | 2 | product-owned, attach to the shared East/West Gateway |
-| kagent identity: `kagent` client service account → `opensearch-rag-reader` | 🧪 | 📦 | 📦 | 2 | `sync-keycloak-realm.sh <env>` grants the role; token (`iss=https://iam.kind.karchistrate.dev/...`) → OpenSearch `platform_rag_read`: search 200, write 403, in-cluster MCP `tools/list` OK |
+| kagent identity: `kagent` client service account → `opensearch-rag-reader` | 🧪 | 📦 | 📦 | 2 | `sync-keycloak-realm.sh <env>` grants the role; token (`iss=https://iam.kind.karchistrate.test/...`) → OpenSearch `platform_rag_read`: search 200, write 403, in-cluster MCP `tools/list` OK |
 | kagent per-agent identity (`RemoteMCPServer.spec.actorJwt` → agentgateway `/mcp/actors/*`) | 📦 | 📦 | 📦 | 2 | replaces the retired shared-identity egress proxy |
 | kagent `RemoteMCPServer`s + sample `opensearch-rag-agent` | ✅ | 📦 | 📦 | 2 | delivered into `kagent` by the opensearch tier |
 | **Agentic memory** (container `platform-agents`, role `platform_agent_memory`) | ✅ | 📦 | 📦 | 2 | semantic + preference + summary strategies; MCP memory tools on the py server |
@@ -212,7 +212,7 @@ prerequisite: `vm.max_map_count ≥ 262144` (kind: set on the host by
 | Secrets | `opensearch-local-vault` (seeded by `deploy-opensearch.sh`) | AWS SM `karchistrate-dev/opensearch` via ClusterSecretStore `aws-secrets-manager` | `karchistrate-prod/opensearch` |
 | Snapshots | — | repository `platform-s3` (operator) + SM policy daily, 14d | every 6h, 30d |
 | Audit retention (ISM) | 3d | 14d | 90d |
-| Hostnames | `opensearch.kind.karchistrate.dev`, `iam.kind.karchistrate.dev` | `opensearch.dev.example.com`, `iam.dev.example.com` | `opensearch.example.com`, `iam.example.com` |
+| Hostnames | `opensearch.kind.karchistrate.test`, `iam.kind.karchistrate.test` | `opensearch.dev.example.com`, `iam.dev.example.com` | `opensearch.example.com`, `iam.example.com` |
 | ServiceAccount JWT issuer | `https://kubernetes.default.svc.cluster.local` (+ anonymous JWKS discovery binding) | EKS OIDC issuer (public; placeholder id) | same |
 | Data Prepper / MCP server / Dashboards replicas | 1 / 1 / 1 | 2 / 2 / 2 (zone spread) | same |
 
@@ -220,7 +220,7 @@ prerequisite: `vm.max_map_count ≥ 262144` (kind: set on the host by
 
 ```
                  ┌────────────── authc chain (config.yml) ───────────────┐
- Human ─SSO────▶ │ 2 openid_keycloak  iss=https://iam.kind.karchistrate.dev/realms/platform│ roles_key: groups
+ Human ─SSO────▶ │ 2 openid_keycloak  iss=https://iam.kind.karchistrate.test/realms/platform│ roles_key: groups
  Agent/M2M ─JWT▶ │ 2 openid_keycloak  (client-credentials token)           │  → backend roles
  Pod ─SA JWT───▶ │ 3 openid_kubernetes  aud=opensearch                     │ user = system:serviceaccount:ns:sa
  Job/ingest mTLS▶│ 1 clientcert        CN=<name>                           │ user = CN
@@ -433,7 +433,7 @@ from a pod in `opensearch` (route `substrate-idp-jwks`).
 **Ingest a test chunk** — with the host Kafka client from
 `environments/kind/kafka/oauth-smoke-test.sh` (`kafka-app` may write
 `rag-documents`):
-`echo '{"document_id":"doc-1","chunk_index":0,"title":"Hello","content":"OpenSearch is the platform RAG store.","source":"manual"}' | kafka-console-producer.sh --bootstrap-server kafka-oauth.kind.karchistrate.dev:9095 --producer.config client-oauth.properties --topic rag-documents`,
+`echo '{"document_id":"doc-1","chunk_index":0,"title":"Hello","content":"OpenSearch is the platform RAG store.","source":"manual"}' | kafka-console-producer.sh --bootstrap-server kafka-oauth.kind.karchistrate.test:9095 --producer.config client-oauth.properties --topic rag-documents`,
 then `GET rag-platform/_doc/doc-1-0` (has `embedding`). Data Prepper logs:
 `kubectl -n opensearch logs deploy/data-prepper`.
 
@@ -566,7 +566,7 @@ infrastructure/
   terraform/modules/eks/                          # node_groups[*].taints + ami_type (AL2023)
   terraform/modules/platform/main.tf              # opensearch snapshot bucket + Pod Identity role
   terraform/environments/{dev,prod}/main.tf       # `opensearch` node group, ECR repos
-scripts/bootstrap/deploy-opensearch.sh            # kind vault seeder (+ /etc/hosts; + LLM gateway key, data-prepper secret); no-op for dev/prod
+scripts/bootstrap/deploy-opensearch.sh            # kind vault seeder (+ LLM gateway key, data-prepper secret); no-op for dev/prod
 scripts/bootstrap/sync-keycloak-realm.sh          # realm roles/groups/scopes + client service-account roles
 scripts/staging/build-images.sh                   # builds images.yaml entries with `build:`
 .github/workflows/build-images.yml
@@ -579,13 +579,13 @@ scripts/staging/build-images.sh                   # builds images.yaml entries w
 #    (build-images.yml: opensearch, opensearch-mcp-server; mirror-images.yml: the rest).
 # 2. Recreate kind (new extraMounts + vm.max_map_count; needs sudo once):
 kind/scripts/deploy-kind-argocd.sh
-# 3. Bootstrap / hand over to Argo CD (also seeds opensearch-local-vault + /etc/hosts):
+# 3. Bootstrap / hand over to Argo CD (also seeds opensearch-local-vault):
 scripts/bootstrap/deploy-argo-cd.sh kind
 # Branch testing: ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind
 # 4. Existing Keycloak realm? deploy-argo-cd.sh already ran the realm sync (--if-ready);
 #    to (re)apply the opensearch roles/groups/scope mappings explicitly:
 scripts/bootstrap/sync-keycloak-realm.sh kind        # dev|prod for EKS; honours $KUBECONFIG
-# 5. Browse https://opensearch.kind.karchistrate.dev (platform-admin is in opensearch-admins on kind).
+# 5. Browse https://opensearch.kind.karchistrate.test (platform-admin is in opensearch-admins on kind).
 # Phase 2 (AI):
 #  - export OPENAI_API_KEY before step 3 (deploy-kagent.sh seeds kagent-local-vault;
 #    agentgateway injects it on /llm/openai for the OpenSearch connectors).

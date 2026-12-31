@@ -3,7 +3,7 @@
 GitOps delivery of [Argo Workflows](https://argoproj.github.io/workflows/) and
 [Argo Events](https://argoproj.github.io/events/), backed by a **dedicated
 PostgreSQL cluster** for the Workflow Archive, made fault-tolerant with a
-JetStream EventBus and exposed through kgateway on `*.argo.kind.karchistrate.dev` subdomains. It
+JetStream EventBus and exposed through kgateway on `*.argo.kind.karchistrate.test` subdomains. It
 is a single **product** whose components all live in the `argo-workflows-system`
 namespace:
 
@@ -99,8 +99,8 @@ infrastructure/
 
 kind/kind-config.yaml                                 # JetStream local-PV extraMounts (worker)
 kind/scripts/deploy-kind.sh                           # creates/wipes JetStream data dirs + fills mounts
-kind/scripts/deploy-kgateway.sh                       # gateway cert SANs incl. *.argo.kind.karchistrate.dev
-infrastructure/bootstrap/values.yaml                  # argo-workflows-system in destinationNamespaces; Argo CD domain cd.argo.kind.karchistrate.dev
+kind/scripts/deploy-kgateway.sh                       # gateway cert SANs incl. *.argo.kind.karchistrate.test
+infrastructure/bootstrap/values.yaml                  # argo-workflows-system in destinationNamespaces; Argo CD domain cd.argo.kind.karchistrate.test
 scripts/staging/validate-helm.sh                      # argo-workflows + argo-events in CHART_VALUES
 platforms/argo-workflows/README.md                    # this doc
 ```
@@ -267,17 +267,17 @@ find its templates. The application creates the workflow through the Kubernetes 
 ## Networking & exposure (kgateway)
 
 All routes attach to the shared `platform-gateway` (kgateway-system) on
-`*.argo.kind.karchistrate.dev` subdomains (added to the gateway cert SANs in
-[`deploy-kgateway.sh`](../../kind/scripts/deploy-kgateway.sh); `/etc/hosts`
-entries seeded by `deploy-argo-cd.sh`). See
+`*.argo.kind.karchistrate.test` subdomains (added to the gateway cert SANs in
+[`deploy-kgateway.sh`](../../kind/scripts/deploy-kgateway.sh); the
+quick start maps them in `/etc/hosts`). See
 [`manifests/networking.yaml`](../../infrastructure/environments/kind/argo-workflows/manifests/networking.yaml):
 
 | Route | Host / listener | Behaviour |
 | --- | --- | --- |
-| `argo-workflows-server` | `workflows.argo.kind.karchistrate.dev` (https) | `/argo-workflows` → `argo-workflows-server:2746`, **prefix stripped** (`URLRewrite` `ReplacePrefixMatch: /`) |
-| `argo-workflows-root-redirect` | `workflows.argo.kind.karchistrate.dev` (https) | exact `/` → `/argo-workflows` (301) |
-| `argo-http-to-https` | `workflows`/`events.argo.kind.karchistrate.dev` (http :80) | → https (301) |
-| `argo-events-webhook` | `events.argo.kind.karchistrate.dev` (https) | `/` → `webhook-eventsource-svc:12000` (webhook EventSource) |
+| `argo-workflows-server` | `workflows.argo.kind.karchistrate.test` (https) | `/argo-workflows` → `argo-workflows-server:2746`, **prefix stripped** (`URLRewrite` `ReplacePrefixMatch: /`) |
+| `argo-workflows-root-redirect` | `workflows.argo.kind.karchistrate.test` (https) | exact `/` → `/argo-workflows` (301) |
+| `argo-http-to-https` | `workflows`/`events.argo.kind.karchistrate.test` (http :80) | → https (301) |
+| `argo-events-webhook` | `events.argo.kind.karchistrate.test` (https) | `/` → `webhook-eventsource-svc:12000` (webhook EventSource) |
 
 A kgateway **`TrafficPolicy`** (`argo-workflows-stream-timeouts`) targets the
 Workflows route and sets `timeouts.request: "0s"` + `timeouts.streamIdle: "0s"`
@@ -295,8 +295,8 @@ not severed with a 504.
 > `webhook` `EventSource` (wave `2`); networking syncs after it (wave `3`) so the
 > route is Healthy on first sync.
 
-> Argo CD itself now lives at `cd.argo.kind.karchistrate.dev` (was `argocd.local`); Workflows at
-> `workflows.argo.kind.karchistrate.dev`, Events at `events.argo.kind.karchistrate.dev`.
+> Argo CD itself now lives at `cd.argo.kind.karchistrate.test` (was `argocd.local`); Workflows at
+> `workflows.argo.kind.karchistrate.test`, Events at `events.argo.kind.karchistrate.test`.
 
 ## Webhook EventSource & security
 
@@ -317,7 +317,7 @@ events into Workflows.
 
 | | kind | dev / prod |
 | --- | --- | --- |
-| Endpoint | `https://events.argo.kind.karchistrate.dev/trigger` | `https://events.dev.example.com/trigger` / `https://events.example.com/trigger` |
+| Endpoint | `https://events.argo.kind.karchistrate.test/trigger` | `https://events.dev.example.com/trigger` / `https://events.example.com/trigger` |
 | Token source | ESO `ExternalSecret` `argo-events-webhook-auth` from `argo-workflows-local-vault` (generated) | ESO `ExternalSecret` `argo-events-webhook-auth` from AWS Secrets Manager `karchistrate-<env>/argo-workflows` key `webhook-token` (synced before the EventSource) |
 | Before first sync | nothing | add `webhook-token` to the AWS SM secret, or the EventSource never becomes Healthy and RollingSync stalls before networking |
 
@@ -335,9 +335,9 @@ Test (kind):
 
 ```bash
 TOKEN=$(kubectl -n argo-workflows-system get secret argo-events-webhook-auth -o jsonpath='{.data.token}' | base64 -d)
-curl -k -X POST https://events.argo.kind.karchistrate.dev/trigger \
+curl -k -X POST https://events.argo.kind.karchistrate.test/trigger \
   -H "Authorization: Bearer $TOKEN" -d '{"hello":"world"}'   # accepted
-curl -k -X POST https://events.argo.kind.karchistrate.dev/trigger -d '{}'                                  # rejected
+curl -k -X POST https://events.argo.kind.karchistrate.test/trigger -d '{}'                                  # rejected
 ```
 
 ## SSO (Keycloak OIDC)
@@ -394,8 +394,8 @@ user gets **no access**, the same model as Argo CD (`argocd-admins` /
 
 | | kind | dev / prod |
 | --- | --- | --- |
-| Issuer | `https://iam.kind.karchistrate.dev/realms/platform` (CoreDNS rewrite in-cluster) | `https://iam.dev.example.com/realms/platform` / `https://iam.example.com/realms/platform` |
-| UI | `https://workflows.argo.kind.karchistrate.dev/argo-workflows` | `https://workflows.dev.example.com/argo-workflows` / `https://workflows.example.com/argo-workflows` |
+| Issuer | `https://iam.kind.karchistrate.test/realms/platform` (CoreDNS rewrite in-cluster) | `https://iam.dev.example.com/realms/platform` / `https://iam.example.com/realms/platform` |
+| UI | `https://workflows.argo.kind.karchistrate.test/argo-workflows` | `https://workflows.dev.example.com/argo-workflows` / `https://workflows.example.com/argo-workflows` |
 | TLS | Let's Encrypt gateway cert, `insecureSkipVerify: false` | CA-signed, `insecureSkipVerify: false` |
 | Client secret | ESO from `argo-workflows-local-vault` (generated) into both namespaces | ESO from AWS Secrets Manager `karchistrate-<env>/argo-workflows` key `oidc-client-secret` into **both** `argo-workflows-oidc-client` (keycloak) and `argo-server-sso` |
 | Test user | `platform-admin`, generated password ([IDENTITIES.md](../../infrastructure/IDENTITIES.md)) (member of `argo-workflows-admins`) | federate/assign real users to `argo-workflows-admins` |
@@ -483,8 +483,8 @@ change `name_prefix` or the local if it collides).
 ## Access
 
 ```bash
-# Argo Workflows UI/API via kgateway (after /etc/hosts + gateway are up)
-#   → https://workflows.argo.kind.karchistrate.dev/argo-workflows   ("/" redirects here)
+# Argo Workflows UI/API via kgateway (with the names in /etc/hosts, or DNS for your domain)
+#   → https://workflows.argo.kind.karchistrate.test/argo-workflows   ("/" redirects here)
 #   → "LOGIN" via Keycloak (SSO) or paste a bearer token (client mode)
 
 # Or port-forward directly (server on :2746)

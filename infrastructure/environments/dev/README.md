@@ -38,7 +38,7 @@ environments/dev/
 | Storage | static local-path PVs pinned to workers | **gp3** EBS, dynamically provisioned (Retain for roots of trust) |
 | Image registry | GHCR mirror (`ghcr.io/karchistrate/images/...`) | the setting `registry`: the same GHCR images (D64), or **ECR** (`<account>.dkr.ecr.<region>.amazonaws.com/karchistrate-dev/...`) |
 | Image pull auth | kubelet `config.json` | node IAM role (`AmazonEC2ContainerRegistryReadOnly`) |
-| Hostnames | `*.kind.karchistrate.dev` (Cloudflare DNS only → LAN IP, or `/etc/hosts`) | `*.dev.example.com` (Route 53 records by ExternalDNS, public network load balancer) |
+| Hostnames | `*.kind.karchistrate.test` by default (managed block in `/etc/hosts`) | `*.dev.example.com` (Route 53 records by ExternalDNS, public network load balancer) |
 | Gateway certificate | Let's Encrypt, DNS-01 through Cloudflare, or a local CA | Let's Encrypt, DNS-01 through Route 53 |
 | Argo CD OIDC | Let's Encrypt cert, verified; client secret from the local vault | the same; client secret from AWS SM via ESO |
 | Argo Workflows SSO | local dev client secret, Let's Encrypt cert verified | client secret from AWS SM via ESO, CA-signed cert |

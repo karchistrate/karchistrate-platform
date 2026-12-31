@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# Step 0.7: public DNS + Let's Encrypt TLS for *.<domain>.
+# Public DNS + Let's Encrypt TLS for *.<domain>, for a domain of yours that is a zone in Cloudflare.
+# An option: it only runs with KIND_PUBLIC_TLS=1. The default is the local CA and /etc/hosts.
 #
 #   1. Upserts the DNS-only (not proxied) A record *.<domain> -> the
 #      kind host's LAN IP in Cloudflare.
@@ -16,12 +17,12 @@
 #
 # Cloudflare API token (My Profile > API Tokens > Create Custom Token):
 #   Permissions:    Zone / DNS / Edit  and  Zone / Zone / Read
-#   Zone Resources: Include / Specific zone / karchistrate.dev
+#   Zone Resources: Include / Specific zone / the zone of your domain
 #
 # Usage:
 #   CLOUDFLARE_API_TOKEN=... kind/scripts/deploy-cloudflare-dns-tls.sh
 #   CLOUDFLARE_API_TOKEN=... kind/scripts/deploy-cloudflare-dns-tls.sh --check   # token only, no cluster
-#   KIND_REMOTE_IP         LAN IP the wildcard points at (required; set by the owner profile)
+#   KIND_REMOTE_IP         LAN IP the wildcard points at (required)
 #   TLS_DIR                where the Secret snapshot is saved [~/.local/state/karchistrate/tls]
 #   CERT_MANAGER_TIMEOUT   seconds to wait for cert-manager's webhook [900]
 # ---------------------------------------------------------------------------

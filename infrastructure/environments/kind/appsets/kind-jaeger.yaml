@@ -41,7 +41,7 @@
 #   - kind-keycloak.yaml       realm `platform` (jaeger-viewer role, jaeger-users)
 # Optional: kind-monitoring.yaml, kind-agentgateway.yaml (wave-3 elements);
 # kgateway is out-of-band (kind/scripts/deploy-kgateway.sh, jaeger.<domain> SAN).
-# Local secrets + /etc/hosts: scripts/bootstrap/deploy-jaeger.sh (auto-run by
+# Local secrets: scripts/bootstrap/deploy-jaeger.sh (auto-run by
 # scripts/bootstrap/seed-secrets.sh). Realm role/group reach an EXISTING
 # realm via scripts/bootstrap/sync-keycloak-realm.sh kind.
 # ---------------------------------------------------------------------------

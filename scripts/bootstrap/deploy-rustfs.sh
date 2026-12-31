@@ -18,8 +18,8 @@
 #                                  in manifests/iam.yaml grants.txt (one Secret
 #                                  per user so consumers get only their own)
 # plus Secret rustfs-oidc-ca, RustFS's outbound trust for https://iam.<domain>:
-# the local kind CA that signs the fallback kgateway cert (ca.crt) + the Let's Encrypt
-# roots (Step 0.7's public gateway cert) + this cluster's CA (the Kubernetes
+# the local kind CA that signs the kgateway cert (ca.crt) + the Let's Encrypt
+# roots (for KIND_PUBLIC_TLS=1) + this cluster's CA (the Kubernetes
 # API server = the ServiceAccount issuer for workload STS). Re-run after a
 # recreate: the cluster CA is new each time.
 #

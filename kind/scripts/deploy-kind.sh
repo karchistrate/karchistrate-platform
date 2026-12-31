@@ -28,8 +28,15 @@ fill_mount() {
 reset_mounts() {
     sed "${SED_I_NOBAK[@]}" -E "s|^([[:space:]]*hostPath:).*|\\1|; /# kind-api-san\$/d" "$KINDCONFIG_PATH"
 }
-# Extra API server SANs from KIND_API_SANS (space-separated; the owner profile
-# sets the kind host's LAN IP), inserted after the committed "localhost" SAN.
+# KIND_LISTEN_ADDRESS: where the API server and the published ports listen [127.0.0.1].
+# 0.0.0.0 opens them to your network, for a cluster that other machines use.
+KIND_LISTEN_ADDRESS="${KIND_LISTEN_ADDRESS:-127.0.0.1}"
+[[ "$KIND_LISTEN_ADDRESS" =~ ^[0-9.]+$ ]] || { echo "Error: KIND_LISTEN_ADDRESS is not an IPv4 address: $KIND_LISTEN_ADDRESS" >&2; exit 1; }
+listen_on() { # <address>
+    sed "${SED_I_NOBAK[@]}" -E "s#^([[:space:]]*(apiServerAddress|listenAddress):).*#\\1 $1#" "$KINDCONFIG_PATH"
+}
+# Extra API server SANs from KIND_API_SANS (space-separated, e.g. this
+# machine's LAN IP for kubectl from another one), inserted after the committed "localhost" SAN.
 add_api_sans() {
     local san
     for san in ${KIND_API_SANS:-}; do
@@ -115,6 +122,7 @@ docker run --rm -v "$LOCAL_MOUNT:/data" busybox sh -c '
 
 # Inject all mount hostPaths (keyed by containerPath) before creating the cluster.
 reset_mounts
+listen_on "$KIND_LISTEN_ADDRESS"
 add_api_sans
 fill_mount /mnt/kubernetes_local_storage "$LOCAL_MOUNT"
 fill_mount /opt/strimzi-kafka-data/node-0 "$LOCAL_MOUNT/strimzi-kafka-data/node-0"
@@ -154,6 +162,7 @@ kind create cluster \
 
 # Blank the hostPaths again so no machine-specific paths remain in the config.
 reset_mounts
+listen_on 127.0.0.1
 
 # Load Images into K8s (as proxy for downloading from container registry)
 #kind load docker-image XXX:latest --name $cluster
@@ -173,6 +182,6 @@ echo "Watch:  KUBECONFIG=~/.kube/config_kind kubectl -n argocd get applicationse
 echo "Make it the active cluster (kubectl + the /etc/hosts block): $SCRIPT_DIR/use-cluster.sh local"
 
 echo "Configuring Docker container auto-restart policies..."
-CURRENT_CLUSTER=$(kind get clusters | head -n 1)
-docker update --restart unless-stopped $(docker ps -a -q --filter label=io.x-k8s.kind.cluster=${CURRENT_CLUSTER})
+# shellcheck disable=SC2046 # a list of IDs
+docker update --restart unless-stopped $(docker ps -a -q --filter "label=io.x-k8s.kind.cluster=$CLUSTER")
 echo "Done! Your cluster will now survive Docker restarts and reboots."

@@ -67,7 +67,12 @@ ask_openai_key() {
   exec 3>&-
 }
 
-"$ROOT/scripts/staging/render-apps.sh" "$ENVIRONMENT" "$TMP/render" "$SETTINGS_FILE" >/dev/null
+# Before scripts/aws/up.sh there is no cluster, and so no issuer. No secret's name depends on it.
+echo "{}" >"$TMP/issuer.json"
+if [[ -z "$(yq '.global.settings.aws.oidcIssuer // ""' "$SETTINGS_FILE")" ]]; then
+  echo "{global: {settings: {aws: {oidcIssuer: oidc.eks.$REGION.amazonaws.com/id/NONE}}}}" >"$TMP/issuer.json"
+fi
+"$ROOT/scripts/staging/render-apps.sh" "$ENVIRONMENT" "$TMP/render" "$TMP/issuer.json" >/dev/null
 NEEDED="$(cat "$TMP"/render/manifests/*.json | jq -r 'select(.kind == "ExternalSecret" and .spec.secretStoreRef.name == "aws-secrets-manager")
   | .spec.data[]?.remoteRef | "\(.key) \(.property)"' | sort -u)"
 [[ -n "$NEEDED" ]] || die "no product reads a secret. Are there products in $SETTINGS_FILE?"

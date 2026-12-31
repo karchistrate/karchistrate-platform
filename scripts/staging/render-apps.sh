@@ -8,8 +8,9 @@
 #       <out dir>/applicationsets.yaml       the ApplicationSets
 #       <out dir>/apps/<application>.json    the Application
 #       <out dir>/manifests/<application>.json   its objects, one per line, sorted
-#       The values files are layered on the environment's bootstrap values, as
-#       BOOTSTRAP_VALUES_EXTRA of scripts/bootstrap/deploy-argo-cd.sh does.
+#       The settings are those of this installation, with SETTINGS_FILE if it is set (scripts/lib/settings.sh).
+#       The values files are layered on them, as BOOTSTRAP_VALUES_EXTRA of
+#       scripts/bootstrap/deploy-argo-cd.sh does.
 #   scripts/staging/render-apps.sh sets <env> [<values file>...]
 #       Print the ApplicationSets only.
 #   scripts/staging/render-apps.sh root <env> [<values file>...]
@@ -57,15 +58,18 @@ ENVIRONMENT="$1"; shift
 if [[ -z "$ONLY" ]]; then [[ $# -ge 1 ]] || usage; OUT="$1"; shift; fi
 CHART="$ROOT/infrastructure/environments"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-FILES=("$@")
-[[ ! -f "$CHART/$ENVIRONMENT/settings.yaml" ]] || FILES=("$CHART/$ENVIRONMENT/settings.yaml" "$@")
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/settings.sh"
+export SETTINGS_ENVIRONMENT="$ENVIRONMENT"
+_SETTINGS_ROOT="$ROOT" # also of another commit
+FILES=()
+if [[ -f "$CHART/$ENVIRONMENT/settings.yaml" ]]; then settings >"$TMP/installation.yaml" || exit 1; FILES+=("$TMP/installation.yaml"); fi
+FILES+=("$@")
 VALUES=(-f "$TMP/values.yaml")
 for file in ${FILES[@]+"${FILES[@]}"}; do [[ -f "$file" ]] || die "no file $file"; VALUES+=(-f "$file"); done
 # Argo CD's own values, filled in as deploy-argo-cd.sh does.
-# shellcheck source=SCRIPTDIR/../lib/settings.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../lib/settings.sh"
 [[ ${#FILES[@]} -eq 0 ]] || yq ea '. as $i ireduce ({}; . * $i)' "${FILES[@]}" >"$TMP/settings.yaml"
-SETTINGS_FILE="$TMP/settings.yaml" fill "$CHART/$ENVIRONMENT/bootstrap/values.yaml" >"$TMP/values.yaml"
+SETTINGS_MERGED="$TMP/settings.yaml" fill "$CHART/$ENVIRONMENT/bootstrap/values.yaml" >"$TMP/values.yaml"
 
 # --- the ApplicationSets --------------------------------------------------
 if [[ -f "$CHART/Chart.yaml" ]]; then

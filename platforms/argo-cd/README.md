@@ -22,7 +22,7 @@ infrastructure/
 ├── environments/kind/deprecated/argo-cd/
 │   ├── server-values.yaml                       # chart overrides (HA, namespaced, image)
 │   └── manifests/
-│       ├── httproute.yaml                        # kgateway exposure (cd.argo.kind.karchistrate.dev)
+│       ├── httproute.yaml                        # kgateway exposure (cd.argo.kind.karchistrate.test)
 │       └── rbac.yaml                             # controller RBAC (this doc)
 └── releases/
     ├── kind-argo-cd.yaml                         # app-of-apps parent
@@ -204,13 +204,13 @@ account on purpose: nothing uses it. How to turn it on, and off again:
 
 ## Access
 
-Exposed at `cd.argo.kind.karchistrate.dev` through kgateway
+Exposed at `cd.argo.kind.karchistrate.test` through kgateway
 ([`manifests/httproute.yaml`](../../infrastructure/environments/kind/deprecated/argo-cd/manifests/httproute.yaml));
-add `127.0.0.1 cd.argo.kind.karchistrate.dev` to `/etc/hosts`.
+the quick start maps the name in `/etc/hosts`, with those of all products (`kind/scripts/quickstart.sh hosts`).
 
 ```bash
 # Admin password (initial):
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
 # CLI (self-signed cert → --insecure):
-argocd login --insecure --grpc-web cd.argo.kind.karchistrate.dev --username admin
+argocd login --insecure --grpc-web cd.argo.kind.karchistrate.test --username admin
 ```

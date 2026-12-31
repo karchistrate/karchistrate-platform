@@ -1,10 +1,13 @@
-# The settings of this installation: the only file to edit to install the platform under another name.
-# It can also be outside of the repo: SETTINGS_FILE=<file> scripts/bootstrap/deploy-argo-cd.sh kind
+# The settings of a kind installation. They work for anybody as they are: no account, no DNS and no other file is needed.
+# For your own values, leave this file alone. Write a file with only the keys that differ, anywhere, and export its path:
+#   global: {settings: {domain: lab.example.test}}
+#   export SETTINGS_FILE=~/my-platform.yaml   # for every script; QUICKSTART.md, "Your own values"
 # Every key: infrastructure/bootstrap/values.schema.json. How they get into a product: docs/adr/0013.
 global:
   settings:
-    # Every hostname is <product>.<domain>.
-    domain: kind.karchistrate.dev
+    # Every hostname is <product>.<domain>. `.test` is reserved (RFC 6761): no public DNS has it, so the names lead to
+    # your machine only, through the block that kind/scripts/quickstart.sh writes into /etc/hosts.
+    domain: kind.karchistrate.test
     # The kind cluster's name, and so the names of its nodes: <namePrefix>-worker, ...
     namePrefix: karchistrate
     # Where the platform's images are, without a slash at the end.

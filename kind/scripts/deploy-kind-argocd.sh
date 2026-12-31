@@ -4,6 +4,13 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
+# Whose installation this is. Fail before deleting anything: also if SETTINGS_FILE names a file that isn't there.
+# shellcheck source=SCRIPTDIR/../../scripts/lib/settings.sh
+source "$SCRIPT_DIR/../../scripts/lib/settings.sh"
+CLUSTER="$(setting namePrefix)" || exit 1
+export CLUSTER
+echo "Cluster $CLUSTER, domain $(setting domain), with the settings of: $(settings_files | paste -sd' ' -)"
+
 # Fail before deleting anything: deploy-argo-cd.sh (run at the end) requires it.
 if [[ -z "${ARGOCD_REPO_TOKEN:-}" && "${ARGOCD_REPO_PUBLIC:-0}" != "1" ]]; then
     echo "Error: ARGOCD_REPO_TOKEN is not set (fine-grained, read-only token for the GitOps repo;" >&2
@@ -11,18 +18,19 @@ if [[ -z "${ARGOCD_REPO_TOKEN:-}" && "${ARGOCD_REPO_PUBLIC:-0}" != "1" ]]; then
     exit 1
 fi
 
-# Gateway TLS: with CLOUDFLARE_API_TOKEN the cert-manager seeder issues a Let's
-# Encrypt certificate (karchistrate.dev owner only; KIND_PUBLIC_TLS=1 makes it
-# mandatory). Without it the per-machine local CA signs the gateway cert, and
-# every OIDC client trusts that CA too. Check a given token before deleting anything.
-if [[ -n "${CLOUDFLARE_API_TOKEN:-}" || "${KIND_PUBLIC_TLS:-0}" == "1" ]]; then
+# Gateway TLS: the per-machine local CA signs the gateway cert, and every OIDC client
+# trusts that CA. With KIND_PUBLIC_TLS=1, for a domain of yours in Cloudflare, the
+# cert-manager seeder issues a Let's Encrypt certificate instead and publishes the DNS
+# record. A CLOUDFLARE_API_TOKEN alone does nothing: it may be in your shell for something
+# else. Check the token before deleting anything.
+if [[ "${KIND_PUBLIC_TLS:-0}" == "1" ]]; then
     "$SCRIPT_DIR/deploy-cloudflare-dns-tls.sh" --check || {
         echo "Error: export a working CLOUDFLARE_API_TOKEN (see kind/scripts/deploy-cloudflare-dns-tls.sh)," >&2
-        echo "       or unset it (and KIND_PUBLIC_TLS) to use the local CA." >&2
+        echo "       or unset KIND_PUBLIC_TLS to use the local CA." >&2
         exit 1
     }
 else
-    echo "No CLOUDFLARE_API_TOKEN: the gateway uses a certificate from this machine's local CA."
+    echo "No KIND_PUBLIC_TLS=1: the gateway uses a certificate from this machine's local CA."
 fi
 
 # Catch placeholders (e.g. a pasted `…`) before the old cluster is deleted: a bad
@@ -64,8 +72,15 @@ fill_mount() {
 reset_mounts() {
     sed "${SED_I_NOBAK[@]}" -E "s|^([[:space:]]*hostPath:).*|\\1|; /# kind-api-san\$/d" "$KINDCONFIG_PATH"
 }
-# Extra API server SANs from KIND_API_SANS (space-separated; the owner profile
-# sets the kind host's LAN IP), inserted after the committed "localhost" SAN.
+# KIND_LISTEN_ADDRESS: where the API server and the published ports listen [127.0.0.1].
+# 0.0.0.0 opens them to your network, for a cluster that other machines use.
+KIND_LISTEN_ADDRESS="${KIND_LISTEN_ADDRESS:-127.0.0.1}"
+[[ "$KIND_LISTEN_ADDRESS" =~ ^[0-9.]+$ ]] || { echo "Error: KIND_LISTEN_ADDRESS is not an IPv4 address: $KIND_LISTEN_ADDRESS" >&2; exit 1; }
+listen_on() { # <address>
+    sed "${SED_I_NOBAK[@]}" -E "s#^([[:space:]]*(apiServerAddress|listenAddress):).*#\\1 $1#" "$KINDCONFIG_PATH"
+}
+# Extra API server SANs from KIND_API_SANS (space-separated, e.g. this
+# machine's LAN IP for kubectl from another one), inserted after the committed "localhost" SAN.
 add_api_sans() {
     local san
     for san in ${KIND_API_SANS:-}; do
@@ -154,11 +169,6 @@ echo "$LOCAL_MOUNT"
 export LOCAL_MOUNT="$LOCAL_MOUNT"
 
 #export namespace=distributed
-# shellcheck source=SCRIPTDIR/../../scripts/lib/settings.sh
-source "$SCRIPT_DIR/../../scripts/lib/settings.sh"
-CLUSTER="$(setting namePrefix)" || exit 1
-export CLUSTER
-
 "$SCRIPT_DIR/shutdown-kind.sh" #cluster
 kind delete cluster --name "$CLUSTER"
 
@@ -205,6 +215,7 @@ docker run --rm -v "$LOCAL_MOUNT:/data" busybox sh -c "
 
 # Inject all mount hostPaths (keyed by containerPath) before creating the cluster.
 reset_mounts
+listen_on "$KIND_LISTEN_ADDRESS"
 add_api_sans
 fill_mount /mnt/kubernetes_local_storage "$LOCAL_MOUNT"
 fill_mount /opt/strimzi-kafka-data/node-0 "$LOCAL_MOUNT/strimzi-kafka-data/node-0"
@@ -256,6 +267,7 @@ kind create cluster \
 
 # Blank the hostPaths again so no machine-specific paths remain in the config.
 reset_mounts
+listen_on 127.0.0.1
 
 # Load Images into K8s (as proxy for downloading from container registry)
 #kind load docker-image XXX:latest --name $cluster
@@ -286,7 +298,7 @@ reset_mounts
 # ApplicationSet in environments/kind/appsets/ (no manual step):
 #   * OPENAI_API_KEY vault (kagent)  -> from $OPENAI_API_KEY
 # The gateway hostnames' /etc/hosts block is separate: kind/scripts/quickstart.sh
-# hosts (or use-cluster.sh local); the owner's LAN resolves them via public DNS.
+# hosts (or use-cluster.sh local). A domain with DNS of its own doesn't need it.
 # Only the postgres vault secret must be filled by hand / a real vault.
 BOOTSTRAP_DIR="$SCRIPT_DIR/../../scripts/bootstrap"
 # Stand up Argo CD + the ApplicationSets (installs the bootstrap Helm chart,
@@ -299,6 +311,6 @@ echo "Watch:  KUBECONFIG=~/.kube/config_kind kubectl -n argocd get applicationse
 echo "Make it the active cluster (kubectl + the /etc/hosts block): $SCRIPT_DIR/use-cluster.sh local"
 
 echo "Configuring Docker container auto-restart policies..."
-CURRENT_CLUSTER=$(kind get clusters | head -n 1)
-docker update --restart unless-stopped $(docker ps -a -q --filter label=io.x-k8s.kind.cluster=${CURRENT_CLUSTER})
+# shellcheck disable=SC2046 # a list of IDs
+docker update --restart unless-stopped $(docker ps -a -q --filter "label=io.x-k8s.kind.cluster=$CLUSTER")
 echo "Done! Your cluster will now survive Docker restarts and reboots."

@@ -665,7 +665,7 @@ build` will refuse to run against a stale lock.
    # B. Render-and-verify — confirm each override actually MATERIALISED in the
    #    merged release (catches silent no-ops the schema diff might miss):
    helm template argocd infrastructure/bootstrap \
-     -f infrastructure/environments/kind/settings.yaml \
+     -f <(scripts/lib/settings.sh settings) \
      -f <(scripts/lib/settings.sh fill infrastructure/environments/kind/bootstrap/values.yaml) \
      > /tmp/bootstrap-rendered.yaml
    # server.insecure + progressive syncs land in argocd-cmd-params-cm:

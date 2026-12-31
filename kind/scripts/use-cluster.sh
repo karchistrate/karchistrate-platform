@@ -28,7 +28,7 @@
 # The local deploy scripts always use ~/.kube/config_kind explicitly, so running
 # them never touches the remote cluster, whichever mode is active.
 #
-# Env (remote/fetch-remote; the owner profile in senglehardt/devenv sets them):
+# Env (remote/fetch-remote; put them into a profile of your own, with SETTINGS_FILE):
 #   KIND_REMOTE_IP          server LAN IP (in the server's KIND_API_SANS; required by fetch-remote,
 #                           `remote` falls back to the IP in ~/.kube/config-remote)
 #   KIND_REMOTE_SSH         scp source for fetch-remote               [$USER@$KIND_REMOTE_IP]
@@ -141,7 +141,7 @@ check_api() {
 }
 
 require_remote_ip() {
-    [[ -n "$REMOTE_IP" ]] || die "KIND_REMOTE_IP is not set (the kind host's LAN IP; source your owner profile)."
+    [[ -n "$REMOTE_IP" ]] || die "KIND_REMOTE_IP is not set (the kind host's LAN IP; is your profile loaded?)."
 }
 
 # The API server IP fetch-remote wrote into ~/.kube/config-remote.
@@ -157,6 +157,7 @@ switch_to() {
                 require_remote_ip; ip="$REMOTE_IP"; kubeconfig="$REMOTE_KUBECONFIG"; hint="run '$0 fetch-remote' first" ;;
     esac
     echo "Switching to $mode kind cluster ($ip)..."
+    [[ ! -f "$kubeconfig" ]] || KUBECONFIG="$kubeconfig" same_domain_as_cluster || exit 1
     link_kubeconfig "$kubeconfig" "$hint"
     while IFS= read -r name; do names+=("$name"); done < <(KUBECONFIG="$kubeconfig" kind_gateway_hostnames)
     update_linux_hosts "$ip" "$mode" "${names[@]}"
@@ -176,7 +177,7 @@ fetch_remote() {
     mkdir -p "$KUBE_DIR"
     tmp="$(mktemp "$KUBE_DIR/.config-remote.XXXXXX")"
     echo "Copying $REMOTE_SSH:$REMOTE_KUBECONFIG_PATH -> $REMOTE_KUBECONFIG ..."
-    scp -q "$REMOTE_SSH:$REMOTE_KUBECONFIG_PATH" "$tmp" || { rm -f "$tmp"; die "scp from $REMOTE_SSH failed. Set KIND_REMOTE_SSH=<user>@$REMOTE_IP (the owner profile does) or a User in ~/.ssh/config."; }
+    scp -q "$REMOTE_SSH:$REMOTE_KUBECONFIG_PATH" "$tmp" || { rm -f "$tmp"; die "scp from $REMOTE_SSH failed. Set KIND_REMOTE_SSH=<user>@$REMOTE_IP or a User in ~/.ssh/config."; }
     # kind writes the API server as 0.0.0.0/127.0.0.1; point it at the server's
     # LAN IP. No tls-server-name needed: kind-config.yaml adds that IP to certSANs.
     # (sed to a new file: `sed -i` differs between GNU and BSD/macOS.)

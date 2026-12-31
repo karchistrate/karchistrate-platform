@@ -608,7 +608,7 @@ SELECT date, count() FROM s3(lake_<hash>, filename = 'delta/app/events/**/*.parq
 
 | | DBeaver, DataGrip, any JDBC tool | `clickhouse-client` |
 |---|---|---|
-| Address (kind) | `clickhouse.kind.karchistrate.dev:443` | `clickhouse-native.kind.karchistrate.dev:443` |
+| Address (kind) | `clickhouse.kind.karchistrate.test:443` | `clickhouse-native.kind.karchistrate.test:443` |
 | Protocol | HTTPS | native TLS |
 | Certificate | the gateway's | the server's own, from the platform CA |
 
@@ -619,7 +619,7 @@ kubectl -n clickhouse get secret clickhouse-access-passwords -o jsonpath='{.data
 ```
 
 **DBeaver:** new connection → ClickHouse (the current driver, not "Legacy"), and as the URL
-`jdbc:clickhouse:https://clickhouse.kind.karchistrate.dev:443/platform_smoke`. If the gateway has the local kind CA and not
+`jdbc:clickhouse:https://clickhouse.kind.karchistrate.test:443/platform_smoke`. If the gateway has the local kind CA and not
 the Let's Encrypt certificate, set the driver property `sslrootcert` to
 `~/.local/state/karchistrate/tls/ca.crt`. The Iceberg tables appear in the schema `lakehouse`. In
 SQL, keep the backticks around their names (§13).
@@ -635,7 +635,7 @@ openSSL:
     loadDefaultCAFile: false
     verificationMode: strict
 EOF
-clickhouse client --host clickhouse-native.kind.karchistrate.dev --port 443 --secure --user steve --ask-password
+clickhouse client --host clickhouse-native.kind.karchistrate.test --port 443 --secure --user steve --ask-password
 ```
 
 * **You sign in as a reader.** `SET ROLE clickhouse_admin` adds the admin's rights for the session, in both clients. The
@@ -645,7 +645,7 @@ clickhouse client --host clickhouse-native.kind.karchistrate.dev --port 443 --se
   `clickhouse-access-passwords`. Leave out `clickhouse_admin` for someone who only reads.
 * **Only `/` and `/ping` are routed.** ClickHouse serves `/play` and `/dashboard` without a login.
 * **`http://` gets a 404, and no redirect,** because the client would already have sent the password in plaintext.
-* **The hostnames** need DNS or the managed block in `/etc/hosts` (`kind/scripts/use-cluster.sh`). The native route needs
+* **The hostnames** need DNS or the managed block in `/etc/hosts` (`kind/scripts/quickstart.sh hosts`). The native route needs
   the listener `clickhouse-native` on the shared Gateway, which the kind bootstrap applies.
 
 **Which client?**

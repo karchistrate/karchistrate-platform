@@ -66,7 +66,7 @@ under two AppProjects** — the control plane and the data plane.
      ┌───────────────────────────────┐           ┌───────────────────────────────────────────┐
      │ Keycloak Operator             │  watches  │ Keycloak CR ─▶ StatefulSet (kind: 1 replica)│
      │  • CRDs (keycloaks, …)        │ ────────▶ │ Service (keycloak-service:8080)             │
-     │  • ServiceAccount             │           │ HTTPRoute (iam.kind.karchistrate.dev)               │
+     │  • ServiceAccount             │           │ HTTPRoute (iam.kind.karchistrate.test)               │
      │  • Cluster{Role,RoleBinding}  │           │                                             │
      │  • Deployment (controller)    │           │ CloudNativePG Cluster `keycloak-db` (2)     │
      └───────────────────────────────┘           │  • PVCs → dedicated Retain PVs              │
@@ -99,7 +99,7 @@ cluster-wide/global resources live here.
 - **Keycloak CR** — declares the identity engine; the operator reconciles it.
 - **StatefulSet** — 2 running Keycloak pods (Web UI + token endpoints).
 - **Service** — `keycloak-service:8080`.
-- **HTTPRoute** — external gate via kgateway (`iam.kind.karchistrate.dev`).
+- **HTTPRoute** — external gate via kgateway (`iam.kind.karchistrate.test`).
 
 ### 3. Storage layer — CloudNativePG
 
@@ -267,13 +267,13 @@ Manager, from where External Secrets writes it to `argocd/argocd-oidc-client` an
 
 ### Split-horizon DNS (resolved)
 
-The OIDC `issuer` is Keycloak's **public** URL `https://iam.kind.karchistrate.dev/realms/platform`,
+The OIDC `issuer` is Keycloak's **public** URL `https://iam.kind.karchistrate.test/realms/platform`,
 and it must be identical for the browser redirect and the in-cluster discovery /
 token exchange — so `argocd-server` cannot substitute an internal
-`keycloak-service.keycloak.svc` name. On kind, `/etc/hosts` maps `iam.kind.karchistrate.dev` only
+`keycloak-service.keycloak.svc` name. On kind, `/etc/hosts` (or DNS, for a domain that has it) serves `iam.kind.karchistrate.test` only
 on the host, so in-cluster resolution is provided by a **CoreDNS `rewrite`**
 (wired in [deploy-kgateway.sh](../../kind/scripts/deploy-kgateway.sh)) that points
-`iam.kind.karchistrate.dev` at the kgateway Service
+`iam.kind.karchistrate.test` at the kgateway Service
 (`platform-gateway.kgateway-system.svc.cluster.local`). Two related kind-only
 settings complete the loop:
 
@@ -429,7 +429,7 @@ The substrate tier ([platforms/substrate](../substrate/README.md)) owns the
 `scripts/substrate/substrate-token.sh` to obtain an **ID token** (aud
 `substrate`) for `kubectl ate --token-file=-`. ate-api-server trusts this realm
 as its `keycloak` JWT provider (`substrate/manifests/bootstrap/providers.json`).
-On kind it verifies the `https://iam.kind.karchistrate.dev` issuer with the per-machine gateway
+On kind it verifies the `https://iam.kind.karchistrate.test` issuer with the per-machine gateway
 certificate, which `scripts/bootstrap/deploy-substrate.sh` seeds.
 
 - **No secret.** It is a public client.
@@ -544,7 +544,7 @@ each `groups` value verbatim as a RustFS IAM policy name:
 
 The kind realm import adds the roles, groups and `scopeMappings` and puts the
 seeded `platform-admin` in `rustfs-admins`. Redirect URI:
-`https://rustfs.kind.karchistrate.dev/rustfs/admin/v3/oidc/callback/default`. Workloads never
+`https://rustfs.kind.karchistrate.test/rustfs/admin/v3/oidc/callback/default`. Workloads never
 use SSO. They get 1h STS credentials for their Kubernetes ServiceAccount
 (web identity against the cluster issuer, the kind analog of IRSA / Pod
 Identity). Only Polaris and Argo Workflows keep a least-privilege static IAM
@@ -584,7 +584,7 @@ The service-account section is verified on the full kind cluster (Keycloak
 26.7.3): the operator had enabled every `SERVICE_ACCOUNT` client, the script
 granted the declared service-account roles (re-run: 0 changes), and a
 client-credentials token (scope `microprofile-jwt`) carried
-`iss=https://iam.kind.karchistrate.dev/realms/platform` and the role in `groups` — accepted by
+`iss=https://iam.kind.karchistrate.test/realms/platform` and the role in `groups` — accepted by
 OpenSearch (verified with the since-retired `kagent` service account).
 Verified against Keycloak 26.7.3: on a partial realm it applies the delta, a
 re-run reports 0 changes, and a `fullScopeAllowed=false` client's token carries
@@ -625,16 +625,16 @@ idempotent, untracked `scripts/local/identities.sh` described in
 Add hosts entries (the keycloak secret-seeder / bootstrap does this):
 
 ```
-127.0.0.1   iam.kind.karchistrate.dev
-127.0.0.1   cd.argo.kind.karchistrate.dev
+127.0.0.1   iam.kind.karchistrate.test
+127.0.0.1   cd.argo.kind.karchistrate.test
 ```
 
-- Keycloak console: `https://iam.kind.karchistrate.dev` (admin from `keycloak-bootstrap-admin`).
+- Keycloak console: `https://iam.kind.karchistrate.test` (admin from `keycloak-bootstrap-admin`).
 - Apps: kind seeds `platform-admin` (admin in every product) and
   `limited-user` (least privilege) with generated passwords (keys
   `<user>-password` of Secret `keycloak/keycloak-local-vault`). Your own users and M2M clients:
   [infrastructure/IDENTITIES.md](../../infrastructure/IDENTITIES.md).
-- Argo CD: `https://cd.argo.kind.karchistrate.dev` — "LOG IN VIA KEYCLOAK" **or** the local admin.
+- Argo CD: `https://cd.argo.kind.karchistrate.test` — "LOG IN VIA KEYCLOAK" **or** the local admin.
 
 ### Rotating the kind credentials
 
@@ -666,7 +666,7 @@ infrastructure/
 │       ├── db-secrets.yaml                               # ESO SecretStore + credentials
 │       ├── db-network-policy.yaml                        # default-deny :5432
 │       ├── keycloak-instance.yaml                        # Keycloak CR (2 replicas)
-│       ├── networking.yaml                               # HTTPRoute iam.kind.karchistrate.dev
+│       ├── networking.yaml                               # HTTPRoute iam.kind.karchistrate.test
 │       └── realm-import.yaml                             # argocd OIDC client + argocd-admins; argo-workflows-admin role/group
 ├── environments/kind/appsets/kind-keycloak.yaml  # the isolated tier
 └── bootstrap/

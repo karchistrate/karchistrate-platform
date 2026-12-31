@@ -1006,7 +1006,7 @@ Phases 2–7. Phases 0, E (up to E.8), K, C and R are done.
 E.9 comes after 1.7 because it needs the tenancy of 1.2–1.4.
 
 **Postponed, to be picked up at any time (owner, 2026-12-29):** **0.8c3** (what is left of going public) and **0.8d** (the web UIs
-from the phone). No step waits for them. E.10 is optional and also independent.
+from the phone). No step waits for them. The check by a friend in 0.8c3 is ready to run as soon as 1.2d is merged. E.10 is optional and also independent.
 
 **Critical path to "agentic SDLC MVP on kind":** 1.0 → 1.1–1.7 → 2 → 3.1–3.2 → 4.1–4.4 → 5.1–5.3 → 7.0–7.6. The estimate of
 2026-12-06 was **5–7 weeks** of focused sessions for the whole path, including Phases 0 and E. Phase E
@@ -1287,7 +1287,8 @@ hostname move alone touches ~200 files) · R · deps: 0.1b · (can run in parall
     unavailable until seeded).
   * **Bootstrap chart layering:** `values.yaml` = stranger defaults (no `kind-integrations`; consider a lite
     include list); `values-owner.yaml` layered with `-f` adds the owner's tiers and settings. The base domain is
-    **not** made configurable (kind only; `dev`/`prod` own real DNS; it becomes configurable in 1.0b, D63).
+    **not** made configurable (kind only; `dev`/`prod` own real DNS; it becomes configurable in 1.0b, D63). *Changed in 1.2d:* the default is
+    `kind.karchistrate.test`, and the owner's domain is in the owner's private settings.
   * **Owner profile** lives tracked in `senglehardt/devenv` (non-secret settings only: remote IP, include list,
     feature flags). It sources tokens from an untracked file or a secret manager; no secret is committed to either
     repo.
@@ -1384,11 +1385,20 @@ picked up at any time
 * *Left:*
   * The read tokens that only private repos needed revoked (`ARGOCD_REPO_TOKEN`, `ARGOCD_WORKLOADS_REPO_TOKEN`).
     R.4's rebuild already ran without the first one.
-  * The stranger check on a fresh machine, under the new name: `quickstart.sh` without tokens, and one example cycle.
+  * **The stranger check, by a friend of the owner on their own machine.** Do it after 1.2d is merged. They need nothing of the owner: no token, no
+    profile, no `SETTINGS_FILE`, no `/etc/hosts` lines by hand. Send them only the link to `QUICKSTART.md`, and watch where they stop:
+    1. `kind/scripts/quickstart.sh products`, then `up`, or `up kagent` with less than 29 GiB for Docker. It asks for `sudo` once, at the end.
+    2. Sign in as `platform-admin` at `https://cd.argo.kind.karchistrate.test`, and at the UIs of the products that they chose.
+    3. One example of karchistrate-workloads: deploy, verify, delete. `00-smoke` needs no model key.
+    4. Once with a `SETTINGS_FILE` that has only another domain, on a new cluster, if they have the time.
+    5. `quickstart.sh teardown --purge`: the cluster, the block in `/etc/hosts` and the CA are gone.
+
+    With all products it also closes the open point of 1.0b, nine products under another domain than the Mac's. 1.2d did steps 1 to 3 on the workstation with
+    kagent's selection, but in an isolated run by the session, not by a stranger.
 
 **0.8d The web UIs from the owner's phone, away from home** · S · E (human-led) · deps: 0.8c2 · **postponed** (owner,
 2026-12-29), can be picked up at any time
-* **Why:** `*.kind.karchistrate.dev` resolves to the Mac's LAN address, so the UIs open only on the home network. The tunnel
+* **Why:** `*.kind.karchistrate.dev`, the owner's own domain (since 1.2d in the private settings, not the default), resolves to the Mac's LAN address, so the UIs open only on the home network. The tunnel
   serves one hostname, for webhooks.
 * ★ Tailscale on the Mac as a subnet router for the Mac's own LAN address (`/32`), and Tailscale on the phone. Hostnames,
   certificates and Keycloak stay as they are, and nothing becomes public. Alternative: Cloudflare One private routing.
@@ -2662,7 +2672,8 @@ deps: 1.0a · **required before 1.0d**
 * **Measured on the Mac (2026-12-30),** after a full run of the suites: Kafka's brokers, its entity operator, Argo CD's Redis and Keycloak use 2.6 GiB less.
 * **Where the other domain is tested:** with kagent's selection on the workstation (15 GiB), and with the rendered manifests of every product, also in CI. The
   one deployment on the Mac (owner, 2026-12-30) has the owner's domain, because the suites name it. **Open:** the other nine products on a cluster under
-  another domain, sign-in above all. Do it before somebody else installs all products.
+  another domain, sign-in above all. Do it before somebody else installs all products. Since 1.2d this includes everybody who follows the quick start, because
+  its domain is not the Mac's. It needs a machine with 29–40 GiB for Docker, or the Mac for one rebuild without the owner's profile.
 
 **1.0c Product dependencies and profiles** · M–L · R · deps: 1.0a, 1.0b · 1.0d deploys one of its profiles
 * Build the mechanism that 1.0a chose, so that naming a product also deploys what it needs. It comes after 1.0b because it does
@@ -2763,6 +2774,17 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * `scripts/staging/tenancy-test.sh run` there, with all products. 1.2b adds to the script what the workstation can't run: a grant for Kafka, and an agent namespace with its `WorkerPool`.
 * Then the owner merges both pull requests, and `deploy-argo-cd.sh kind` runs once more from `main`: a merge alone doesn't turn impersonation on.
 * *Result:* passed, from `main`. ADR 0014 is corrected in three places. See [handoffs/1.2c.md](handoffs/1.2c.md).
+
+**1.2d A kind installation for anybody, with a private file for what differs** · M · E · deps: 1.0b, 1.2c
+* **Why:** the defaults for kind had the owner's domain and options, so a stranger's cluster used names that lead to the owner's network, and the owner's values
+  were in a public repo.
+* `environments/kind/settings.yaml` works for anybody, with the domain `kind.karchistrate.test`. What was the owner's is an option now: ports on other
+  addresses (`KIND_LISTEN_ADDRESS`), Let's Encrypt and Cloudflare (`KIND_PUBLIC_TLS=1`; a token alone does nothing any more).
+* On kind, `SETTINGS_FILE` is laid over the defaults, in one place (`scripts/lib/settings.sh`). dev and prod stay as they were (ADR 0013, decision 1).
+* The owner's file is `kind/settings.yaml` in karchistrate-configuration, and the owner profile in devenv exports it.
+* The examples in karchistrate-workloads have no domain: they take it from the platform that is deployed. Their CI fails on a literal one.
+* *Merge order:* karchistrate-configuration, devenv, karchistrate-workloads, karchistrate-platform. See the handoff.
+* *Done when:* the quick start works without tokens, profile or file, and the Mac's manifests are the same as before. See [handoffs/1.2d.md](handoffs/1.2d.md).
 
 **1.3 Guardrail policies (VAP/MAP)** · M · R · deps: 1.2, D11 · split into 1.3a and 1.3b, each a build session, and 1.3c, one verify session on the Mac (owner, 2026-12-31).
 **No real tenant before all of 1.3 is verified.** D11 is decided: Kubernetes' own policies, a MutatingAdmissionPolicy only where it is really needed, and the `kyverno` CLI only for tests.
@@ -3499,7 +3521,7 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 0.8b2 | done (2026-12-20) | branch `se3/0.8b2-archistrate-rename` (merged). Cluster `archistrate`, `archistrate-gateway`, `archistrate-tls` (90 files). Mac owner rebuild: Let's Encrypt, 140/140 Synced/Healthy, 6 DBs restored and archiving, Keycloak login on all 10 UIs. The 0.8b1 pre-delete backups of 3 DBs lacked their end WAL: restored by PITR (kagent to 2026-12-18 22:35Z). `cnpg-backups.sh backup` now waits for the end WAL. Owner: re-point the tunnel route to `archistrate-gateway`. See [handoffs/0.8b2.md](handoffs/0.8b2.md). |
 | 0.8c1 | done (2026-12-24) | READMEs, language bar, descriptions, organization profile. The trademark policy waits in an open draft PR in each repo. |
 | 0.8c2 | done (2026-12-24) | generated vaults for keycloak, agentgateway, argo-workflows and kafka; CI rejects `change-me`; rotated on the owner's cluster, 162/162 Synced/Healthy. Cleanups left, see the step. |
-| 0.8c3 | flip done (2026-12-24), rest **postponed** | public since 2026-12-24. Left: revoke two read tokens, the stranger check. Can be picked up at any time; nothing waits for it (owner, 2026-12-29) |
+| 0.8c3 | flip done (2026-12-24), rest **postponed** | public since 2026-12-24. Left: revoke two read tokens, the stranger check. Can be picked up at any time; nothing waits for it (owner, 2026-12-29). Updated in 1.2d: the friend needs only `QUICKSTART.md` |
 | 0.8d | **postponed** | the web UIs from the phone, over a VPN. Can be picked up at any time; nothing waits for it (owner, 2026-12-29) |
 | 0.9a | done (2026-12-26) | merged as #15 and karchistrate/karchistrate-workloads#35. `scripts/verify-all.sh`, the lock, a throwaway publisher for `04-registry`; platform: `oauth-smoke-test.sh` fails unless it reads its own messages back. Full run on the Mac: 14 of 14 suites, 569 checks, 87 minutes; `--quick`: 60. A grant taken away failed only `04-registry`. Fixed: `08-approval-gate` depended on the model's exact words. [Handoff](handoffs/0.9a.md) |
 | 0.9b | done (2026-12-29) | merged as #18 and karchistrate/karchistrate-workloads#37. `scripts/weekly-run.sh`, a systemd user timer and one public GitHub issue with names only. A grant taken away failed only `04-registry` and was reported (karchistrate/karchistrate-workloads#36); restored, the same suites passed. Timer enabled on 2026-12-29; the first run is on Sunday, 2027-01-03. [Handoff](handoffs/0.9b.md) |
@@ -3556,7 +3578,8 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 1.2a | done (2026-12-31) | merged as #36. Impersonation is enforced, with an account for every project and a check in CI; Keycloak's six applications really run in `keycloak-tenant`; the `platform-tenant` chart, `TENANTS_DIR` for the deploy script, credentials for private repos, and `tenancy-test.sh` with the negative tests. Proven on a throwaway kind cluster with `products: [keycloak]`, and in 1.2c on the Mac; not on EKS. See [handoffs/1.2a.md](handoffs/1.2a.md) |
 | 1.2b | done (2026-12-31) | merged as #38 (#37 went into the branch of 1.2a by mistake); the CI check of the documents is merged as karchistrate/karchistrate-configuration#5, and is a required check there. `runs` fills the lists of kagent, Substrate, Strimzi and Spark, each agent namespace gets a `WorkerPool` `agents`, `clean-tenant.sh`, and dev and prod take tenant documents, and prod everything, only from `main`. See [handoffs/1.2b.md](handoffs/1.2b.md) |
 | 1.2c | done (2026-12-31) | branch `se3/1.2c-verify`. The Mac runs `main` with impersonation enforced: 163 applications Synced and Healthy, and only Argo CD's own pods were replaced. `tenancy-test.sh run` with all products: 50 checks, 0 failed, nothing left over. `verify-all.sh --quick`: 14 suites, all passed. ADR 0014 corrected in three places. See [handoffs/1.2c.md](handoffs/1.2c.md). Next, in the owner's order: neutral defaults for kind (1.2d), Claude as the default model, 1.3 |
-| 1.3a | built (2026-12-31), PR #42 open | branch `se3/1.3a-tenant-policies`. 12 `ValidatingAdmissionPolicy` per tenant, one wave before its rights; 179 cases in CI, with the kyverno CLI and on a small kind cluster; the owner confirms the deletion of a database; an optional grant for image registries; the version of the contract. ADR 0014 corrected: one set of policies per tenant. Proven on throwaway kind clusters, also with Argo CD and Keycloak; not on the Mac, not on EKS. No real tenant before 1.3c. See [handoffs/1.3a.md](handoffs/1.3a.md). Next: 1.3b |
+| 1.2d | **in review** (2026-12-31) | branches `se3/1.2d-…` in karchistrate-platform, karchistrate-workloads, karchistrate-configuration and devenv. The defaults for kind work for anybody (`kind.karchistrate.test`), `SETTINGS_FILE` has only what differs, and the examples take the domain from the cluster. To be merged in the order of [handoffs/1.2d.md](handoffs/1.2d.md) |
+| 1.3a | built (2026-12-31) | merged as #42. 12 `ValidatingAdmissionPolicy` per tenant, one wave before its rights; 179 cases in CI, with the kyverno CLI and on a small kind cluster; the owner confirms the deletion of a database; an optional grant for image registries; the version of the contract. ADR 0014 corrected: one set of policies per tenant. Proven on throwaway kind clusters, also with Argo CD and Keycloak; not on the Mac, not on EKS. No real tenant before 1.3c. See [handoffs/1.3a.md](handoffs/1.3a.md). Next: 1.3b |
 | 1.3b, 1.3c | not started | the approval gate as a part of the platform, then one verify session on the Mac for 1.2d, the Claude step, 1.3a and 1.3b |
 | 1.4a – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |

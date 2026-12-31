@@ -12,8 +12,9 @@
 # Then scripts/bootstrap/seed-secrets.sh fills in the secrets that Git doesn't have.
 #
 #   chart    : infrastructure/bootstrap
-#   settings : infrastructure/environments/<env>/settings.yaml, or SETTINGS_FILE:
-#              domain, name prefix, registry, Git repo and revision.
+#   settings : domain, name prefix, registry, Git repo and revision. For kind from
+#              infrastructure/environments/kind/settings.yaml, with what differs in SETTINGS_FILE.
+#              For dev and prod only from SETTINGS_FILE (scripts/lib/settings.sh). It prints the files.
 #   values   : infrastructure/environments/<env>/bootstrap/values.yaml, then the
 #              settings, then the files in BOOTSTRAP_VALUES_EXTRA (colon-separated,
 #              last wins), e.g. the products that kind/scripts/quickstart.sh up was
@@ -39,6 +40,9 @@
 #   scripts/bootstrap/deploy-argo-cd.sh [environment] --check
 #       -> change nothing. Compare the live root Application with the files: settings,
 #          products, tenants, repo and revision. Exit code 1 if they differ.
+#   CHANGE_DOMAIN=1 scripts/bootstrap/deploy-argo-cd.sh kind
+#       -> move a running kind platform to another domain. Without it the script stops, because
+#          a shell without your SETTINGS_FILE has the default domain.
 #   ARGOCD_TARGET_REVISION=<branch> scripts/bootstrap/deploy-argo-cd.sh kind
 #       -> deploy everything from a pushed branch (or tag, or commit) instead of the
 #          settings' revision. To go back, run it without.
@@ -68,16 +72,22 @@ ENVIRONMENT="${ENVIRONMENT:-kind}"
 CHART="$REPO_ROOT/infrastructure/bootstrap"
 VALUES_FILE="$REPO_ROOT/infrastructure/environments/$ENVIRONMENT/bootstrap/values.yaml"
 REGISTRY_FILE="$REPO_ROOT/infrastructure/registry.yaml"
-export SETTINGS_FILE="${SETTINGS_FILE:-$REPO_ROOT/infrastructure/environments/$ENVIRONMENT/settings.yaml}"
 
-for f in "$CHART/Chart.yaml" "$VALUES_FILE" "$SETTINGS_FILE" "$REGISTRY_FILE"; do
+for f in "$CHART/Chart.yaml" "$VALUES_FILE" "$REGISTRY_FILE"; do
   [[ -f "$f" ]] || { echo "Error: required file missing: $f"; exit 1; }
 done
 command -v helm >/dev/null 2>&1 || { echo "Error: helm is required."; exit 1; }
 command -v kubectl >/dev/null 2>&1 || { echo "Error: kubectl is required."; exit 1; }
 command -v yq >/dev/null 2>&1 || { echo "Error: yq is required."; exit 1; }
 
-VALUES_FILES=("$SETTINGS_FILE")
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+source "$SCRIPT_DIR/../lib/settings.sh"
+export SETTINGS_ENVIRONMENT="$ENVIRONMENT"
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+settings >"$TMP/installation.yaml" || exit 1
+SETTINGS_FILES=()
+while IFS= read -r f; do SETTINGS_FILES+=("$f"); done < <(settings_files)
+VALUES_FILES=("$TMP/installation.yaml")
 IFS=: read -r -a _extra <<<"${BOOTSTRAP_VALUES_EXTRA:-}"
 for f in ${_extra[@]+"${_extra[@]}"}; do
   [[ -z "$f" ]] && continue
@@ -113,7 +123,7 @@ committed() {
 }
 CONFIGURATION=()
 if [[ "$ENVIRONMENT" != kind ]]; then
-  for f in "$VALUES_FILE" "${VALUES_FILES[@]}"; do source="$(committed "$f")" || exit 1; CONFIGURATION+=("$source"); done
+  for f in "$VALUES_FILE" "${SETTINGS_FILES[@]}" "${VALUES_FILES[@]:1}"; do source="$(committed "$f")" || exit 1; CONFIGURATION+=("$source"); done
 fi
 
 # The tenants, checked against each other and the platform's own names.
@@ -137,15 +147,12 @@ if [[ -n "$TENANTS_DIR" ]]; then
 fi
 
 # Argo CD's own values, with the settings filled in. They come first, so that the others win.
-# shellcheck source=SCRIPTDIR/../lib/settings.sh
-source "$SCRIPT_DIR/../lib/settings.sh"
-TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 # shellcheck source=SCRIPTDIR/../lib/tenants.sh
 source "$SCRIPT_DIR/../lib/tenants.sh"
 TENANTS_FILE="$TMP/tenants.json"; echo "{}" >"$TENANTS_FILE"
 if [[ -n "$TENANTS_DIR" ]]; then tenants_values "$TENANTS_DIR" >"$TENANTS_FILE"; VALUES_FILES+=("$TENANTS_FILE"); fi
 yq ea '. as $i ireduce ({}; . * $i)' "${VALUES_FILES[@]}" >"$TMP/settings.yaml"
-SETTINGS_FILE="$TMP/settings.yaml" fill "$VALUES_FILE" >"$TMP/values.yaml"
+SETTINGS_MERGED="$TMP/settings.yaml" fill "$VALUES_FILE" >"$TMP/values.yaml"
 VALUES_FILES=("$TMP/values.yaml" "${VALUES_FILES[@]}")
 # A key of the merged values.
 merged_value() { yq ea -r ". as \$i ireduce ({}; . * \$i) | $1" "${VALUES_FILES[@]}"; }
@@ -173,7 +180,12 @@ kubectl cluster-info >/dev/null 2>&1 || { echo "Error: cluster unreachable (KUBE
 TARGET_REVISION="${ARGOCD_TARGET_REVISION:-}"
 
 echo "Environment : $ENVIRONMENT"
-echo "Chart       : $CHART (-f $VALUES_FILE ${VALUES_FILES[*]:1})"
+echo "Chart       : $CHART"
+echo "Settings    : ${SETTINGS_FILES[0]}"
+for f in "${SETTINGS_FILES[@]:1}"; do echo "              $f (over it)"; done
+echo "Values      : $VALUES_FILE"
+for f in ${_extra[@]+"${_extra[@]}"}; do [[ -z "$f" ]] || echo "              $f"; done
+echo "Domain      : $(merged_value .global.settings.domain)"
 if [[ -n "$TARGET_REVISION" && "$ENVIRONMENT" == prod ]]; then
   echo "Error: no ARGOCD_TARGET_REVISION for prod. Its revision is in the settings, on main of the configuration repo." >&2; exit 1
 fi
@@ -206,6 +218,10 @@ if [[ -n "$CHECK" ]]; then
   fi
   echo "The cluster differs from these files. To deploy them: the same command without --check." >&2; exit 1
 fi
+
+# A changed domain also needs new names inside the cluster (CoreDNS, the certificate), so it is no accident.
+[[ "$ENVIRONMENT" != kind || "${CHANGE_DOMAIN:-0}" == 1 ]] || same_domain_as_cluster || {
+  echo "  To move the platform to the new domain: CHANGE_DOMAIN=1, after kind/scripts/deploy-kgateway.sh." >&2; exit 1; }
 
 # --- Namespace -------------------------------------------------------------
 # Image pull auth is NODE-LEVEL (kubelet config.json set by deploy-kind.sh), so
@@ -246,7 +262,7 @@ REPO_TOKEN="${ARGOCD_REPO_TOKEN:-}"
 if [[ "${ARGOCD_REPO_PUBLIC:-0}" == "1" ]]; then
   echo "==> ARGOCD_REPO_PUBLIC=1: no Argo CD repo credential created (public GitOps repo)."
 elif [[ -z "$REPO_URL" ]]; then
-  echo "Error: no global.settings.repoURL in $SETTINGS_FILE." >&2
+  echo "Error: no global.settings.repoURL in ${SETTINGS_FILES[*]}." >&2
   exit 1
 elif [[ -z "$REPO_TOKEN" ]]; then
   echo "Error: ARGOCD_REPO_TOKEN is not set." >&2
@@ -331,6 +347,6 @@ echo "  merge a change and it is deployed. Run this script again only for a chan
 echo "Admin password:"
 echo "  kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo"
 DOMAIN="$(merged_value .global.domain)"
-echo "UI: https://$DOMAIN (resolves via public DNS to the owner's LAN; elsewhere"
-echo "    add the managed /etc/hosts block: kind/scripts/quickstart.sh hosts)"
+echo "UI: https://$DOMAIN"
+[[ "$ENVIRONMENT" != kind ]] || echo "    (without DNS for the domain, kind/scripts/quickstart.sh hosts maps the names in /etc/hosts)"
 echo "CLI: argocd login --insecure --grpc-web $DOMAIN --username admin"

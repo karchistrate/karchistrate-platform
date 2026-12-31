@@ -17,14 +17,15 @@
 #                                       this machine's local CA (and untrusts it)
 #
 # Env:
-#   ARGOCD_REPO_TOKEN   read token for a private repo (not needed once it is public)
-#   GHCR_USER/GHCR_TOKEN  GHCR read credentials (not needed once the images are public)
+#   SETTINGS_FILE       your own values, only what differs from the defaults: domain, cluster name,
+#                       repository (QUICKSTART.md). A file that is named but missing is an error
+#   ARGOCD_REPO_TOKEN   read token, only for a private fork
+#   GHCR_USER/GHCR_TOKEN  read credentials, only for private images
 #   OPENAI_API_KEY      optional: enables kagent's OpenAI models
 #   ARGOCD_TARGET_REVISION  deploy a pushed branch instead of main
 #   QUICKSTART_WAIT     seconds to wait for all apps to be Healthy [3600]
 #   QUICKSTART_FORCE=1  skip the Docker memory check
-# The karchistrate.dev owner's extras (Let's Encrypt, the LAN DNS record, backups)
-# come from the owner profile in senglehardt/devenv, not from this script.
+# Options for a cluster that others use too (public certificate, other machines): README.md.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -44,7 +45,7 @@ LOCAL_MOUNT="$REPO_ROOT/local_mount"
 LOGIN_USER="platform-admin"
 
 die() { echo "Error: $*" >&2; exit 1; }
-usage() { sed -n '3,27p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '3,28p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 # --- Products ----------------------------------------------------------------
 # One ApplicationSet each (infrastructure/environments/kind/appsets/), which also says what it needs.
@@ -89,7 +90,6 @@ in_list() { [[ " $2 " == *" $1 "* ]]; }
 products() {
     local file
     local -a values=()
-    [[ -z "${SETTINGS_FILE:-}" ]] || values+=("$SETTINGS_FILE")
     while IFS= read -r file; do [[ -z "$file" ]] || values+=("$file"); done < <(tr ':' '\n' <<<"${BOOTSTRAP_VALUES_EXTRA:-}")
     [[ $# == 0 ]] || values+=("$1")
     "$REPO_ROOT/scripts/staging/render-apps.sh" sets kind ${values[@]+"${values[@]}"} | yq -o json -I 0 'select(. != null) | .metadata' \
@@ -204,7 +204,7 @@ check_resources() {
 check_tokens() {
     if [[ -z "${ARGOCD_REPO_TOKEN:-}" && "${ARGOCD_REPO_PUBLIC:-0}" != "1" ]]; then
         local url
-        url="$(yq -r '.global.settings.repoURL' "${SETTINGS_FILE:-$REPO_ROOT/infrastructure/environments/kind/settings.yaml}")"
+        url="$(setting repoURL)" || exit 1
         if GIT_TERMINAL_PROMPT=0 git ls-remote "$url" HEAD >/dev/null 2>&1 </dev/null; then
             export ARGOCD_REPO_PUBLIC=1
             echo "GitOps repo is public: Argo CD reads it without a token."
@@ -212,9 +212,9 @@ check_tokens() {
             die "$url is not publicly readable: export ARGOCD_REPO_TOKEN (fine-grained, Contents: read)."
         fi
     fi
-    [[ -n "${GHCR_TOKEN:-}${GITHUB_TOKEN:-}" ]] || echo "No GHCR_TOKEN: images are pulled anonymously (needs public GHCR packages)."
+    [[ -n "${GHCR_TOKEN:-}${GITHUB_TOKEN:-}" ]] || echo "No GHCR_TOKEN: images are pulled anonymously. They are public."
     [[ -n "${OPENAI_API_KEY:-}" ]] || echo "No OPENAI_API_KEY: kagent's OpenAI models stay unavailable (seed later: scripts/bootstrap/deploy-kagent.sh)."
-    [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]] || echo "CLOUDFLARE_API_TOKEN set: the gateway gets a Let's Encrypt certificate (owner setup)."
+    [[ "${KIND_PUBLIC_TLS:-0}" != 1 ]] || echo "KIND_PUBLIC_TLS=1: the gateway gets a Let's Encrypt certificate, and *.$KIND_DOMAIN a DNS record in Cloudflare."
 }
 
 # --- Steps -------------------------------------------------------------------
@@ -303,6 +303,7 @@ cmd_up() {
 
     check_prereqs
     choose "${wanted#,}" "${without#,}"
+    echo "Domain: $KIND_DOMAIN, with the settings of: $(settings_files | paste -sd' ' -)"
     echo "Products: $(active | paste -sd' ' -)"
     check_resources "$(active_mib)"
     check_tokens

@@ -6,8 +6,7 @@
 # Lives in the keycloak namespace (same as the backend) so no ReferenceGrant is
 # needed. Hostname iam.${settings.domain} matches the Keycloak CR spec.hostname.
 #
-# Add `127.0.0.1  iam.${settings.domain}` to /etc/hosts to reach it from the host
-# (the keycloak secret-seeder script / bootstrap does this).
+# On the host, kind/scripts/quickstart.sh maps the name (kind/scripts/lib-hosts.sh).
 # ---------------------------------------------------------------------------
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
