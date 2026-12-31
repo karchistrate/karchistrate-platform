@@ -157,7 +157,12 @@ TARGET_REVISION="${ARGOCD_TARGET_REVISION:-}"
 
 echo "Environment : $ENVIRONMENT"
 echo "Chart       : $CHART (-f $VALUES_FILE ${VALUES_FILES[*]:1})"
-[[ -n "$TARGET_REVISION" ]] && echo "Branch      : $TARGET_REVISION (ARGOCD_TARGET_REVISION override)"
+if [[ -n "$TARGET_REVISION" ]]; then
+  echo "Branch      : $TARGET_REVISION (ARGOCD_TARGET_REVISION override)"
+  # A file, so that --check compares it too.
+  jq -n --arg revision "$TARGET_REVISION" '{global: {settings: {revision: $revision}}}' >"$TMP/revision.json"
+  VALUES_FILES+=("$TMP/revision.json")
+fi
 
 # A mistake in the selection or the settings stops here, before anything changes.
 "$REPO_ROOT/scripts/staging/render-apps.sh" sets "$ENVIRONMENT" "${VALUES_FILES[@]:1}" >"$TMP/sets.yaml"
@@ -261,9 +266,6 @@ for f in "${VALUES_FILES[@]}"; do HELM_ARGS+=(-f "$f"); done
 if [[ ${#CONFIGURATION[@]} -gt 0 ]]; then
   { echo "applicationSets:"; echo "  configuration:"; printf '    - "%s"\n' "${CONFIGURATION[@]}"; } >"$TMP/configuration.yaml"
   HELM_ARGS+=(-f "$TMP/configuration.yaml")
-fi
-if [[ -n "$TARGET_REVISION" ]]; then
-  HELM_ARGS+=(--set-string "global.settings.revision=$TARGET_REVISION")
 fi
 # On a cluster from before impersonation (docs/adr/0014): first map the projects that are in use to Argo CD's own
 # account. Helm would turn it on before it writes the mappings, and what syncs in between would fail.

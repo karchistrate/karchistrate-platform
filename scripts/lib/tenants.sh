@@ -41,9 +41,9 @@ tenants_unused() {
 tenants_left() {
   local there
   there="$(kubectl get namespaces -l "$TENANT_LABEL" -o json)" || return 1
-  jq -r --argjson tenants "$(_tenants "$1")" --arg label "$TENANT_LABEL" '
+  jq -r --argjson tenants "$(_tenants "$1")" --arg key "$TENANT_LABEL" '
     ($tenants | map({key: .metadata.name, value: [.spec.grants.namespaces.names[].name]}) | from_entries) as $documents
-    | [.items[] | {name: .metadata.name, tenant: .metadata.labels[$label]}] | group_by(.tenant)[]
+    | [.items[] | {name: .metadata.name, tenant: .metadata.labels[$key]}] | group_by(.tenant)[]
     | .[0].tenant as $tenant | map(.name) as $names
     | if $documents[$tenant] == null
       then "    the tenant \($tenant) has no document. It is still there, with its rights and its data: \($names | join(", "))"
@@ -72,7 +72,7 @@ tenants_credentials() {
     echo "==> Creating Argo CD's repository credential $secret for $url, only for the project tenant-$tenant..."
     if [[ "$url" == https://* ]]; then keys='{username: "git", password: $credential}'; else keys='{sshPrivateKey: ($credential + "\n")}'; fi
     # Through stdin: an argument of a command is visible to every user of this machine.
-    printf '%s' "$credential" | jq -Rs --arg name "$secret" --arg tenant "$tenant" --arg url "$url" --arg label "$TENANT_LABEL" '
+    printf '%s' "$credential" | jq -Rs --arg name "$secret" --arg tenant "$tenant" --arg url "$url" --arg key "$TENANT_LABEL" '
       . as $credential | {apiVersion: "v1", kind: "Secret", type: "Opaque",
         metadata: {name: $name, namespace: "argocd", labels: {"argocd.argoproj.io/secret-type": "repository", ($label): $tenant}},
         stringData: ({type: "git", url: $url, project: "tenant-\($tenant)"} + '"$keys"')}' \
