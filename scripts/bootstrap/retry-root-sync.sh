@@ -47,10 +47,12 @@ kubectl -n argocd patch applications.argoproj.io "$ROOT" --type merge -p '{"stat
 kubectl -n argocd annotate --overwrite applications.argoproj.io "$ROOT" argocd.argoproj.io/refresh=hard >/dev/null
 for ((i = 0; i < 24; i++)); do
   sleep 5
-  if [[ "$(root | jq -r '.status.operationState.operation.sync.revision // ""')" == "$newest" ]]; then
-    echo "    $ROOT now deploys ${newest:0:7}."
+  now="$(root | jq -r 'select(.status.operationState.phase == "Running") | .status.operationState.operation.sync.revision // ""')"
+  # It can be a commit before the newest one: Argo CD remembers for some minutes where a branch was.
+  if [[ -n "$now" && "$now" != "$deploying" ]]; then
+    echo "    $ROOT now deploys ${now:0:7}."
     exit
   fi
 done
-echo "Error: $ROOT has not started a sync with ${newest:0:7} yet: kubectl -n argocd get applications.argoproj.io $ROOT -o yaml" >&2
+echo "Error: $ROOT has not started a sync with another commit yet: kubectl -n argocd get applications.argoproj.io $ROOT -o yaml" >&2
 exit 1
