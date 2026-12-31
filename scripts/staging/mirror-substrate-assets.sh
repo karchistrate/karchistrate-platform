@@ -6,6 +6,12 @@
 # Usage:
 #   scripts/staging/mirror-substrate-assets.sh <dev|prod>
 #   DRY_RUN=1 scripts/staging/mirror-substrate-assets.sh dev   # plan only
+#   scripts/staging/mirror-substrate-assets.sh dev --check     # download what is in the
+#       bucket and compare its sha256 with the pins. Changes nothing
+#
+# The bucket is that of the installation in SETTINGS_FILE (docs/adr/0013), and the
+# sign-in has to be of its AWS account (scripts/aws/lib.sh). scripts/aws/up.sh creates
+# the bucket, and down.sh deletes it with its content: run this for every new cluster.
 #
 # The asset list is NOT duplicated here: it is the vendored chart's
 # gvisor-default SandboxConfig (infrastructure/charts/substrate, chart patch
@@ -38,9 +44,11 @@ TEMPLATE="templates/sandboxconfig-gvisor.yaml"
 DRY_RUN="${DRY_RUN:-0}"
 
 ENV_NAME="${1:-}"
-case "$ENV_NAME" in
-  dev|prod) ;;
-  *) echo "Usage: $0 <dev|prod>"; exit 2 ;;
+CHECK=""
+case "$ENV_NAME ${2:-}" in
+  "dev "|"prod ") ;;
+  "dev --check"|"prod --check") CHECK=1 ;;
+  *) echo "Usage: $0 <dev|prod> [--check]"; exit 2 ;;
 esac
 VALUES="$REPO_ROOT/infrastructure/environments/$ENV_NAME/substrate/substrate-values.yaml"
 
@@ -48,8 +56,17 @@ for bin in helm yq curl sha256sum; do
   command -v "$bin" >/dev/null 2>&1 || { echo "Error: $bin is required."; exit 1; }
 done
 if [[ "$DRY_RUN" != "1" ]]; then
-  command -v aws >/dev/null 2>&1 || { echo "Error: aws CLI is required."; exit 1; }
+  # shellcheck source=SCRIPTDIR/../aws/lib.sh
+  source "$REPO_ROOT/scripts/aws/lib.sh" "$ENV_NAME"
+else
+  export SETTINGS_ENVIRONMENT="$ENV_NAME"
+  # shellcheck source=SCRIPTDIR/../lib/settings.sh
+  source "$REPO_ROOT/scripts/lib/settings.sh"
 fi
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+fill "$VALUES" >"$WORK/values.yaml"
 
 render() {
   # $@: extra helm args. Prints "<url> <sha256>" per asset, in document order.
@@ -58,15 +75,13 @@ render() {
 }
 
 mapfile -t SOURCES < <(render)
-mapfile -t TARGETS < <(render -f "$VALUES")
+mapfile -t TARGETS < <(render -f "$WORK/values.yaml")
 
 [[ "${#SOURCES[@]}" -gt 0 ]] || { echo "Error: no assets rendered from $CHART/$TEMPLATE"; exit 1; }
 [[ "${#SOURCES[@]}" -eq "${#TARGETS[@]}" ]] || { echo "Error: source/target asset counts differ"; exit 1; }
 
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
-
-echo "Mirroring ${#SOURCES[@]} substrate sandbox asset(s) for $ENV_NAME"
+if [[ -n "$CHECK" ]]; then what=Checking; else what=Mirroring; fi
+echo "$what ${#SOURCES[@]} substrate sandbox asset(s) for $ENV_NAME"
 rc=0
 for i in "${!SOURCES[@]}"; do
   read -r src src_sha <<<"${SOURCES[$i]}"
@@ -88,6 +103,12 @@ for i in "${!SOURCES[@]}"; do
 
   if [[ "$DRY_RUN" == "1" ]]; then
     echo "  ~ $src_https -> $dst (sha256 $src_sha) [dry run]"
+    continue
+  fi
+
+  if [[ -n "$CHECK" ]]; then
+    got="$(aws s3 cp --only-show-errors "$dst" - | sha256sum | cut -d' ' -f1)" || got="not there"
+    if [[ "$got" == "$src_sha" ]]; then echo "  ok $dst (sha256 $got)"; else echo "::error::$dst: sha256 $got, pinned $src_sha"; rc=1; fi
     continue
   fi
 

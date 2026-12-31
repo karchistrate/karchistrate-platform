@@ -1,0 +1,40 @@
+# ---------------------------------------------------------------------------
+# The public certificate of dev's gateway: Let's Encrypt, DNS-01 through Route 53.
+# Applied by scripts/aws/deploy-prereqs.sh, not by Argo CD: a Certificate that is still
+# waiting would hold up the cert-manager tier, and with it everything else.
+#
+# No credentials here: cert-manager's ServiceAccount has an IAM role (EKS Pod Identity)
+# that may only write the TXT record _acme-challenge.<domain>.
+# ---------------------------------------------------------------------------
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-dns01-route53
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-dns01-route53-account
+    solvers:
+      - dns01:
+          route53:
+            region: ${settings.aws.region}
+            hostedZoneID: ${settings.aws.hostedZoneId}
+        selector:
+          dnsZones:
+            - ${settings.domain}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: platform-tls
+  namespace: kgateway-system
+spec:
+  secretName: platform-tls
+  # Every product of dev is one label below the domain.
+  dnsNames:
+    - "*.${settings.domain}"
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: letsencrypt-dns01-route53

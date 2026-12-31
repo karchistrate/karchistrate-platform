@@ -258,6 +258,8 @@ creates a `platform` realm with a confidential `argocd` client and an
 (`g, argocd-admins, role:admin`, `g, argocd-viewers, role:readonly`, no
 default role) and the client secret live in
 [environments/kind/bootstrap/values.yaml](../../infrastructure/environments/kind/bootstrap/values.yaml).
+The secret itself is generated: on kind by `deploy-keycloak.sh`, in dev and prod by `seed-aws-secrets.sh` in AWS Secrets
+Manager, from where External Secrets writes it to `argocd/argocd-oidc-client` and `keycloak/keycloak-realm-seed`.
 
 > **The one exception.** Because we use Keycloak to protect Argo CD, keeping that
 > break-glass local account is **mandatory**, not optional.

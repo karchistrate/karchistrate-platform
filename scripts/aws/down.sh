@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
 # Destroy the AWS substrate of an environment, with everything in the cluster, and look for what is left.
-# The DNS zone and the bucket with Terraform's state stay.
+# The DNS zone, the bucket with Terraform's state and the products' secrets in AWS Secrets Manager stay.
 #
 # Usage:
 #   export SETTINGS_FILE=../karchistrate-configuration/dev/settings.yaml
 #   scripts/aws/down.sh [dev]                    # show what goes, ask, and destroy it (about 15 minutes)
 #   scripts/aws/down.sh [dev] --yes              # without the question
 #   scripts/aws/down.sh [dev] --delete-volumes   # also the volumes that the cluster's products kept
+#   scripts/aws/down.sh [dev] --delete-secrets   # also the secrets, at once and for good, with your OpenAI key in them
 #
-#   1. deletes the load balancers that controllers in the cluster made. Terraform doesn't know them, and they
-#      block the deletion of the network
+#   1. deletes what controllers in the cluster made: the Gateways, with their load balancers and the security
+#      groups of those, and the DNS records. Terraform doesn't know them, and they block the deletion of the network.
+#      The certificate needs nothing: it exists only in the cluster and in the copy on your computer
 #   2. terraform destroy. If something in the network blocks it, removes that and tries once more
 #   3. volumes: most products keep theirs (reclaimPolicy Retain), so they outlive the cluster. They are listed,
 #      and deleted only with --delete-volumes: this is the products' data
@@ -19,10 +21,10 @@
 # dev only: prod's buckets refuse to be deleted while they have data.
 # ---------------------------------------------------------------------------
 set -euo pipefail
-ENVIRONMENT=dev YES="" DELETE_VOLUMES=""
+ENVIRONMENT=dev YES="" DELETE_VOLUMES="" DELETE_SECRETS=""
 for arg in "$@"; do
   case "$arg" in
-    --yes) YES=1 ;; --delete-volumes) DELETE_VOLUMES=1 ;;
+    --yes) YES=1 ;; --delete-volumes) DELETE_VOLUMES=1 ;; --delete-secrets) DELETE_SECRETS=1 ;;
     -*) sed -n '/^# Usage:/,/^# ----/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2 ;;
     *) ENVIRONMENT="$arg" ;;
   esac
@@ -41,7 +43,10 @@ grep -E '^(Plan:|No changes)' "$TMP/plan.log" || true
 # The zone is a data source. If that ever changes, stop here.
 ! tf show -json "$TMP/plan" | jq -e '[.resource_changes[]? | select(.type | startswith("aws_route53_"))] | length > 0' >/dev/null \
   || die "this would delete DNS resources"
-confirm "Destroy the cluster $NAME with all its data?"
+question="Destroy the cluster $NAME with all its data?"
+[[ -z "$DELETE_SECRETS" ]] || question="Destroy the cluster $NAME with all its data, and the secrets $NAME/* for good?"
+confirm "$question"
+ZONE="$(zone_id)"
 VPC="$(tf output -raw vpc_id 2>/dev/null)" || VPC=""
 [[ "$VPC" == vpc-* ]] || VPC=""
 
@@ -50,8 +55,14 @@ load_balancers() {
   aws elb describe-load-balancers --query "LoadBalancerDescriptions[?VPCId=='$VPC'].LoadBalancerName" --output text
 }
 
+# The load balancer controller's own, two for each load balancer.
+load_balancer_groups() {
+  aws ec2 describe-security-groups --filters "Name=vpc-id,Values=$VPC" "Name=tag:elbv2.k8s.aws/cluster,Values=$NAME" \
+    --query 'SecurityGroups[].GroupId' --output text
+}
+
 if [[ -n "$VPC" ]] && aws eks describe-cluster --name "$NAME" >/dev/null 2>&1; then
-  step "Load balancers"
+  step "Gateways, load balancers and DNS records"
   aws eks update-kubeconfig --name "$NAME" --kubeconfig "$TMP/kubeconfig" >/dev/null
   k() { "$KUBECTL" --kubeconfig "$TMP/kubeconfig" "$@"; }
   if k version >/dev/null 2>&1; then
@@ -63,10 +74,12 @@ if [[ -n "$VPC" ]] && aws eks describe-cluster --name "$NAME" >/dev/null 2>&1; t
       k delete gateways.gateway.networking.k8s.io --all -A --wait=false
     fi
     k delete ingress --all -A --wait=false
-    k get service -A -o json | jq -r '.items[] | select(.spec.type == "LoadBalancer") | "\(.metadata.namespace) \(.metadata.name)"' \
-      | while read -r namespace name; do k -n "$namespace" delete service "$name" --wait=false </dev/null; done
-    for ((i = 0; i < 30; i++)); do
-      [[ -n "$(load_balancers | tr -d '[:space:]')" ]] || break
+    services() { k get service -A -o json | jq -r '.items[] | select(.spec.type == "LoadBalancer") | "\(.metadata.namespace) \(.metadata.name)"'; }
+    services | while read -r namespace name; do k -n "$namespace" delete service "$name" --ignore-not-found --wait=false </dev/null; done
+    # Their controllers have to finish before the cluster goes: the Services, what they made in AWS, and the records.
+    for ((i = 0; i < 36; i++)); do
+      waiting="$(services; load_balancers; load_balancer_groups; made_dns_records "$ZONE" | jq -r '.[].Name')"
+      [[ -n "${waiting//[[:space:]]/}" ]] || break
       sleep 10
     done
   else
@@ -75,6 +88,16 @@ if [[ -n "$VPC" ]] && aws eks describe-cluster --name "$NAME" >/dev/null 2>&1; t
   left="$(load_balancers)"
   [[ -z "${left//[[:space:]]/}" ]] || die "these load balancers are still there: $left"
   echo "none left"
+fi
+
+# What ExternalDNS didn't get to delete, e.g. because the cluster was already gone.
+records="$(made_dns_records "$ZONE")"
+if [[ "$records" != "[]" ]]; then
+  step "DNS records that the cluster left"
+  jq -r '.[] | "  \(.Name) \(.Type)"' <<<"$records"
+  jq '{Changes: map({Action: "DELETE", ResourceRecordSet: .})}' <<<"$records" >"$TMP/records.json"
+  aws route53 change-resource-record-sets --hosted-zone-id "$ZONE" --change-batch "file://$TMP/records.json" >/dev/null
+  echo "deleted"
 fi
 
 # What controllers in the cluster made and Terraform doesn't know: unused network interfaces and security groups.
@@ -115,6 +138,15 @@ if [[ -n "$volumes" ]]; then
   else
     echo "They cost money. To delete them: scripts/aws/down.sh $ENVIRONMENT --delete-volumes"
   fi
+fi
+
+secrets="$(aws secretsmanager list-secrets --query "SecretList[?starts_with(Name, '$NAME/')].[Name]" --output text)"
+if [[ -n "$DELETE_SECRETS" && -n "$secrets" ]]; then
+  step "Secrets"
+  # Without the usual waiting time, which would block their names for the next cluster.
+  while read -r secret; do
+    aws secretsmanager delete-secret --secret-id "$secret" --force-delete-without-recovery >/dev/null </dev/null; echo "deleted $secret"
+  done <<<"$secrets"
 fi
 
 step "Leftovers"

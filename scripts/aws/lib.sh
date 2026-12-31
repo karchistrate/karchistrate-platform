@@ -58,6 +58,27 @@ products() {
     | yq ea -o json -I0 '[select(.kind == "ApplicationSet") | .metadata.name | sub("^'"$ENVIRONMENT"'-", "")]'
 }
 
+# The DNS zone of the domain, made by hand (D.0).
+zone_id() {
+  local id
+  id="$(aws route53 list-hosted-zones --output json \
+    | jq -r --arg name "$DOMAIN." '.HostedZones[] | select(.Name == $name and (.Config.PrivateZone | not)) | .Id')" || return 1
+  [[ "$id" == /hostedzone/* ]] || { echo "the zone $DOMAIN doesn't exist" >&2; return 1; }
+  echo "${id#/hostedzone/}"
+}
+
+# made_dns_records <zone>: the records in the zone that this installation's cluster made, as a JSON list: ExternalDNS's,
+# which a TXT record with our name marks as ours, and what an interrupted certificate order left.
+made_dns_records() {
+  aws route53 list-resource-record-sets --hosted-zone-id "$1" --output json | jq -c --arg owner "$NAME" --arg domain "$DOMAIN" '
+    .ResourceRecordSets as $all
+    | [$all[] | select(.Type == "TXT" and any(.ResourceRecords[]?.Value; test("external-dns/owner=" + $owner + "[,\"]")))] as $marks
+    | [$marks[].Name | sub("^(a|aaaa|cname)-"; "")] as $names
+    | $marks
+      + [$all[] | select((.Type | IN("A", "AAAA", "CNAME")) and (.Name | IN($names[])))]
+      + [$all[] | select(.Type == "TXT" and .Name == "_acme-challenge." + $domain + ".")]'
+}
+
 # confirm <question>: only "yes" continues, or --yes on the command line.
 confirm() {
   [[ -z "${YES:-}" ]] || return 0

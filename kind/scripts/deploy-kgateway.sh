@@ -18,9 +18,10 @@ else
 fi
 
 # --- Helm / version env vars ---
-KGATEWAY_VERSION="${KGATEWAY_VERSION:-v2.5.2}"
+# KGATEWAY_VERSION and GATEWAY_API_VERSION, the same as on EKS.
+# shellcheck source=SCRIPTDIR/../../scripts/lib/gateway-versions.sh
+. "$(cd "$(dirname "$0")" && pwd)/../../scripts/lib/gateway-versions.sh"
 KGATEWAY_NAMESPACE="kgateway-system"
-GATEWAY_API_VERSION="${GATEWAY_API_VERSION:-v1.4.1}"
 
 # --- TLS Certificate ---
 # The cert/key live OUT of the tree, so a private key is never written inside a

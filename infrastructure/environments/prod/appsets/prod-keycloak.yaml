@@ -62,6 +62,13 @@ spec:
             type: path
             path: infrastructure/environments/prod/keycloak/manifests
             directoryInclude: storage.yaml
+          # Argo CD's client secret, in the namespace argocd.
+          - name: prod-keycloak-argocd-client
+            namespace: argocd
+            wave: "0"
+            type: path
+            path: infrastructure/environments/prod/keycloak/manifests
+            directoryInclude: argocd-oidc-client.yaml
           # ---- DATA PLANE (scoped `keycloak-tenant` project) --------------
           - name: prod-keycloak-db-secrets
             namespace: keycloak

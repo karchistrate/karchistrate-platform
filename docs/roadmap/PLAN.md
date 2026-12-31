@@ -785,11 +785,11 @@ one and rendering dev in CI continuously. A short **proof of concept (1.0d)** th
 
 **Known gaps before dev can run (from `environments/dev/README.md` "Still placeholder"):**
 * The dev values pull from ECR, but `mirror-images.sh` has no ECR target yet (GHCR or ECR: D64). Substrate's gVisor assets must be
-  mirrored to S3 either way.
-* The Argo CD client secret is still a `change-me-*` value in the dev and prod bootstrap values (left over from 0.8c2).
-* kgateway, the Gateway API CRDs, the AWS Load Balancer Controller and ExternalDNS are out-of-band and not scripted.
+  mirrored to S3 either way. **Done in 1.0d3:** GHCR, and the assets by script.
+* The Argo CD client secret is still a `change-me-*` value in the dev and prod bootstrap values (left over from 0.8c2). **Done in 1.0d3.**
+* kgateway, the Gateway API CRDs, the AWS Load Balancer Controller and ExternalDNS are out-of-band and not scripted. **Done in 1.0d3.**
 * Placeholders: `*.dev.example.com`, account ID `111122223333`, bucket names.
-* The AWS SM secrets are a manual table (no seeding script).
+* The AWS SM secrets are a manual table (no seeding script). **Done in 1.0d3** for `products: [kagent]`.
 * **dev/prod CNPG databases have no backups configured yet.** This matters for §1.15.
 * `sync-keycloak-realm.sh` must be run by hand (fixed generally by Step 1.4a).
 * Kubernetes ≥ 1.37 is required on EKS (Substrate's floor).
@@ -2681,7 +2681,7 @@ deps: 1.0a · **required before 1.0d**
 |---|---|---|---|
 | **1.0d1** 🔒 Account | S · E, human-led | **First discuss with the owner: an existing AWS account, or a new one named `karchistrate` or similar (D65).** Then D.0, and the vCPU quota request: `terraform/TODO.md` asks for 24 + 6 vCPUs in dev, which a new account rarely has. Decide D64. **Can be done at any time**, and early is better: a quota request can take days. The settings part of D.0 waits for 1.0b. **Done (2026-12-30):** [handoffs/1.0d1.md](handoffs/1.0d1.md) | budget alert received, quota granted, `dev.karchistrate.dev` delegated |
 | **1.0d2** Terraform | L · R | D.1. First the inputs that `terraform/TODO.md` lists as unfixed, the region `us-east-2`, and Graviton node groups (D48). The DNS zone exists already and has to survive `destroy`. **Done (2026-12-30):** [handoffs/1.0d2.md](handoffs/1.0d2.md) | `apply`, a node test, and a clean `destroy`, both by script |
-| **1.0d3** Prerequisites | L · R | D.2–D.4: gateway, load balancer, DNS, certificates, images and gVisor assets, secrets. Also the Argo CD client secret from Secrets Manager (left over from 0.8c2) | every script ran against the cluster; no `change-me-*` value is used |
+| **1.0d3** Prerequisites | L · R | D.2–D.4: gateway, load balancer, DNS, certificates, images and gVisor assets, secrets. Also the Argo CD client secret from Secrets Manager (left over from 0.8c2). **Done (2026-12-30):** [handoffs/1.0d3.md](handoffs/1.0d3.md) | every script ran against the cluster; no `change-me-*` value is used |
 | **1.0d4** Bring-up | L · R | D.5 for the core, then the other tiers | see *Done when* |
 | **1.0d5** Teardown | S · E | record the evidence (screenshots, versions, application list), `destroy`, look for leftovers, compare the cost | nothing left that costs money |
 
@@ -2987,6 +2987,8 @@ add **kind → dev promotion**. prod stays design-only (D5) until you decide oth
 **D.2 Out-of-band cluster prerequisites** · M · E · deps: D.1
 * kgateway + Gateway API CRDs, AWS Load Balancer Controller, ExternalDNS (scoped to `dev.karchistrate.dev`). Script them as the
   dev analog of `kind/scripts/deploy-kgateway.sh`.
+* **Result (2026-12-30, in 1.0d3):** [handoffs/1.0d3.md](handoffs/1.0d3.md). `scripts/aws/deploy-prereqs.sh`, with a Let's Encrypt
+  certificate (D66), and `prereqs-test.sh`.
 
 **D.3 Images & assets** · M · E · deps: D.1, 0.6, D64
 * **With GHCR ★:** the nodes pull the public multi-arch images that kind uses; the settings (1.0b) name the registry.
@@ -2994,11 +2996,15 @@ add **kind → dev promotion**. prod stays design-only (D5) until you decide oth
 * **With ECR:** add an ECR target to `mirror-images.sh` and `build-images.sh` (multi-arch), and
   credential-provider ECR pulls for atelet.
 * Either way: `mirror-substrate-assets.sh dev`, because atelet reads its gVisor files from S3.
+* **Result (2026-12-30, in 1.0d3):** the script takes the installation's settings, and `--check` verifies the bucket. `down.sh` deletes the
+  bucket, so it runs again for every cluster.
 
 **D.4 Secrets seeding** · S · E · deps: D.1
 * `scripts/bootstrap/seed-aws-secrets.sh dev` creates the AWS SM entries from the table in
   `environments/dev/README.md` (values from your password manager or `openssl rand`). It's idempotent and never
   prints values.
+* **Result (2026-12-30, in 1.0d3):** it reads from the ExternalSecrets which keys the products need, and asks for the OpenAI key. It knows
+  the keys of `products: [kagent]`; the others are added with their products. The secrets stay between clusters (D67).
 
 **D.5 Platform bring-up, tier by tier** · L · R · deps: D.2–D.4
 * `deploy-argo-cd.sh dev` with a **slim include list** first: shared-infra, cert-manager, postgres, keycloak, substrate,
@@ -3323,6 +3329,8 @@ decide:** D8, D10 and D11, in 1.1 and 1.3. D64 and D65 were decided in 1.0d1.
 | D59 | Third repo for the product | private `karchistrate-autonomous`, created at 7.0 ★ / now / keep karchistrate-workloads private instead | ★ §3.5, confirmed by the owner (2026-12-24); the workloads building blocks are empty today, so the cut costs nothing |
 | D64 | Registry for dev EKS | GHCR, as on kind ★ / ECR mirror | ★ for 1.0d (owner, 2026-12-30): nothing to copy, and the images are public. ECR brings pulls inside AWS and no dependency on GitHub; look at it again in Phase D |
 | D65 | AWS account for the proof of concept | a new, dedicated account, named `karchistrate` or similar ★ / an existing account of the owner / a new member account in an organization of the owner's existing account | the third (owner, 2026-12-30): the account `karchistrate` has its own costs, limits and leftovers and can be closed, without a second sign-up. IAM Identity Center needs an organization anyway. Region: `us-east-2` |
+| D66 | Public certificate of dev's gateway | Let's Encrypt, with cert-manager and DNS-01 over Route 53 ★ / ACM | ★ (owner, 2026-12-30): TLS ends at kgateway, as on kind, and passthrough on 443 stays possible. An ACM certificate works only on the load balancer. Let's Encrypt gives out 5 identical certificates a week, so the certificate is saved on the workstation and used again |
+| D67 | dev's secrets between clusters | stay in AWS Secrets Manager ★ / deleted with every `down.sh` / the free Parameter Store | ★ (owner, 2026-12-30), also after 1.0d5: $0.40 a month each (list price), and the OpenAI key is typed once. `down.sh --delete-secrets` deletes them. Parameter Store would need another store in External Secrets and another IAM policy |
 
 ---
 
@@ -3426,10 +3434,12 @@ decide:** D8, D10 and D11, in 1.1 and 1.3. D64 and D65 were decided in 1.0d1.
 | 1.0c | **done** (2026-12-30) | branch `se3/1.0c-profiles` in both repos; part 3 of the combined step 1.0a–1.0c. `products: [kagent]` or a profile deploys products with everything they need, `quickstart.sh up kagent` too. `kind-integrations` is dissolved. dev and prod take only committed settings, and `deploy-argo-cd.sh <env> --check` compares a cluster with them. The weekly fresh run builds the profile `light`. On a local cluster: the move from part 2 kept every pod, and a fresh cluster with kagent alone got exactly 8 products and passed the 7 suites that fit. On the Mac: the cluster rebuilt from this branch in 20 minutes, 6 databases restored, 163/163 Synced/Healthy, 14 of 14 suites (565 ok, 0 failed, 2 skipped; the 30-minute wait of the approval gate left out). See [handoffs/1.0c.md](handoffs/1.0c.md). |
 | 1.0d1 | done (2026-12-30) | branch `se3/1.0d1-aws-account`. The member account `karchistrate` with a budget whose alerts go to the owner (a test alert arrived from the management account), sign-in through IAM Identity Center without access keys, 32 On-Demand vCPUs in `us-east-2`, `dev.karchistrate.dev` delegated to Route 53, and dev's real settings in the private repo `karchistrate/karchistrate-configuration`. D64: GHCR. D65: a new member account. Nothing was applied with Terraform. See [handoffs/1.0d1.md](handoffs/1.0d1.md). |
 | 1.0d2 | done (2026-12-30) | branch `se3/1.0d2-terraform` in karchistrate-platform and karchistrate-configuration. `scripts/aws/`: `up.sh`, `node-test.sh`, `down.sh`, `leftovers.sh`. EKS 1.37 with 3 Graviton nodes came up by script, passed the node test (also the certificate APIs that Substrate needs), and was destroyed by script. Nothing that costs money is left except the DNS zone and the state bucket. Open: one `up.sh` from nothing with the admin access entry, which came with a second apply. See [handoffs/1.0d2.md](handoffs/1.0d2.md). |
-| 1.0d3 – 1.0d5 | not started | proof of concept on AWS EKS; before 1.1 (owner, 2026-12-29). Next: 1.0d3, prerequisites |
+| 1.0d3 | done (2026-12-30) | branch `se3/1.0d3-prerequisites` in karchistrate-platform and karchistrate-configuration. `deploy-prereqs.sh` (kgateway, AWS Load Balancer Controller, ExternalDNS, Let's Encrypt certificate, public gateway), `prereqs-test.sh`, `seed-aws-secrets.sh`, and the Argo CD client secret from Secrets Manager; CI rejects `change-me` in every environment. One `up.sh` from nothing, every script twice on EKS, a test app reachable over HTTPS, and a clean `down.sh` with a Gateway in the cluster. See [handoffs/1.0d3.md](handoffs/1.0d3.md). |
+| 1.0d4 – 1.0d5 | not started | proof of concept on AWS EKS; before 1.1 (owner, 2026-12-29). Next: 1.0d4, bring-up |
 | 1.1 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
-| D.2 – D.5 | not started | built in 1.0d, run again after the kind MVP |
+| D.2 – D.4 | built (2026-12-30) | in 1.0d3; run again after the kind MVP |
+| D.5 | not started | built in 1.0d4, runs again after the kind MVP |
 | D.6 – D.8 | not started | after the kind MVP |
 | S.0 – S.7 | not started | SaaS customer tenancy (added 2026-12-13); after Phase D, prod EKS and 11.4 |

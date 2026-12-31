@@ -88,7 +88,7 @@ what is still **placeholder, unverified, or not built yet**.
       ~6× control-plane price). Clusters are not applied yet, so no stepped upgrade is
       needed; on a LIVE cluster EKS upgrades one minor at a time (1.31 → 1.32 → 1.33 → 1.34).
 - [ ] Prod `public_access_cidrs = ["0.0.0.0/0"]` → admin/VPN CIDRs (or private-only endpoint).
-- [x] AWS Load Balancer Controller IAM policy → the official one of v3.8.0 (1.0d2). 1.0d3 installs the chart of that release.
+- [x] AWS Load Balancer Controller IAM policy → the official one of v3.8.0 (1.0d2). `scripts/aws/deploy-prereqs.sh` installs the chart of that release (1.0d3).
 - [x] ExternalDNS policy → only the zone of the domain (1.0d2).
 - [x] Graviton node groups (D48), and `opensearch` and `spark` only with their product (1.0d2).
 - [ ] `grafana_role_group_ids` in each env root → Identity Center group IDs (ADMIN/EDITOR/VIEWER).
@@ -112,12 +112,15 @@ what is still **placeholder, unverified, or not built yet**.
 ## 4. In-cluster prerequisites not yet delivered (IAM roles exist, workloads do not)
 
 - [ ] Mirror images into ECR (`scripts/staging/mirror-images.sh` needs an ECR target).
-- [ ] kgateway + Gateway API CRDs (EKS analog of `kind/scripts/deploy-kgateway.sh`).
-- [ ] AWS Load Balancer Controller (SA `kube-system/aws-load-balancer-controller`).
-- [ ] ExternalDNS (SA `external-dns/external-dns`) — or the EKS `external-dns` community add-on.
+- [x] kgateway + Gateway API CRDs: `scripts/aws/deploy-prereqs.sh` (1.0d3), like the next two and the certificate.
+- [x] AWS Load Balancer Controller (SA `kube-system/aws-load-balancer-controller`).
+- [x] ExternalDNS (SA `external-dns/external-dns`).
 - [ ] Cluster Autoscaler (SA `kube-system/cluster-autoscaler`) — or replace with Karpenter.
-- [ ] cert-manager / ACM certificates for the gateway TLS listeners.
-- [ ] AWS Secrets Manager entries `karchistrate-<env>/{keycloak,kafka,kagent,agentgateway,argo-workflows,opensearch}`
+- [x] The gateway's certificate: Let's Encrypt with cert-manager (1.0d3; the owner chose it over ACM, whose certificates only work
+      on the load balancer, so TLS would end there and not at kgateway as on kind).
+- [ ] prod: `environments/prod/prereqs/` for `deploy-prereqs.sh`.
+- [x] AWS Secrets Manager entries for `products: [kagent]`: `scripts/bootstrap/seed-aws-secrets.sh` (1.0d3).
+- [ ] The other products' entries: add their keys to `kind_of()` in that script. `karchistrate-<env>/{kafka,argo-workflows,opensearch,…}`
       (`opensearch`: `admin-password`, `kibanaserver-password`, `dashboards-oidc-client-secret`,
       `dashboards-cookie-password`, `llm-gateway-api-key`, `data-prepper-oidc-client-secret` — see
       environments/<env>/opensearch/manifests/external-secrets.yaml).
@@ -138,7 +141,7 @@ what is still **placeholder, unverified, or not built yet**.
 - [ ] Cluster Autoscaler + the multi-AZ `opensearch` node group: scaling a single ASG across AZs can
       pick the wrong AZ for an AZ-bound EBS volume. Keep `min_size` = 3 (one node per AZ) or split the
       group per AZ (`balance-similar-node-groups`) before enabling scale-up for it.
-- [ ] Argo CD OIDC client secret seeded into `argocd-secret`, then `scripts/bootstrap/deploy-argo-cd.sh <env>`.
+- [x] Argo CD OIDC client secret: from AWS Secrets Manager through External Secrets (1.0d3).
 
 ## 5. GitOps placeholders (`infrastructure/environments/{dev,prod}`)
 
@@ -163,7 +166,6 @@ Already present: VPC (`modules/vpc`), EKS (incl. node-group taints), ECR (`modul
 Identity roles, S3 buckets for Argo Workflows artifacts and OpenSearch snapshots, AMP/AMG.
 
 - [x] **Route53** zone: made by hand, and Terraform only reads it, so `destroy` keeps it (1.0d2).
-- [ ] **ACM** certificates (DNS-validated) for the gateway hostnames, or cert-manager (1.0d3).
 - [ ] **S3** buckets: CloudNativePG backups (Barman → S3 + Pod Identity role), Velero cluster backups,
       access logs. Add versioning + lifecycle rules to the Argo Workflows artifact bucket.
 - [ ] **ECS** — decide the use case (if this meant **ECR**, it already exists in `modules/ecr`).

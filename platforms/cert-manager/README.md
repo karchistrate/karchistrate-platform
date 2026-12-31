@@ -28,7 +28,7 @@ Legend: ✅ implemented · 🧪 verified on a throwaway kind cluster · 📦 del
 | Platform internal CA (`platform-internal-ca`, ECDSA P-256, 10y) | 🧪 | 📦 | 📦 | in-cluster self-signed root (internal trust domain) |
 | CA bundle distribution (`Bundle platform-ca-bundle`) | 🧪 | 📦 | 📦 | synced to labelled namespaces |
 | Argo CD health for `Bundle` (Lua) | ✅ | ✅ | ✅ | Certificates/Issuers use Argo CD built-ins |
-| ACME (Let's Encrypt) DNS-01 for the public gateway cert | ✅ | ⏸ | ⏸ | kind: Cloudflare DNS-01, script-applied ([public-tls.yaml](../../kind/scripts/public-tls.yaml)); dev/prod: ACM or Route53 DNS-01 (terraform/TODO.md) |
+| ACME (Let's Encrypt) DNS-01 for the public gateway cert | ✅ | ✅ | ⏸ | script-applied. kind: Cloudflare ([public-tls.yaml](../../kind/scripts/public-tls.yaml)); dev: Route 53 ([public-tls.yaml](../../infrastructure/environments/dev/prereqs/public-tls.yaml), `scripts/aws/deploy-prereqs.sh`); prod: the same, not set up yet |
 | **Deferred**: CA private key in an external KMS/Vault issuer (e.g. AWS Private CA issuer) | ⏸ | ⏸ | ⏸ | prod hardening |
 | Metrics scraping | ✅ | 📦 | 📦 | the monitoring tier owns the `cert-manager` ServiceMonitor (`<env>/monitoring/manifests/servicemonitors.yaml`, HTTP :9402, no auth) — cert-manager syncs before the Prometheus Operator CRDs exist, so its chart ServiceMonitor stays off |
 
@@ -56,9 +56,10 @@ ApplicationSets). Following the
 ECR images (node IAM role pull auth, no `imagePullSecrets`); HA — 2 replicas of
 controller/webhook/cainjector/trust-manager with PodDisruptionBudgets
 (`minAvailable: 1`) and a soft zone spread; root CN `karchistrate-<env>-platform-internal-ca`.
-cert-manager calls no AWS API, so there is **no Terraform/Pod Identity** change
-beyond its ECR repositories. The root stays an in-cluster self-signed CA (an
-internal trust domain — public hostnames use ACM/CA-signed certs at the
+For the gateway's Let's Encrypt certificate it has a Pod Identity role that may only write the TXT record
+`_acme-challenge.<domain>`. `scripts/aws/deploy-prereqs.sh` installs cert-manager before Argo CD does, from the same chart and
+values and with Argo CD's field manager, so Argo CD takes it over. The root stays an in-cluster self-signed CA (an
+internal trust domain; public hostnames use the Let's Encrypt certificate at the
 gateway); back up Secret `platform-internal-ca` (losing it re-issues every leaf),
 or swap the ClusterIssuer for an AWS Private CA issuer later (deferred row above).
 

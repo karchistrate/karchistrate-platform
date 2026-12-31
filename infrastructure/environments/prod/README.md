@@ -74,7 +74,7 @@ Because ESO uses one **ClusterSecretStore**, prod drops all the per-namespace
 
    | Secret name | JSON keys |
    | --- | --- |
-   | `karchistrate-prod/keycloak` | `db-username`, `db-password`, `db-superuser-username`, `db-superuser-password`, `admin-username`, `admin-password`, `operator-client-id`, `operator-client-secret` |
+   | `karchistrate-prod/keycloak` | `db-username`, `db-password`, `db-superuser-username`, `db-superuser-password`, `admin-username`, `admin-password`, `operator-client-id`, `operator-client-secret`, `argocd-oidc-client-secret` (item 5) |
    | `karchistrate-prod/kafka` | `client-secret` |
    | `karchistrate-prod/kagent` | `OPENAI_API_KEY` (also injected by agentgateway's OpenAI LLM egress), `oidc-client-secret` (the `kagent` UI SSO client), `oidc-cookie-secret`, `KAGENT_DB_OWNER_PASSWORD` + `KAGENT_DB_READWRITE_PASSWORD` (kagent 1.0 DB logins; `openssl rand -hex 32`) |
    | `karchistrate-prod/substrate` | `SUBSTRATE_DB_OWNER_PASSWORD`, `SUBSTRATE_DB_READWRITE_PASSWORD` (`openssl rand -hex 32`; hex keeps the connection URLs valid). Substrate's CA pools / JWT keys are generated in-cluster, and its S3 bucket uses Pod Identity — nothing else to store |
@@ -91,10 +91,10 @@ Because ESO uses one **ClusterSecretStore**, prod drops all the per-namespace
    aws secretsmanager create-secret --name karchistrate-prod/kagent \
      --secret-string '{"OPENAI_API_KEY":"sk-...","oidc-client-secret":"...","oidc-cookie-secret":"..."}'
    ```
-5. **Argo CD OIDC client secret** — seed `oidc.keycloak.clientSecret` into
-   `argocd-secret` at bootstrap (from `karchistrate-prod/keycloak` or a dedicated entry),
-   matching the `argocd` client in `keycloak/manifests/realm-import.yaml`. The
-   placeholder in `bootstrap/values.yaml` must be replaced for real SSO.
+5. **Argo CD OIDC client secret:** the key `argocd-oidc-client-secret` of `karchistrate-prod/keycloak`. External Secrets
+   writes it to `argocd/argocd-oidc-client`, which Argo CD reads, and to `keycloak/keycloak-realm-seed`, which the realm
+   import takes it from. `scripts/bootstrap/seed-aws-secrets.sh prod` generates it, with the other keys of item 4 for
+   `products: [kagent]`.
 6. **Argo Workflows SSO + artifacts.** The UI logs in via the product-owned
    `argo-workflows` Keycloak client (`argo-workflows/manifests/keycloak-client.yaml`)
    at `https://workflows.example.com/argo-workflows`; admins need the
