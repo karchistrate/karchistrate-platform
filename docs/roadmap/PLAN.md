@@ -784,13 +784,11 @@ one and rendering dev in CI continuously. A short **proof of concept (1.0d)** th
   Identity, local vault ↔ AWS Secrets Manager), so workloads are configured the same way in both.
 
 **Known gaps before dev can run (from `environments/dev/README.md` "Still placeholder"):**
-* Terraform remote state isn't initialized, and nothing has been applied.
 * The dev values pull from ECR, but `mirror-images.sh` has no ECR target yet (GHCR or ECR: D64). Substrate's gVisor assets must be
   mirrored to S3 either way.
-* The Terraform node groups are x86 (`m6i`, `r6i`), not Graviton (D48).
 * The Argo CD client secret is still a `change-me-*` value in the dev and prod bootstrap values (left over from 0.8c2).
 * kgateway, the Gateway API CRDs, the AWS Load Balancer Controller and ExternalDNS are out-of-band and not scripted.
-* Placeholders: `*.dev.example.com`, account ID `111122223333`, the EKS OIDC issuer ID, bucket names.
+* Placeholders: `*.dev.example.com`, account ID `111122223333`, bucket names.
 * The AWS SM secrets are a manual table (no seeding script).
 * **dev/prod CNPG databases have no backups configured yet.** This matters for §1.15.
 * `sync-keycloak-realm.sh` must be run by hand (fixed generally by Step 1.4a).
@@ -2682,7 +2680,7 @@ deps: 1.0a · **required before 1.0d**
 | Session | Size | What | Ends with |
 |---|---|---|---|
 | **1.0d1** 🔒 Account | S · E, human-led | **First discuss with the owner: an existing AWS account, or a new one named `karchistrate` or similar (D65).** Then D.0, and the vCPU quota request: `terraform/TODO.md` asks for 24 + 6 vCPUs in dev, which a new account rarely has. Decide D64. **Can be done at any time**, and early is better: a quota request can take days. The settings part of D.0 waits for 1.0b. **Done (2026-12-30):** [handoffs/1.0d1.md](handoffs/1.0d1.md) | budget alert received, quota granted, `dev.karchistrate.dev` delegated |
-| **1.0d2** Terraform | L · R | D.1. First the inputs that `terraform/TODO.md` lists as unfixed, the region `us-east-2`, and Graviton node groups (D48). The DNS zone exists already and has to survive `destroy` | `apply`, a node test, and a clean `destroy`, both by script |
+| **1.0d2** Terraform | L · R | D.1. First the inputs that `terraform/TODO.md` lists as unfixed, the region `us-east-2`, and Graviton node groups (D48). The DNS zone exists already and has to survive `destroy`. **Done (2026-12-30):** [handoffs/1.0d2.md](handoffs/1.0d2.md) | `apply`, a node test, and a clean `destroy`, both by script |
 | **1.0d3** Prerequisites | L · R | D.2–D.4: gateway, load balancer, DNS, certificates, images and gVisor assets, secrets. Also the Argo CD client secret from Secrets Manager (left over from 0.8c2) | every script ran against the cluster; no `change-me-*` value is used |
 | **1.0d4** Bring-up | L · R | D.5 for the core, then the other tiers | see *Done when* |
 | **1.0d5** Teardown | S · E | record the evidence (screenshots, versions, application list), `destroy`, look for leftovers, compare the cost | nothing left that costs money |
@@ -2979,10 +2977,12 @@ add **kind → dev promotion**. prod stays design-only (D5) until you decide oth
 **D.1 Terraform substrate** · L · R · deps: D.0, 1.0b
 * Terraform reads the same settings and writes its outputs (role ARNs, buckets, registry) to the settings file of the installation (ADR 0013), in the private
   configuration repo. They are reviewed and committed there before `deploy-argo-cd.sh` reads them with `SETTINGS_FILE`. A new output needs a new key in `infrastructure/bootstrap/values.schema.json`.
-* Initialize remote state (the `global/remote-state` S3 bucket and lock table, with the `karchistrate-` prefix from 0.3a).
+* Initialize remote state (the `global/remote-state` S3 bucket).
 * `terraform apply` dev: VPC, EKS ≥ 1.37, node groups (**Graviton arm64 ★**, D48), Pod Identity roles, buckets, and
   ECR repos if D64 chooses ECR.
 * Script `apply`/`destroy` for on-demand use.
+* **Result (2026-12-30, in 1.0d2):** [handoffs/1.0d2.md](handoffs/1.0d2.md). `scripts/aws/up.sh`, `node-test.sh`, `down.sh` and `leftovers.sh`. Only
+  three outputs go to the settings file: the DNS zone, the VPC and the OIDC issuer. Role ARNs and buckets follow from the name prefix.
 
 **D.2 Out-of-band cluster prerequisites** · M · E · deps: D.1
 * kgateway + Gateway API CRDs, AWS Load Balancer Controller, ExternalDNS (scoped to `dev.karchistrate.dev`). Script them as the
@@ -3425,9 +3425,11 @@ decide:** D8, D10 and D11, in 1.1 and 1.3. D64 and D65 were decided in 1.0d1.
 | 1.0b | **done** (2026-12-30), with one open point | branch `se3/1.0b-central-settings`; part 2 of the combined step 1.0a–1.0c. All 18 products take their settings from one file, one commit each with an identical render on kind, and declare what they need. Scripts use the same file. Kafka is in wave 3, Cruise Control's switch survives a merge, and kind needs 2.6 GiB less (measured). CI checks names, needs and a made-up installation. On a local cluster under another domain and prefix: 8 products (kagent and what it needs), 64 Applications Synced/Healthy, sign-in with Keycloak on Argo CD and kagent. The suites passed on the Mac (see 1.0c). **Open:** the other nine products on a cluster under another domain. See [handoffs/1.0b.md](handoffs/1.0b.md). |
 | 1.0c | **done** (2026-12-30) | branch `se3/1.0c-profiles` in both repos; part 3 of the combined step 1.0a–1.0c. `products: [kagent]` or a profile deploys products with everything they need, `quickstart.sh up kagent` too. `kind-integrations` is dissolved. dev and prod take only committed settings, and `deploy-argo-cd.sh <env> --check` compares a cluster with them. The weekly fresh run builds the profile `light`. On a local cluster: the move from part 2 kept every pod, and a fresh cluster with kagent alone got exactly 8 products and passed the 7 suites that fit. On the Mac: the cluster rebuilt from this branch in 20 minutes, 6 databases restored, 163/163 Synced/Healthy, 14 of 14 suites (565 ok, 0 failed, 2 skipped; the 30-minute wait of the approval gate left out). See [handoffs/1.0c.md](handoffs/1.0c.md). |
 | 1.0d1 | done (2026-12-30) | branch `se3/1.0d1-aws-account`. The member account `karchistrate` with a budget whose alerts go to the owner (a test alert arrived from the management account), sign-in through IAM Identity Center without access keys, 32 On-Demand vCPUs in `us-east-2`, `dev.karchistrate.dev` delegated to Route 53, and dev's real settings in the private repo `karchistrate/karchistrate-configuration`. D64: GHCR. D65: a new member account. Nothing was applied with Terraform. See [handoffs/1.0d1.md](handoffs/1.0d1.md). |
-| 1.0d2 – 1.0d5 | not started | proof of concept on AWS EKS; after 1.0c and before 1.1 (owner, 2026-12-29). Next: 1.0d2, Terraform |
+| 1.0d2 | done (2026-12-30) | branch `se3/1.0d2-terraform` in karchistrate-platform and karchistrate-configuration. `scripts/aws/`: `up.sh`, `node-test.sh`, `down.sh`, `leftovers.sh`. EKS 1.37 with 3 Graviton nodes came up by script, passed the node test (also the certificate APIs that Substrate needs), and was destroyed by script. Nothing that costs money is left except the DNS zone and the state bucket. Open: one `up.sh` from nothing with the admin access entry, which came with a second apply. See [handoffs/1.0d2.md](handoffs/1.0d2.md). |
+| 1.0d3 – 1.0d5 | not started | proof of concept on AWS EKS; before 1.1 (owner, 2026-12-29). Next: 1.0d3, prerequisites |
 | 1.1 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
-| D.1 – D.5 | not started | built in 1.0d, run again after the kind MVP |
+| D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
+| D.2 – D.5 | not started | built in 1.0d, run again after the kind MVP |
 | D.6 – D.8 | not started | after the kind MVP |
 | S.0 – S.7 | not started | SaaS customer tenancy (added 2026-12-13); after Phase D, prod EKS and 11.4 |

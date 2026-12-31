@@ -66,7 +66,7 @@ Terraform, validated offline: `validate-helm.sh`, CRD schemas, kustomize,
 | REST authn: **mTLS client certificate** (`clientcert`) | 🧪 | 📦 | 📦 | 1 | `CN=opensearch-config` → `all_access` verified |
 | REST authn: **Keycloak JWT** (client-credentials M2M) | 🧪 | 📦 | 📦 | 1 | verified on the kind cluster with a client-credentials service account |
 | REST authn: **Substrate Actor JWT** (`openid_substrate_actor_auth_domain`, kagent agents) | 📦 | 📦 | 📦 | 2 | CRs schema-validated; live test pending (§7) |
-| REST authn: **Kubernetes ServiceAccount JWT** (audience `opensearch`) | 🧪 | 📦 | 📦 | 1 | wrong audience → 401 verified; dev/prod: EKS OIDC issuer (placeholder id until `terraform output cluster_oidc_issuer_url`) |
+| REST authn: **Kubernetes ServiceAccount JWT** (audience `opensearch`) | 🧪 | 📦 | 📦 | 1 | wrong audience → 401 verified; dev/prod: EKS OIDC issuer, the setting `aws.oidcIssuer` |
 | Identity-driven RBAC (realm roles → backend roles → OpenSearch roles) | ✅ | ✅ realm | ✅ realm | 1 | `platform_rag_read` / `platform_rag_write` |
 | Security **audit logging** (`security-auditlog-*`) | 🧪 | 📦 | 📦 | 1 | |
 | **ISM** retention (`platform-audit-retention`, kind 3d) | 🧪 | 📦 14d | 📦 90d | 1 | attaches to existing indices too |
@@ -490,7 +490,7 @@ AZ always has a node.
 | `repository-s3` with EKS Pod Identity credentials | **researched, wired, pending on EKS**: OpenSearch's `S3Service` (no keystore keys, no IRSA settings) uses the SDK `ContainerCredentialsProvider` whenever `AWS_CONTAINER_CREDENTIALS_FULL_URI` is set — exactly what the Pod Identity agent injects — so Terraform binds `opensearch/opensearch` via Pod Identity. Open: the plugin's security policy grants no explicit read on the token file (`/var/run/secrets/pods.eks.amazonaws.com/...`); confirm with `POST _snapshot/platform-s3/_verify` on the first EKS run. Fallback: IRSA (the OIDC provider already exists, `enable_irsa`) — role trusting `system:serviceaccount:opensearch:opensearch`, `s3.client.default.role_arn` + `identity_token_file` pointing at a projected token mounted under the OpenSearch config dir |
 | EKS AL2023 default `vm.max_map_count` | **resolved**: the EKS AL2023 AMI's `/etc/sysctl.conf` sets `vm.max_map_count=524288` (awslabs/amazon-eks-ami); Terraform pins `ami_type = AL2023_x86_64_STANDARD`, so `setVMMaxMapCount: false` |
 | Bootstrap PVC uses the cluster DEFAULT StorageClass | **resolved** (dev/prod): `cluster.bootstrap.storageClass: opensearch-gp3-ephemeral` (Delete; EKS has no default class) |
-| EKS OIDC issuer in `securityconfig.yaml` (`openid_kubernetes_auth_domain`) | placeholder id `EXAMPLED539D4633E53DE1B71EXAMPLE` until `terraform output cluster_oidc_issuer_url`; JWKS fetched over public TLS with the JVM default trust store — verify a projected SA token (aud `opensearch`) → 200 on the first EKS run |
+| EKS OIDC issuer in `securityconfig.yaml` (`openid_kubernetes_auth_domain`) | the setting `aws.oidcIssuer`, written by `scripts/aws/up.sh`; JWKS fetched over public TLS with the JVM default trust store — verify a projected SA token (aud `opensearch`) → 200 on the first EKS run |
 | Zone awareness (`general.nodeAttributes` init container; the operator binds its `opensearch-node-attributes` ClusterRole to the cluster SA) | pending (EKS): `GET _cat/nodeattrs?v` must list `zone` for every node |
 | SM policy `platform-daily-snapshots` convergence on a real node | pending: the fake-server tests (`config-job/tests`, dev + prod payloads) converge; if a real 3.9 node echoes extra `snapshot_config` defaults the Job would report `update` each run (harmless — then declare them in `50-*`) |
 | Phase 3 end-to-end on EKS | pending — validated offline only: `validate-helm.sh kind dev prod`, CRD-schema checks of every new CR, kustomize builds, `terraform validate` (dev + prod) and a mocked `terraform test` of the node-group taints |
@@ -609,11 +609,9 @@ Full environment runbook: [environments/dev/README.md](../../infrastructure/envi
 #    karchistrate-<env>-opensearch-snapshots + Pod Identity role (opensearch/opensearch),
 #    and the ECR repos (cert-manager-*, trust-manager, opensearch*, data-prepper,
 #    busybox, python).
-terraform apply
-terraform output cluster_oidc_issuer_url
-# 2. Replace the EKS OIDC placeholder (EXAMPLED539D4633E53DE1B71EXAMPLE) in
-#    environments/<env>/opensearch/manifests/security/securityconfig.yaml with that URL
-#    (required_issuer + jwks_uri = <issuer>/keys), and 111122223333 with the account id.
+scripts/aws/up.sh <env>
+# 2. up.sh writes the cluster's issuer into the settings file (aws.oidcIssuer), and securityconfig.yaml takes it
+#    from there. Commit the settings file.
 # 3. Push the images into ECR karchistrate-<env>/<image> — opensearch and opensearch-mcp-server
 #    are platform-BUILT (build-images.yml), not the upstream tags.
 # 4. AWS Secrets Manager entry karchistrate-<env>/opensearch (keys: admin-password,
