@@ -27,6 +27,7 @@ Application could see a new commit before it gets the values of that commit, and
 {{-     with $values.Error }}{{ fail (printf "%s: %s" $element.valuesFile .) }}{{ end }}
 {{-   end }}
 {{-   with get ($root.Values.databases | default dict) $element.releaseName }}{{ $values = mergeOverwrite $values . }}{{ end }}
+{{-   include "tenantLists" (dict "root" $root "chart" (base $element.chart) "values" $values) }}
 {{-   $source = dict "path" $element.chart "helm" (dict "releaseName" $element.releaseName) }}
 {{-   if $values }}{{ $_ := set $source.helm "valuesObject" $values }}{{ end }}
 {{- else if and (eq $element.type "path") (not (hasPrefix $here $element.path)) }}
