@@ -539,6 +539,8 @@ LIST
 # What the grant `keycloak` made, without a script run by hand (docs/adr/0015). No secret is printed.
 keycloak_checks() {
   local account="system:serviceaccount:${PA}ok:platform-client-secrets" secret="" copy="" other="" token="" got="" port=18099 forward _
+  # With a catalog in Polaris, its client has a second role: the one that stands for it there.
+  local roles="${POLARIS:+polaris-$A-sso }$A-reader"
   [[ -n "$KEYCLOAK" ]] || return 0
   echo "--- Keycloak"
   for _ in $(seq 1 40); do
@@ -560,10 +562,10 @@ keycloak_checks() {
     sleep 3
     token="$(printf 'grant_type=client_credentials&client_id=%s&scope=microprofile-jwt&client_secret=%s' "$A-sso" "$(base64 -d <<<"$secret")" \
       | curl -s --max-time 10 --data @- "http://127.0.0.1:$port/realms/platform/protocol/openid-connect/token" | jq -r '.access_token // ""' 2>/dev/null)" || token=""
-    got="$(jq -Rr 'split(".")[1] // "" | gsub("-"; "+") | gsub("_"; "/") | . + "=" * ((4 - length % 4) % 4) | @base64d | fromjson | .groups // [] | join(" ")' <<<"$token" 2>/dev/null)" || got=""
-    [[ "$got" != "$A-reader" ]] || break
+    got="$(jq -Rr 'split(".")[1] // "" | gsub("-"; "+") | gsub("_"; "/") | . + "=" * ((4 - length % 4) % 4) | @base64d | fromjson | .groups // [] | sort | join(" ")' <<<"$token" 2>/dev/null)" || got=""
+    [[ "$got" != "$roles" ]] || break
   done
-  if [[ "$got" == "$A-reader" ]]; then ok "its client signs in with it, and has the tenant's own role in the token"; else bad "the roles in the token of its client: ${got:-none}, not $A-reader"; fi
+  if [[ "$got" == "$roles" ]]; then ok "its client signs in with it, and has the tenant's own role in the token"; else bad "the roles in the token of its client: ${got:-none}, not $roles"; fi
   for _ in $(seq 1 20); do
     got="$(printf 'client_id=%s&client_secret=%s' "$A-sso" "$(base64 -d <<<"$secret")" \
       | curl -s --max-time 10 --data @- "http://127.0.0.1:$port/realms/platform/protocol/openid-connect/auth/device" | jq -r 'if .user_code then "yes" else .error // "no" end' 2>/dev/null)" || got=""
@@ -573,7 +575,7 @@ keycloak_checks() {
   if [[ "$got" == yes ]]; then ok "and the device grant"; else bad "the device grant of its client: ${got:-no answer}"; fi
   kill "$forward" 2>/dev/null || true; wait "$forward" 2>/dev/null || true
   got="$(realm_names)"
-  if [[ "$got" == "group $A-readers group $B-readers role $A-reader role $B-reader" ]]; then ok "the realm has the roles and groups of both tenants"; else bad "roles and groups of the tenants in the realm: ${got:-none}"; fi
+  if [[ "$got" == "group $A-readers group $B-readers ${POLARIS:+role polaris-$A-sso role polaris-$B-sso }role $A-reader role $B-reader" ]]; then ok "the realm has the roles and groups of both tenants"; else bad "roles and groups of the tenants in the realm: ${got:-none}"; fi
 }
 realm_names() { # the dummy tenants' roles and groups in the realm, straight from Keycloak
   # The password stays in the pod's environment: nothing of it is in an argument here.
