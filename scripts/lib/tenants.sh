@@ -34,7 +34,8 @@ tenants_unused() {
     | .[] | .metadata.name as $tenant | .spec.grants as $grants
     | ([["kafka", "opensearch", "keycloak"][] | select($grants[.]) | {grant: ., product: .}]
       + ([$grants.namespaces.names[].runs // [] | .[]] | unique
-        | map({grant: "namespaces with runs: \(.)", product: {agents: "kagent", kafkaConnect: "kafka", spark: "spark"}[.]})))[]
+        | map({grant: "namespaces with runs: \(.)", product: {agents: "kagent", kafkaConnect: "kafka", spark: "spark"}[.]}))
+      + ($grants.namespaces.names | map(select(.gate) | {grant: "namespaces with gate (\(.name))", product: "argo-workflows"})))[]
     | select(.product | IN($there[]) | not)
     | "    \($tenant): the grant \(.grant) has no effect, because \(.product) isn'"'"'t deployed"'
 }

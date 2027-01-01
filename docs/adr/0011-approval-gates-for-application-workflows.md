@@ -2,7 +2,9 @@
 
 * **Status:** Accepted (owner approved the design 2026-12-23; verified on the kind cluster 2026-12-24)
 * **Date:** 2026-12-23
-* **Roadmap step:** E.8 (first use; Steps 5.3 and 5.4 build on it)
+* **Roadmap step:** E.8 (first use; Steps 5.3 and 5.4 build on it), 1.3b (a part of the platform)
+* **Changed:** 2026-12-31 in Step 1.3b (owner agreed): a tenant asks for a gate in its document, one approver account for all gates, and the
+  platform checks what was only the application's promise. See [Gates of tenants](#gates-of-tenants-step-13b)
 
 ## Context
 An agent may propose an action, and a person must approve it before anything happens (plan §1.7). The first case is
@@ -52,7 +54,30 @@ namespaces, which nobody may), and an application would decide itself who approv
 All platform objects of the gates are in `infrastructure/environments/kind/argo-workflows/manifests/approval-gates.yaml`.
 kind only: dev and prod have no application gate yet.
 
+## Gates of tenants (Step 1.3b)
+Everything above was written by hand for one example. Now a tenant ([ADR 0014](0014-workload-tenancy-and-delivery-contract.md)) asks for a gate with the field `gate` of a
+namespace in its document: the template and its parameters. The chart `platform-tenant` makes the rest, in every environment. What is different:
+
+1. **One approver account for all gates,** `argo-workflows-sso-approver` with the realm role `approval-gate-approver` (point 3 had one per gate). argo-server gives a person
+   exactly one account, so with one per gate nobody could approve at two gates. The price: an approver decides at every gate of the installation. If somebody needs to keep
+   them apart, an optional field can name another approver later.
+2. **The platform checks that silence is a rejection** (point 4). Until now only the example's own template did that. *submit* also looks at the `WorkflowTemplate`: a step that
+   waits needs a duration, and the names and defaults of `approve-or-reject`, `choose` and `no-answer` are fixed.
+3. **A third policy, *results*:** a step reports only its own result. Before, a pod of the workflow could report `approve` for the step that waits, and only the gated step's own check
+   (point 5) stood in the way. Argo ends the name of a result and the name of its pod with the same number, and the API server knows the pod from its token. Point 5 stays
+   good practice, as a second line.
+4. **Plain parameters are plainer:** no control or invisible characters, which could show an approver another text than the one that runs.
+5. **The tenant can't delete a request.** It is the record of who decided.
+6. **The policies come before the rights and outlive them.** A gate that is taken out of the document loses its rights and its approver, but what makes the requests is still there. So its
+   policies stay until `clean-tenant.sh` has deleted the namespace.
+
+**What a gate can't do:** check that the template acts only after the approval. It protects from those who make requests, not from whoever writes the tenant's repo. And the
+tenant's agent must not have the right to the action itself.
+
+The gate of example 08 stays as it is, with its own role and policies, until the examples are a tenant (E.9). Then `approval-gates.yaml` goes away.
+
 ## Consequences
+* For a tenant, a new gate is a pull request in the configuration repo, and a run of `deploy-argo-cd.sh`. The next point is about the gate of example 08.
 * A new gate is a platform PR: a namespace, an account, a Role, two policies, a quota. The policies name the template and
   its parameters, so an application that changes those needs a platform PR too. That is intended: it changes what a
   person is asked to approve.
@@ -84,5 +109,6 @@ more: it has no buttons and no required fields, and shows the request only behin
 
 ## References
 * [platforms/argo-workflows/README.md](../../platforms/argo-workflows/README.md#approval-gates-of-applications)
+* [TENANTS.md](../../infrastructure/TENANTS.md#an-approval-gate): how a tenant uses a gate
 * [AUTH.md §3.2](../../infrastructure/AUTH.md#32-native-oidc-with-realm-roles--argo-workflows)
 * karchistrate-workloads `examples/08-approval-gate`

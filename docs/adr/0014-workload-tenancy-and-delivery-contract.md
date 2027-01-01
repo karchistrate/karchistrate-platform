@@ -5,7 +5,8 @@
 * **Roadmap step:** 1.1 (built in 1.2 to 1.4b)
 * **Decides:** D8 (how a tenant's applications are delivered) and D10 (how many namespaces). D11, the policy engine, was decided for 1.3: Kubernetes' own policies
 * **Corrected:** 2026-12-31 after building it in 1.2 (owner agreed): what waits for a tenant's health, names that overlap, and the order of cleaning up a tenant. Again on
-  2026-12-31 while building 1.3a (owner agreed): one set of policies per tenant and not one for all, a grant for image registries, who confirms the deletion of a database
+  2026-12-31 while building 1.3a (owner agreed): one set of policies per tenant and not one for all, a grant for image registries, who confirms the deletion of a database. Again on 2026-12-31 while building 1.3b: what it
+  said about example 08
 * **Amends:** [ADR 0013](0013-installation-settings-and-product-dependencies.md): an installation's configuration repo also has its tenants
 
 ## Context
@@ -139,6 +140,7 @@ account of the tenant (1). A namespace per unit.**
 | buckets | the object store | **different:** RustFS's `iam.yaml` and web identity on kind; Terraform and a Pod Identity role per ServiceAccount on EKS |
 | secrets | the platform creates the tenant's store, the tenant only `ExternalSecret`s | **different:** a vault namespace on kind, Secrets Manager with a path of the tenant on EKS |
 | egress | for agents: Substrate, and policy for the `EgressPolicy`. **For other pods only "the internet or not":** a NetworkPolicy doesn't know hostnames | the same rules, but another network plugin |
+| an approval gate (`gate` of a namespace, optional) | the platform creates it, with three policies for every caller ([ADR 0011](0011-approval-gates-for-application-workflows.md#gates-of-tenants-step-13b)) | the same |
 | autonomy | the charter compiler and policy (Phase 5) | the same |
 
 **Secrets on EKS need a change first.** The store `aws-secrets-manager` has no `conditions`, so an `ExternalSecret` in any namespace can read
@@ -240,11 +242,11 @@ Their own namespaces, topics, clients and routes fit the grants. What doesn't fi
 * **All with agents:** they write their own `WorkerPool` → the platform's (1.2). The Role for Argo CD in their namespace isn't needed any more.
 * **01:** a throwaway Keycloak user. Not a grant: people aren't a tenant's to create. It stays a step of the test script.
 * **08:**
-  * its MCP server is next to the agent → a namespace of its own (E.9), as in 02, 03, 05 and 07
-  * a realm role for approvers, its group and its place in the token → 1.4a. *Who* approves stays with the platform
+  * its MCP server is already in a namespace of its own, the gate, since E.8 (corrected in 1.3b: this said that it is next to the agent, as in 02, 03, 05 and 07)
+  * a realm role for approvers, its group and its place in the token → the platform has one for all gates since 1.3b. *Who* approves stays with the platform
   * the secret of its Keycloak client has to be in the namespace `keycloak`, where a tenant can't write one → 1.4a. The same in 11
-  * the approver's account in `argo-workflows-system` and two cluster-wide policies ([ADR 0011](0011-approval-gates-for-application-workflows.md)) → 1.3, with the gate as
-    a part of the platform
+  * the approver's account in `argo-workflows-system` and two cluster-wide policies ([ADR 0011](0011-approval-gates-for-application-workflows.md)) → 1.3b, with the gate as
+    a part of the platform: the field `gate`. In E.9 the names of its requests and its annotation change
   * Roles that its own pods need (create workflows, write a ConfigMap) → the account has to have these rights itself to hand them out (1.2)
 * **11:**
   * names with `ex11.` and `ex-11-…` → the tenant `examples` (E.9)

@@ -1666,7 +1666,9 @@ client. The scheduled half needs a different security decision, because kagent c
   have to show how a real workload works. So: the same document, account, policies and golden-path charts, and nothing that only examples may do.
 * One example comes from a **private repo**, with a token from the platform's secrets. A Git server in the cluster can stand for it, so that nobody needs a private repo to try it.
 * Decide how an example is still deployed on demand, although a tenant's ApplicationSet deploys every folder that it finds: all of them at once don't fit on a small cluster.
-* Move the MCP servers of 02, 03, 05, 07 and 08 out of the agents' namespaces, and take the `WorkerPool`s from the platform (ADR 0014, point 11).
+* Move the MCP servers of 02, 03, 05 and 07 out of the agents' namespaces (the one of 08 is in its gate since E.8), and take the `WorkerPool`s from the platform (ADR 0014, point 11).
+* `08-approval-gate` asks for its gate with `gate:` in the document (1.3b): new names of its requests (`publish-notice-…`), the annotation `platform.karchistrate.dev/requested-by`, and the group
+  `approval-gate-approvers`. Then delete `argo-workflows/manifests/approval-gates.yaml` and its Application.
 * ADR 0014 lists what 01, 08 and 11 use that no grant covers yet, and the step that solves it. Creating throwaway users in Keycloak stays with the test scripts.
 * Replace the imperative platform-namespace prereqs with grant-checked claims.
 * Take domains, registry and names from the central settings (1.0b) in manifests and scripts, not from literals.
@@ -2820,15 +2822,17 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 **1.3b The approval gate as a part of the platform** · M · R · deps: 1.3a
 * Policies:
   * the approval gate of ADR 0011 as a part of the platform, not of one example
+* *Result:* the optional field `gate` of a namespace in a tenant's document, three policies per gate, and one approver account for all gates, see [handoffs/1.3b.md](handoffs/1.3b.md),
+  [ADR 0011](../adr/0011-approval-gates-for-application-workflows.md#gates-of-tenants-step-13b) and [TENANTS.md](../../infrastructure/TENANTS.md#an-approval-gate).
 
 **1.3c Verify 1.3a and 1.3b on the Mac** · S · E · deps: 1.3a, 1.3b · one deployment and one full run, together with 1.2d and 1.2e
 * `scripts/staging/tenancy-test.sh run` with all products, and `verify-all.sh --quick` in karchistrate-workloads. Then the tag `contract-v1alpha1.1`.
-* The AppProject `tenancy` changed in the bootstrap chart, so `deploy-argo-cd.sh kind` runs before the first tenant.
+* The AppProject `tenancy` changed in the bootstrap chart, so `deploy-argo-cd.sh kind` runs before the first tenant. The approver's role gets into the realm with `sync-keycloak-realm.sh kind`.
 
 **1.4a De-imperative Keycloak for tenants** · M · R · deps: 1.1
 * Run keycloak-config-cli as a PostSync step (AUTH.md backlog), or a tiny reconciler, so tenant service-account roles
   and the device grant need no script. Set `no-delete` for product-owned clients.
-* Also for a tenant (1.1): realm roles and groups of its own, like the approvers of `08-approval-gate`, and the secret of its client, which has to be in the namespace `keycloak`.
+* Also for a tenant (1.1): realm roles and groups of its own (not for approvers: 1.3b has one role for all gates), and the secret of its client, which has to be in the namespace `keycloak`.
 
 **1.4b Selector-driven platform allow-lists** · M · E · deps: 1.1
 * Move the Jaeger OTLP NetworkPolicy, gateway `allowedRoutes`, RustFS web-identity opt-in and `iam.yaml` grants,
@@ -3594,7 +3598,8 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 1.2d | **in review** (2026-12-31) | branches `se3/1.2d-…` in karchistrate-platform, karchistrate-workloads, karchistrate-configuration and devenv. The defaults for kind work for anybody (`kind.karchistrate.test`), `SETTINGS_FILE` has only what differs, and the examples take the domain from the cluster. To be merged in the order of [handoffs/1.2d.md](handoffs/1.2d.md) |
 | 1.3a | built (2026-12-31) | merged as #42. 12 `ValidatingAdmissionPolicy` per tenant, one wave before its rights; 179 cases in CI, with the kyverno CLI and on a small kind cluster; the owner confirms the deletion of a database; an optional grant for image registries; the version of the contract. ADR 0014 corrected: one set of policies per tenant. Proven on throwaway kind clusters, also with Argo CD and Keycloak; not on the Mac, not on EKS. No real tenant before 1.3c. See [handoffs/1.3a.md](handoffs/1.3a.md). Next: 1.3b |
 | 1.2e | built (2026-12-31) | merged as #44, karchistrate/karchistrate-configuration#8 and karchistrate/karchistrate-workloads#46. Claude is the agents' default model, and the models are settings. The Mac follows `main` and has the Claude models and the key; the checks with Claude there belong to 1.3c. See [handoffs/1.2e.md](handoffs/1.2e.md) |
-| 1.3b, 1.3c | not started | the approval gate as a part of the platform, then one verify session on the Mac for 1.2d, 1.2e, 1.3a and 1.3b |
+| 1.3b | **in review** (2026-12-31) | branch `se3/1.3b-approval-gate`. A tenant asks for an approval gate with `gate` in its document: the namespace, three policies for every caller, a limit on requests, and one approver account for all gates. New: no answer is a rejection by policy, and a step can't report an approval. Proven on throwaway kind clusters with Argo CD, Keycloak and Argo Workflows: approve, reject, no answer and a forged decision; not on the Mac, not on EKS. Example 08 is unchanged until E.9. See [handoffs/1.3b.md](handoffs/1.3b.md). Next: 1.3c |
+| 1.3c | not started | one verify session on the Mac for 1.2d, 1.2e, 1.3a and 1.3b |
 | 1.4a – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |

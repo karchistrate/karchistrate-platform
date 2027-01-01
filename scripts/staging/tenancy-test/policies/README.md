@@ -10,9 +10,9 @@ A case:
 
 ```yaml
 - case: what is tried
-  as: acme                 # a tenant's deployer; or pod:<namespace>, admin, break-glass, or the full name of an account
+  as: acme                 # a tenant's deployer; or pod:<namespace>, step:<namespace>/<name of a pod>, admin, break-glass, or the full name of an account
   operation: create        # or update, delete, or deletecollection with its path. Default: create
-  old: {...}               # for update and delete: what is there before. An administrator creates it
+  old: {...}               # for update and delete: what is there before. An administrator creates it, or `by`
   object: {...}
   refused: part of the sentence    # without it, the case has to be allowed
   live: true               # only live

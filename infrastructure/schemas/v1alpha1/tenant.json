@@ -131,6 +131,35 @@
                     "items": { "enum": ["agents", "kafkaConnect", "spark"] },
                     "if": { "contains": { "const": "agents" } },
                     "then": { "maxItems": 1 }
+                  },
+                  "gate": {
+                    "description": "An approval gate (docs/adr/0011): here one WorkflowTemplate of the tenant waits for a person before it acts. Nothing else runs here but what makes the requests, so not together with runs. Who approves is the platform's decision.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["template", "parameters"],
+                    "properties": {
+                      "template": {
+                        "description": "The only WorkflowTemplate here. A request is named <template>-<20 digits of 0-9a-f>.",
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$",
+                        "maxLength": 40
+                      },
+                      "parameters": {
+                        "description": "What a request has to say, and what a person approves: all of these, as plain text. maxLength is in characters.",
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 10,
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["name", "maxLength"],
+                          "properties": {
+                            "name": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "maxLength": 40 },
+                            "maxLength": { "type": "integer", "minimum": 1, "maximum": 2000 }
+                          }
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -214,7 +243,7 @@
               "items": { "$ref": "#/$defs/dashPrefix" }
             },
             "realmRoles": {
-              "description": "The realm roles that the service accounts of its clients may have. Never a composite one, like an administrator's.",
+              "description": "The realm roles that the service accounts of its clients may have. Never a composite one, like an administrator's, and never an approver's: only a person approves.",
               "type": "array",
               "minItems": 1,
               "uniqueItems": true,

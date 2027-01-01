@@ -235,15 +235,19 @@ karchistrate-workloads `examples/07-ambient-agent`. What it had to work around i
 ### Approval gates of applications
 
 An application's workflow can wait for a person before it acts
-([ADR 0011](../../docs/adr/0011-approval-gates-for-application-workflows.md), kind only). The gate is
-a namespace of its own, and
-[`manifests/approval-gates.yaml`](../../infrastructure/environments/kind/argo-workflows/manifests/approval-gates.yaml)
-(Application `kind-argo-workflows-approval-gates`) holds what the application must not own:
-the namespace, the approver's SSO account and Role, a quota, and two admission policies. First user:
-karchistrate-workloads `examples/08-approval-gate`.
+([ADR 0011](../../docs/adr/0011-approval-gates-for-application-workflows.md)). The gate is a namespace of its own.
 
-To add one, copy its block in that file and change the namespace, the realm role, the template's name, its
-parameters and the form of the name. Then, in the application's `WorkflowTemplate`:
+**A tenant** asks for one in its document, and the platform makes all of it:
+[TENANTS.md](../../infrastructure/TENANTS.md#an-approval-gate). All gates of tenants have the same approvers: the realm role
+`approval-gate-approver` (group `approval-gate-approvers`), with the account `argo-workflows-sso-approver` in `manifests/sso.yaml`. It has rights only
+in the gates. An existing realm gets the role with `scripts/bootstrap/sync-keycloak-realm.sh <env>`.
+
+**The example `08-approval-gate`** isn't a tenant yet (E.9). On kind,
+[`manifests/approval-gates.yaml`](../../infrastructure/environments/kind/argo-workflows/manifests/approval-gates.yaml)
+(Application `kind-argo-workflows-approval-gates`) holds what it must not own: the namespace, an SSO account and Role for its own
+approvers, a quota, and two admission policies. Don't add others there.
+
+In the `WorkflowTemplate` of a gate (the platform refuses a tenant's without the first three):
 
 - **Set a default that doesn't approve.** A `suspend` with a `duration` ends by *resuming*, so silence must yield
   another value than the approving one. Make the decision a `supplied` output with `default: no-answer`.
@@ -252,7 +256,7 @@ parameters and the form of the name. Then, in the application's `WorkflowTemplat
 - **Make the choice obvious.** The form is a dropdown, and the parameter's name is its only label: name it
   `approve-or-reject`, and make `choose` its default. Approvers send a preselected answer without noticing.
 - **Quote both sides of `when`:** unquoted, `no-answer == approve` is a subtraction, and the workflow ends with an error.
-- **Check the approval again in the gated step:** the decision, and the labels `workflows.argoproj.io/action`
+- **Check the approval again in the gated step,** as a second line: the decision, and the labels `workflows.argoproj.io/action`
   (`Resume`), `/actor` and `/actor-preferred-username`.
 - **Turn log archiving off** (`archiveLogs: false`, also in each template's `archiveLocation`), unless its
   ServiceAccounts have a RustFS grant.
@@ -353,8 +357,8 @@ enabled as the **break-glass** path if Keycloak is down.
 | OIDC client `argo-workflows` | `manifests/keycloak-client.yaml` (ns `keycloak`) | **Product-owned** `KeycloakOIDCClient` (not in the realm import). `STANDARD` flow; redirect `https://<workflows-host>/argo-workflows/oauth2/callback` |
 | `argo-server-sso` Secret | `manifests/sso.yaml` (ns `argo-workflows-system`) | Keys `client-id` / `client-secret`; argo-server reads it from its own namespace |
 | `server.sso.*` | `argo-workflows-values.yaml` | issuer = Keycloak public URL (`/realms/platform`), scopes `openid profile email microprofile-jwt`, `customGroupClaimName: groups`, `rbac.enabled: true` |
-| Roles | `keycloak/manifests/realm-import.yaml` | realm role `argo-workflows-admin` (group `argo-workflows-admins`) and `argo-workflows-viewer` (group `argo-workflows-viewers`) |
-| SSO RBAC | `manifests/sso.yaml` | SA `argo-workflows-sso-admin` (rule `'argo-workflows-admin' in (get($env, 'groups') ?? [])`, precedence 1 → `argo-workflows-admin` ClusterRole) and `argo-workflows-sso-readonly` (rule `'argo-workflows-viewer' in (get($env, 'groups') ?? [])`, precedence 0 → `argo-workflows-view`); a user matching neither gets no SA, so argo-server denies every request, each with a `<sa>.service-account-token` Secret. Both are bound in `argo-workflows-system` only, plus: Roles `argo-workflows-sso-events-{admin,view}` for `eventsources`/`sensors`/`eventbus` (the aggregate roles don't cover Argo Events kinds), and ClusterRoles `argo-workflows-sso-cluster-templates-{admin,view}` for the cluster-scoped `clusterworkflowtemplates` (deliberately not `argo-workflows-admin` cluster-wide) |
+| Roles | `keycloak/manifests/realm-import.yaml` | realm role `argo-workflows-admin` (group `argo-workflows-admins`), `argo-workflows-viewer` (group `argo-workflows-viewers`) and `approval-gate-approver` (group `approval-gate-approvers`) |
+| SSO RBAC | `manifests/sso.yaml` | SA `argo-workflows-sso-admin` (rule `'argo-workflows-admin' in (get($env, 'groups') ?? [])`, precedence 1 → `argo-workflows-admin` ClusterRole) and `argo-workflows-sso-readonly` (rule `'argo-workflows-viewer' in (get($env, 'groups') ?? [])`, precedence 0 → `argo-workflows-view`), and `argo-workflows-sso-approver` (`approval-gate-approver`, precedence 3 → only the requests in [approval gates](#approval-gates-of-applications)); a user matching neither gets no SA, so argo-server denies every request, each with a `<sa>.service-account-token` Secret. Both are bound in `argo-workflows-system` only, plus: Roles `argo-workflows-sso-events-{admin,view}` for `eventsources`/`sensors`/`eventbus` (the aggregate roles don't cover Argo Events kinds), and ClusterRoles `argo-workflows-sso-cluster-templates-{admin,view}` for the cluster-scoped `clusterworkflowtemplates` (deliberately not `argo-workflows-admin` cluster-wide) |
 
 **Groups claim.** `KeycloakOIDCClient` cannot declare protocol mappers, so the
 product-owned client cannot add Argo CD's group-membership mapper. Instead the

@@ -1,0 +1,18 @@
+# expect: the gate acme-gate can't have runs: agents
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  description: Agents in a gate could approve their own requests
+  environment: kind
+  sources:
+    - repoURL: https://example.com/acme/workloads.git
+      revision: main
+      units: ["apps/*"]
+  grants:
+    autonomy: A2
+    namespaces:
+      prefixes: [acme-]
+      names: [{name: acme-gate, runs: [agents], gate: {template: publish, parameters: [{name: text, maxLength: 80}]}}]
+      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}

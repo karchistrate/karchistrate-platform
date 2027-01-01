@@ -11,10 +11,17 @@ What a tenant may do, and how to read a refusal: infrastructure/TENANTS.md. Thei
 
 include "tenant.policies" (dict "root" $ "names" (list "kafka") "namespaces" <labels of the namespaces> "wave" "-1")
 renders policy.<name> as tenant-<tenant>-<name>, with its binding.
+
+With "gate" <entry of a namespace with a gate>, they are the gate's (docs/adr/0011): tenant-<tenant>-<namespace>-<name>, for
+every caller. They outlive the document. Without them, a service that is still there could make a request that says it is
+approved already. clean-tenant.sh deletes them after the namespace.
 */ -}}
 {{- define "tenant.policies" }}
 {{- $root := .root }}
-{{- range $name := .names }}
+{{- $gate := .gate }}
+{{- range $policy := .names }}
+{{- $name := $policy }}
+{{- if $gate }}{{ $name = printf "%s-%s" $gate.name $policy }}{{ end }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -22,11 +29,21 @@ metadata:
   name: tenant-{{ $root.Values.tenant.metadata.name }}-{{ $name }}
   labels:
     {{- include "tenant.labels" $root | nindent 4 }}
+    {{- if $gate }}
+    platform.karchistrate.dev/gate: {{ $gate.name }}
+    {{- end }}
   annotations:
     argocd.argoproj.io/sync-wave: {{ $.wave | quote }}
+    {{- if $gate }}
+    {{- include "tenant.keep" $root | nindent 4 }}
+    {{- end }}
 spec:
   failurePolicy: Fail
-  {{- include (printf "policy.%s" $name) $root | trim | nindent 2 }}
+  {{- if $gate }}
+  {{- include (printf "policy.gate.%s" $policy) (dict "root" $root "gate" $gate) | trim | nindent 2 }}
+  {{- else }}
+  {{- include (printf "policy.%s" $policy) $root | trim | nindent 2 }}
+  {{- end }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
@@ -34,8 +51,14 @@ metadata:
   name: tenant-{{ $root.Values.tenant.metadata.name }}-{{ $name }}
   labels:
     {{- include "tenant.labels" $root | nindent 4 }}
+    {{- if $gate }}
+    platform.karchistrate.dev/gate: {{ $gate.name }}
+    {{- end }}
   annotations:
     argocd.argoproj.io/sync-wave: {{ $.wave | quote }}
+    {{- if $gate }}
+    {{- include "tenant.keep" $root | nindent 4 }}
+    {{- end }}
 spec:
   policyName: tenant-{{ $root.Values.tenant.metadata.name }}-{{ $name }}
   validationActions: [Deny]
