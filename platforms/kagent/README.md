@@ -633,7 +633,7 @@ Claude. The code of 1.1.1 has them too, so that upgrade doesn't solve them:
   turns, Claude can take its own words for the user's (kagent-dev/kagent#3026, closed without a fix).
 - It reports an answer that was cut off at `maxTokens` as complete (kagent-dev/kagent#2895).
 - Anthropic's safeguards can refuse a request, for example a command that searches for credentials (`stop_reason: refusal`). kagent doesn't know this
-  reason: the turn is `COMPLETED`, with an empty answer and no error.
+  reason: the turn is `COMPLETED`, with an empty answer and no error. Example 06 in karchistrate-workloads skips one check because of this, until it is solved.
 
 The API keys are **out-of-band** secrets that Argo CD can't hold in Git. Export
 them before bootstrap so the seeder script populates the local backing vault. Each is optional, and the script says what doesn't work without it:

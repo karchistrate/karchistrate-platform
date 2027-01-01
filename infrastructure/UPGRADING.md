@@ -261,6 +261,9 @@ For later **routine** kagent bumps (1.0.x → 1.y):
 4. Validate: `validate-helm.sh kind dev prod`, then validate every
    `api.kagent.dev` CR (`kagent/manifests`, `opensearch/manifests/kagent-rag.yaml`)
    against `charts/kagent-crds/templates` offline.
+5. With Claude as the default, example 06 in karchistrate-workloads skips the search in the agent's own sandbox, because kagent 1.0.0
+   reports a refusal by Claude as an empty answer. Run `scripts/verify-all.sh --only 06-egress-and-secrets` there. If Claude now runs the
+   search, or kagent reports the refusal, remove `claude_gave_no_answer` from the example.
 
 ## Special case — Agent Substrate (four charts, version-skew order)
 
