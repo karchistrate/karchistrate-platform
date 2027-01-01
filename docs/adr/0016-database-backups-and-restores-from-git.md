@@ -1,6 +1,6 @@
 # 0016. Database backups and restores from Git
 
-* **Status:** Proposed
+* **Status:** Accepted (owner, 2027-01-01)
 * **Date:** 2027-01-01
 * **Roadmap step:** 1.5a (built in 1.5b)
 * **Decides:** D22 (who chooses the archive of a database)
@@ -44,7 +44,7 @@ that lost its data looks like a new one.
 compute. Its rights would be larger than those of any tenant. **Option 1 doesn't block it:** the folders in the bucket would be the same, so a controller can come later, when many databases make the pull requests
 a burden (Phase S).
 
-## Decision (proposed)
+## Decision
 **Option 1. The name of the `Cluster` is the generation: `orders-g1`, then `orders-g2`. A name is never used twice, and a restored database starts next to the old one, never in its place.**
 
 Git then has two kinds of objects for each database:
@@ -76,16 +76,23 @@ Three pull requests in the repo that has the database. Each one can be taken bac
 **To move a database without losing anything,** for example before a cluster is rebuilt: stop the programs, hibernate the old generation, and restore without a `targetTime`. In the trial the last confirmed write was there. The
 database is down in between, for as long as the restore takes.
 
+### The order inside of a pull request
+Argo CD starts the next sync wave only when everything in the one before is *Healthy*. *Degraded* ends the sync, and *Suspended* makes it wait. The last wave isn't waited for (read in the source of 3.5.2). So:
+
+* **Switch: the fenced old database is in an earlier wave than the Service.** It counts as *Healthy*, so the Service follows. But it was *Healthy* before too, so Argo CD doesn't wait until it has really stopped.
+* **Clean up: the sleeping database is in the last wave.** It is *Suspended*. In any earlier wave, this sync and every later one would wait for it without an end.
+* **A fenced database must never be *Degraded*.** Our health rule gets stricter (below), and it would otherwise stop the switch away from a database whose archiving fails, which is when it is needed most.
+
 ### Deleting a tenant
 Nothing new: a deleted namespace takes its databases with it, and the backups stay in the bucket. If the tenant comes back with the same manifests, it is the same case as a rebuilt cluster.
 
-**Nobody deletes the folders of old generations.** The plugin applies `retentionPolicy` only to the folder of the running primary. So an old folder stays and costs money until somebody deletes it (question 5).
+**Nobody deletes the folders of old generations.** The plugin applies `retentionPolicy` only to the folder of the running primary. So an old folder stays and costs money until somebody deletes it (decision 5 below).
 
 ### A rebuilt kind cluster
 The bucket outlives the cluster, and Git still says `orders-g1`. What happens depends on how that generation began:
 
 * **with `initdb`:** the database is there, **empty and ready**, and every WAL is refused with `Expected empty archive`. The old backups are safe, but the new data has no backup. Argo CD shows it as *Healthy* today, because
-  our health rule looks only at the phase. So 1.5b changes that rule: a tenant's database whose archiving fails is *Degraded*
+  our health rule looks only at the phase. So 1.5b changes that rule: a tenant's database whose archiving fails is *Degraded*, unless it is fenced
 * **with `recovery`:** the restore is refused, and no empty database appears
 
 In both cases the next step is a person's: a pull request with the next generation, which is either restored from the last one or begins empty.
@@ -100,7 +107,12 @@ RustFS doesn't run yet. It is for kind only, and no tenant's database gets into 
 * **Tenants:** the same manifests. One Pod Identity association for the ServiceAccount `orders` is enough for all generations.
 * **The platform's databases:** they keep their names, because network policies and settings use them. Their generation is the value `databases.<name>`, which the root Application has already (ADR 0013). For dev and prod it comes from
   the installation's configuration repo, so a restore is a pull request there. Today the value on the cluster wins over the one from the file; for dev and prod the file has to win. D.6 builds this.
-* **After the loss of a whole cluster,** merge the pull requests with the next generations *before* the new cluster deploys the tenants. Otherwise programs start with empty databases.
+* **After the loss of a whole cluster, the tenants come last.** Otherwise their programs start to write into empty databases that have no backup. Nothing has to be paused for that, because a new cluster has no tenants until
+  `deploy-argo-cd.sh` gets their documents:
+  1. the next generations of the platform's databases into the configuration repo, then `deploy-argo-cd.sh` **without** `TENANTS_DIR`
+  2. the pull requests with the next generations of the tenants' databases, merged
+  3. the check: no database in the tenants' repos has a name that is already a folder in its bucket. If one has, its pull request is missing
+  4. `deploy-argo-cd.sh` again, with `TENANTS_DIR`
 
 ### Two rules for the policies
 Both mistakes are silent today, and both destroy backups:
@@ -111,17 +123,17 @@ Both mistakes are silent today, and both destroy backups:
 
 They refuse something that the contract `v1alpha1.3` allows. We propose to treat them like a closed security hole (ADR 0014, point 12): at once, and before the first real tenant has a database.
 
-## Questions for the owner
-1. **Is it option 1, with the generation in the name of the database?** Proposal: yes.
-2. **After a rebuild of your kind cluster, should the databases of tenants come back by themselves,** like the platform's six? Proposal: no, by a pull request. To do it automatically, the deploy script would have to find the backups
+## Decided by the owner
+On 2027-01-01, all six as proposed:
+
+1. **Option 1, with the generation in the name of the database.**
+2. **After a rebuild of a kind cluster, the databases of tenants don't come back by themselves,** unlike the platform's six: somebody makes a pull request. To do it automatically, the deploy script would have to find the backups
    and a mutating policy would have to change the tenants' databases on their way in. That is possible later, and it is a second mechanism.
-3. **Do the platform's own six databases stay as they are?** Proposal: yes. On kind the script, on EKS the configuration repo (D.6). The alternative is to give them generations in their names too. That changes network
-   policies, volumes and settings of six products.
-4. **May a tenant restore and switch alone,** with a merge in its own repo? Proposal: yes. Nothing is lost by it, because the old database stays until you confirm its deletion. The alternative: you also confirm each switch.
-5. **How long do the backups of an old generation stay, and who deletes them?** Proposal: until the new generation has backups for the whole retention time (7 days on kind), and then you, with a command that shows the folder and asks for its
-   name. Not a rule of the bucket that deletes by age: if backups stop unnoticed, it would delete the last good one.
-6. **The plan wants the switchover "through a workflow".** Are the three pull requests that workflow? Proposal: yes. An Argo workflow is used only for the drill, because it changes nothing that Git describes. The restore as an Argo
-   workflow with approval is step 9.2.
+3. **The platform's own six databases stay as they are.** On kind the script, on EKS the configuration repo (D.6). Generations in their names too would change network policies, volumes and settings of six products.
+4. **A tenant may restore and switch alone,** with a merge in its own repo. Nothing is lost by it, because the old database stays until the owner confirms its deletion.
+5. **The backups of an old generation stay until the new one has backups for the whole retention time** (7 days on kind). Then the owner deletes them, with a command that shows the folder and asks for its name. Not a rule of the
+   bucket that deletes by age: if backups stop unnoticed, it would delete the last good one.
+6. **The three pull requests are the "workflow" of the plan.** An Argo workflow is used only for the drill, because it changes nothing that Git describes. The restore as an Argo workflow with approval is step 9.2.
 
 ## Trial
 On 2027-01-01, on a throwaway kind cluster on the workstation (Kubernetes 1.37.0, one node, amd64), deleted afterwards. It had CNPG 1.30.0, the Barman plugin 0.16.0 with cert-manager, which it needs, PostgreSQL 18.4 and RustFS 1.0.7. The databases
@@ -165,7 +177,8 @@ were tiny and had one instance. Manifests were applied with server-side apply, a
 
 ### Assumptions
 * **Nothing of this ran on EKS.** That one Pod Identity association is enough for all generations follows from the ServiceAccount and from CNPG's documentation.
-* **Argo CD wasn't in the trial.** The order of the sync waves, and that it shows a sleeping database as *Suspended* and a fenced one as *Healthy*, were read in our health rule.
+* **Argo CD wasn't in the trial.** In the trial, CNPG reported `Cluster in healthy state` for the fenced database. That Argo CD makes *Healthy* of it, and *Suspended* of a sleeping one, was read in our health rule, and the order of
+  the waves in Argo CD's source. 1.5b has to prove both.
 * **The controller was only thought through,** not built. The realm reconciler of ADR 0015 has about 250 lines for a much smaller task.
 * That the plugin doesn't clean up old folders was read in its source (`retention.go`), not waited for.
 * A restore takes longer with real data. Nobody has measured how long. For large databases on EKS, volume snapshots may be better (D.6).
@@ -177,12 +190,14 @@ were tiny and had one instance. Manifests were applied with server-side apply, a
 * **Programs must use the Service `orders`,** never `orders-g1-rw`. A network policy or a dashboard that selects `cnpg.io/cluster: orders-g1` has to change with the switch, or selects a label of our own.
 * A restore needs somebody who writes the three pull requests correctly. The golden-path chart (1.6) should reduce each of them to one or two values.
 * **A database without any backup looks fine:** CNPG reports `ContinuousArchiving: True` for it too. So the golden path has backups on, and a check has to look for databases without them (1.5b).
-* The policies protect the objects in the cluster, not the files in the bucket. Any pod that uses the ServiceAccount `orders` can delete its backups. On EKS, versioning of the bucket would help (D.6).
+* The policies protect the objects in the cluster, not the files in the bucket. Any pod that uses the ServiceAccount `orders` can delete its backups. So it is only for
+  the database: programs run with a ServiceAccount of their own, and the golden-path charts do that by default (1.6). That helps against mistakes and against a program that was taken over, but not against somebody who can write the
+  tenant's manifests. On EKS, versioning of the bucket would help (D.6).
 * **Hard to change later:** the name as the generation, because programs and folders depend on it, and the shared ServiceAccount. **Easy to change:** who writes the pull requests, and a controller on top.
 
 ## References
 * `scripts/bootstrap/cnpg-backups.sh`; the health rule for databases in `infrastructure/bootstrap/values.yaml`; `infrastructure/charts/platform-tenant/templates/_policies-tenant.tpl`
 * [ADR 0013](0013-installation-settings-and-product-dependencies.md), point 10; [ADR 0014](0014-workload-tenancy-and-delivery-contract.md)
 * CNPG 1.30: *Recovery*, *Fencing*, *Declarative hibernation*, and *Security* for the shared ServiceAccount
-* Barman plugin 0.16.0: `internal/cnpgi/common/wal.go`, `internal/cnpgi/instance/retention.go`
+* Barman plugin 0.16.0: `internal/cnpgi/common/wal.go`, `internal/cnpgi/instance/retention.go`. Argo CD 3.5.2: `gitops-engine/pkg/sync/sync_context.go`
 * Plan steps 1.5a, 1.5b, 1.6, 9.2 and D.6
