@@ -687,17 +687,18 @@ data_checks() {
 }
 # Out of the document: gone at once, and the data stays.
 data_gone_checks() {
-  local own other service got
+  local own other service got deadline
   [[ ${#DATA[@]} -gt 0 ]] || return 0
   echo "--- its data, out of its document"
   NO_DATA=1 document "$A" "$PA" "${names[@]}" connect
   deploy with "with the tenant $A without its data grants"
   data_jobs_done "$A"
-  for _ in $(seq 1 40); do # Argo CD and the operator of OpenSearch need a moment
+  deadline=$((SECONDS + 180)) # Argo CD and the operator of OpenSearch need a moment
+  while true; do
     own="$(data_use "$A" "$PA" "$PB" 0)"
     # Without its label, a namespace doesn't even reach RustFS and OpenSearch.
     own="$(sed 's/ no connection$/ denied/' <<<"$own")"
-    grep -vq " denied$" <<<"$own" || break
+    grep -vq " denied$" <<<"$own" && ((SECONDS < deadline)) || break
     sleep 5
   done
   for service in "${DATA[@]}"; do data_says "its program gets nothing any more" denied "$service" own "$own"; done

@@ -32,6 +32,15 @@ def read(path):
         return file.read().strip()
 
 
+def remembered(path):
+    """A file of a Secret, as a program that keeps it. The Secret goes with the grant, and the password has to be worth nothing then."""
+    copy = f"/tmp/{path.replace('/', '_')}"
+    if os.path.exists(path):
+        with open(copy, "w", encoding="utf-8") as file:
+            file.write(read(path))
+    return read(copy)
+
+
 def ask(method, url, body=None, headers=None, verify=True, address=None):
     """(status, headers, text). address: another host to connect to, as with curl --resolve"""
     parts = urllib.parse.urlsplit(url)
@@ -99,12 +108,13 @@ def opensearch(prefix, mine, _):
 
 def clickhouse(prefix, mine, _):
     folder, database = "/var/run/secrets/clickhouse", f"{prefix.replace('-', '_')}ledger"
-    headers = {"X-ClickHouse-User": read(f"{folder}/username"), "X-ClickHouse-Key": read(f"{folder}/password")}
+    headers = {"X-ClickHouse-User": remembered(f"{folder}/username"), "X-ClickHouse-Key": remembered(f"{folder}/password")}
     statements = [f"SELECT count() FROM {database}.t"]
     if mine:
         statements = [f"CREATE TABLE IF NOT EXISTS {database}.t (x UInt64) ENGINE = ReplicatedMergeTree ORDER BY x", f"INSERT INTO {database}.t VALUES (42)"] + statements
+    url = remembered(f"{folder}/url")
     for statement in statements:
-        status, _, text = ask("POST", f"{read(f'{folder}/url')}/?wait_end_of_query=1", statement.encode(), headers)
+        status, _, text = ask("POST", f"{url}/?wait_end_of_query=1", statement.encode(), headers)
         if status != 200:
             # 497 ACCESS_DENIED, 516 AUTHENTICATION_FAILED, 194 REQUIRED_PASSWORD
             return "denied" if re.match(r"Code: (497|516|194)\.", text) else verdict(status, text)
