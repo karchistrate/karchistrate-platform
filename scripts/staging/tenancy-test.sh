@@ -506,8 +506,7 @@ traces jaeger jaeger-collector.jaeger.svc.cluster.local 4317
 LIST
   got="$(kubectl get namespaces -l "$LABEL=$A" -o json | jq -r --arg access "$ACCESS/" '[.items[] | .metadata.name as $name
     | [.metadata.labels | keys[] | select(startswith($access)) | ltrimstr($access)] | select(length > 0) | $name + ": " + join(" ")] | sort | join(", ")')"
-  expected="${PA}ok: buckets clickhouse kafka polaris traces"
-  [[ -z "$KAFKA" ]] || expected="${PA}connect: kafka, $expected" # with kafkaConnect
+  expected="${PA}connect: kafka, ${PA}ok: buckets clickhouse kafka polaris traces" # connect has kafkaConnect
   if [[ "$got" == "$expected" ]]; then ok "no other namespace of the tenant has a label: $got"; else bad "the labels: ${got:-none}, not $expected"; fi
   may no "label a namespace itself" patch "namespaces/${PA}no-access" --as "$deployer"
   may no "replace a namespace" update "namespaces/${PA}no-access" --as "$deployer"
