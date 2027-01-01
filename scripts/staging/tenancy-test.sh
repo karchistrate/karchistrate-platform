@@ -825,7 +825,15 @@ fingerprint() {
 down() {
   local tenant left
   echo "==> Taking the dummy tenants away..."
-  if argo get applications.argoproj.io "$A-ok" >/dev/null 2>&1; then
+  # Only after `run`, which has the repo: as long as the folder is in it, the unit comes back.
+  if [[ -d "$WORK/$A/apps/ok" ]] && argo get applications.argoproj.io "$A-ok" >/dev/null 2>&1; then
+    rm -r "$WORK/$A/apps/ok"
+    push
+    refresh
+    for _ in $(seq 1 30); do
+      sleep 2
+      [[ -n "$(argo get applicationsets.argoproj.io "tenant-$A" -o json | jq -r '.metadata.annotations["argocd.argoproj.io/application-set-refresh"] // ""')" ]] || break
+    done
     "$CLEAN" unit "$A" ok --yes >"$WORK/clean-unit.log" 2>&1 || tail -20 "$WORK/clean-unit.log"
     left="$(kubectl -n "${PA}ok" get deployment/ok configmap/ok --ignore-not-found -o name
       [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A-client" --ignore-not-found -o name)"
