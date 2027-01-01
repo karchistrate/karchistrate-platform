@@ -16,6 +16,7 @@ field that is missing, so what the operator wrote stays. The roles of service ac
 No DNS: the API server's address is in the environment, and Keycloak's comes from the API server. So the pod's NetworkPolicy
 needs no way out of the namespace but the API server.
 """
+import http.client
 import json
 import os
 import ssl
@@ -169,14 +170,21 @@ def reconcile(keycloak, contents, clients, realm, log):
             if new:
                 add(f"client scope {scope}: {', '.join(role['name'] for role in new)}", "POST", path, new)
 
-    for _, content in contents:
+    def change(what, client, fields):
+        # Keycloak switches Authorization Services off, and deletes their settings, if a change doesn't say that they are on.
+        keep = {"authorizationServicesEnabled": True} if client.get("authorizationServicesEnabled") else {}
+        add(f"client {client['clientId']}: {what}", "PUT", f"/clients/{client['id']}", {"clientId": client["clientId"], **keep, **fields})
+
+    for source, content in contents:
         for client in content.get("clients", []):
             there = find("clients", "clientId", client["clientId"])
+            if not there:
+                problems.append(f"{source}: the realm doesn't have the client {client['clientId']}. Keycloak's operator reads the import "
+                                "only once, and this loop creates no clients")
             for field in ("redirectUris", "webOrigins"):
                 new = sorted(set(client.get(field, [])) - set((there or {}).get(field) or []))
                 if there and new:
-                    add(f"client {client['clientId']}: {field} {', '.join(new)}", "PUT", f"/clients/{there['id']}",
-                        {"clientId": client["clientId"], field: [*(there.get(field) or []), *new]})
+                    change(f"{field} {', '.join(new)}", there, {field: [*(there.get(field) or []), *new]})
         for user in content.get("users", []):
             names = [path.strip("/") for path in user.get("groups", [])]
             there = find("users", "username", user["username"]) if names else None
@@ -192,7 +200,7 @@ def reconcile(keycloak, contents, clients, realm, log):
             continue
         there = find("clients", "clientId", name)
         if there and (there.get("attributes") or {}).get(DEVICE) != "true":
-            add(f"client {name}: device grant", "PUT", f"/clients/{there['id']}", {"clientId": name, "attributes": {DEVICE: "true"}})
+            change("device grant", there, {"attributes": {DEVICE: "true"}})
     return problems
 
 
@@ -213,13 +221,15 @@ def main():
     def log(line):
         print(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), line, flush=True)
 
+    if os.path.exists(ready):  # from before a restart of the container
+        os.remove(ready)
     before = None
     while True:
         try:
             problems = run_once(Kubernetes(namespace), realm, os.environ["KEYCLOAK_SERVICE"], os.environ["CLIENT_ID"], os.environ["CLIENT_SECRET_FILE"], log)
         except Failed as error:
             problems = [str(error)]
-        except (OSError, ValueError, KeyError) as error:  # an HTTPError and a URLError are OSErrors
+        except (OSError, ValueError, KeyError, http.client.HTTPException) as error:  # an HTTPError and a URLError are OSErrors
             problems = [f"{type(error).__name__}: {error}{' ' + error.url if isinstance(error, urllib.error.HTTPError) else ''}"]
         if problems != before:  # once, not every 30 seconds
             for problem in problems:

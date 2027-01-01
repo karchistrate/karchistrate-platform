@@ -20,7 +20,7 @@ IMPORT = {"metadata": {"name": "platform-realm"}, "spec": {"realm": {
     "roles": {"realm": [{"name": "viewer", "description": "Sees"}, {"name": "editor"}]},
     "groups": [{"name": "plain"}, {"name": "editors", "realmRoles": ["viewer", "editor"]}],
     "scopeMappings": [{"clientScope": "microprofile-jwt", "roles": ["viewer", "editor"]}],
-    "clients": [{"clientId": "argocd", "redirectUris": ["https://new/cb"], "webOrigins": ["https://new"]}, {"clientId": "not-there", "redirectUris": ["https://x"]}],
+    "clients": [{"clientId": "argocd", "redirectUris": ["https://new/cb"], "webOrigins": ["https://new"]}],
     "users": [{"username": "platform-admin", "groups": ["/editors"]}, {"username": "nobody", "groups": ["/editors"]},
               {"username": "service-account-realm-reconciler", "serviceAccountClientId": "realm-reconciler"}]}}}
 
@@ -139,6 +139,19 @@ class Reconcile(unittest.TestCase):
         bodies = [body for method, path, body in self.keycloak.calls if path == "/clients/c2"]
         self.assertEqual(bodies, [{"clientId": "cli", "attributes": {rr.DEVICE: "true"}}])
         self.assertEqual(self.keycloak.clients[1]["attributes"], {"other": "kept", rr.DEVICE: "true"})
+
+    def test_authorization_services_stay_on(self):
+        self.keycloak.clients[1]["authorizationServicesEnabled"] = True
+        self.run_pass()
+        bodies = [body for method, path, body in self.keycloak.calls if path == "/clients/c2"]
+        self.assertEqual(bodies, [{"clientId": "cli", "authorizationServicesEnabled": True, "attributes": {rr.DEVICE: "true"}}])
+
+    def test_a_client_of_the_import_that_is_missing_is_a_problem(self):
+        self.keycloak.clients = [item for item in self.keycloak.clients if item["clientId"] != "argocd"]
+        problems, _ = self.run_pass()
+        self.assertEqual(len(problems), 1)
+        self.assertIn("doesn't have the client argocd", problems[0])
+        self.assertIn("acme-reader", self.keycloak.roles)  # the rest still runs
 
     def test_a_late_client_is_no_problem_and_is_never_created(self):
         problems, _ = self.run_pass(clients=[client("late", ["DEVICE"])])

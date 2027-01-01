@@ -123,9 +123,10 @@ def keycloak(tenant, grant, namespaces, platform):
             if role not in roles:
                 yield f"keycloak.groups: {group['name']} has the role {role}, which isn't one of keycloak.roles. Groups with roles of the platform are the platform's"
     # They are in the namespace of all clients as <tenant>-<name>, next to the platform's own secrets.
-    taken = sorted(name for name in platform if secrets and (name == tenant or name.startswith(f"{tenant}-")))
+    # Also without clientSecrets: the policy lets every client of the tenant name a secret <tenant>-*.
+    taken = sorted(name for name in platform if grant and (name == tenant or name.startswith(f"{tenant}-")))
     if taken:
-        yield f"keycloak.clientSecrets: their names begin with {tenant}-, which belongs to the platform ({', '.join(taken[:3])})"
+        yield f"keycloak: the tenant's secrets there begin with {tenant}-, which belongs to the platform ({', '.join(taken[:3])})"
     for secret in grant.get("clientSecrets", []):
         for namespace in secret["namespaces"]:
             if namespace not in namespaces:
@@ -157,6 +158,9 @@ def rules(document, others, platform):
     for role in grants.get("keycloak", {}).get("realmRoles", []):
         if "approver" in role.split("-"):
             yield f"keycloak.realmRoles: {role} is for people. The service account of a client may not approve anything"
+        for other in others:
+            if role.startswith(tuple(other["spec"]["grants"].get("keycloak", {}).get("clients", []))):
+                yield f"keycloak.realmRoles: {role} begins with a prefix of the tenant {other['metadata']['name']}, whose roles are its own"
     yield from keycloak(tenant, grants.get("keycloak", {}), names, platform)
     for bucket in grants.get("buckets", []):
         if not bucket["name"].startswith(tuple(own)):
@@ -238,6 +242,18 @@ def test(chart, platform):
         print(f"OK   a client with the name of a Kafka user is refused: {problems[0]}")
     else:
         print(f"FAIL a client with the name of a Kafka user: got {problems}")
+        bad = True
+    problems = list(rules(tenant("acme", keycloak={"clients": ["acme-"], "realmRoles": ["globex-admin"]}), [tenant("globex", keycloak={"clients": ["globex-"]})], platform))
+    if problems == ["keycloak.realmRoles: globex-admin begins with a prefix of the tenant globex, whose roles are its own"]:
+        print(f"OK   a role of another tenant is refused: {problems[0]}")
+    else:
+        print(f"FAIL a role of another tenant: got {problems}")
+        bad = True
+    problems = list(rules(tenant("keycloak", keycloak={"clients": ["acme-"]}), [], platform))
+    if any(problem.startswith("keycloak: the tenant's secrets there begin with keycloak-") for problem in problems):
+        print("OK   a tenant whose secrets would have names of the platform is refused, also without clientSecrets")
+    else:
+        print(f"FAIL a tenant whose secrets would have names of the platform: got {problems}")
         bad = True
     return bad
 

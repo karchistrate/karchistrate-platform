@@ -197,7 +197,7 @@ while IFS= read -r cid; do
   # Before Argo CD has brought this version, the Secret of the import doesn't have the key yet, but the vault of kind does.
   if ! value="$(resolve_placeholder "$secret" 2>/dev/null)"; then
     key="$(N="${secret:2:-1}" yq -r '.spec.placeholders[strenv(N)].secret.key' "$REALM_FILE")"
-    value="$(kubectl -n "$NS" get secret keycloak-local-vault -o json 2>/dev/null | K="$key" yq -p json -r '.data[strenv(K)] // "" | @base64d')"
+    value="$(kubectl -n "$NS" get secret keycloak-local-vault -o json 2>/dev/null | K="$key" yq -p json -r '.data[strenv(K)] // "" | @base64d')" || value=""  # dev and prod have no such vault
     [[ -n "$value" ]] || { echo "    ! client $cid: there is no secret for it yet — skipped (run this again when Argo CD has synced $ENVIRONMENT-keycloak-db-secrets)"; continue; }
   fi
   # On stdin: not in the process list.

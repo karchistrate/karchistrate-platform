@@ -58,6 +58,9 @@ trap 'kubectl -n "$NS" exec "$POD" -- rm -f "$KC_CONFIG" >/dev/null 2>&1 || true
 if [[ -z "$(secret_value "$VAULT" previous-admin-password)" ]]; then
   login "$(secret_value "$VAULT" admin-password)" \
     || { echo "Error: the vault's admin password does not sign in; nothing changed."; exit 1; }
+  # A realm from before this client was in its import doesn't have it, and the rotation would end halfway.
+  [[ -n "$(kc get clients -r "$REALM" -q clientId=realm-reconciler --fields id | jq -r '.[0].id // ""')" ]] \
+    || { echo "Error: the realm $REALM has no client realm-reconciler; nothing changed. First: scripts/bootstrap/sync-keycloak-realm.sh kind --account"; exit 1; }
   echo "==> Generating new values..."
   kubectl -n "$NS" get secret "$VAULT" -o json | jq '
       {data: (.data | {"previous-admin-password": .["admin-password"]}
