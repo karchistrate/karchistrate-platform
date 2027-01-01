@@ -2793,7 +2793,7 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * `default-model-config` and the new `shared-default` follow the default provider; `shared-anthropic` is new, and `shared-openai` is now in dev and prod too.
 * A merge alone moves a running cluster to Claude. Without the Claude key nothing becomes Degraded, but the agents on the default don't answer.
 * OpenSearch and agentgateway's route stay on OpenAI. Routes, fallback and budgets for each provider are step 3.1.
-* *Merge order:* karchistrate-platform, karchistrate-workloads, karchistrate-configuration.
+* *Merge order:* karchistrate-platform, karchistrate-configuration, karchistrate-workloads.
 * *Done when:* an agent answers with Claude, and the provider changes with the settings alone. See [handoffs/1.2e.md](handoffs/1.2e.md).
 
 **1.3 Guardrail policies (VAP/MAP)** · M · R · deps: 1.2, D11 · split into 1.3a and 1.3b, each a build session, and 1.3c, one verify session on the Mac (owner, 2026-12-31).
