@@ -1,0 +1,293 @@
+# An approval gate (docs/adr/0011). Requests: what may be asked for.
+- case: a request
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc001, namespace: acme-gate, annotations: {platform.karchistrate.dev/requested-by: actor/acme-bot/a1}}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+- case: the same from an administrator
+  as: admin
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc002, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+- case: a request that says it is approved already
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc003, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}, status: {phase: Running, nodes: {a: {type: Suspend, phase: Succeeded}}}}
+  refused: may not have a status
+- case: the same from an administrator
+  as: admin
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc004, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}, status: {phase: Running}}
+  refused: may not have a status
+- case: the same from Argo's controller
+  as: system:serviceaccount:argo-workflows-system:argo-workflows-workflow-controller
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc005, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}, status: {phase: Running}}
+  refused: may not have a status
+- case: another template
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc006, namespace: acme-gate}, spec: {workflowTemplateRef: {name: other}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: may only name the WorkflowTemplate publish-notice
+- case: a template of the whole cluster
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc007, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice, clusterScope: true}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: may only name the WorkflowTemplate publish-notice
+- case: a workflow without a template
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc008, namespace: acme-gate}, spec: {entrypoint: a, templates: [{name: a, suspend: {}}]}}
+  refused: may only name the WorkflowTemplate publish-notice
+- case: another start in the template
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc009, namespace: acme-gate}, spec: {entrypoint: publish, workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: may only name the WorkflowTemplate publish-notice
+- case: another account for its steps
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc00a, namespace: acme-gate}, spec: {serviceAccountName: acme-gate, workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: may only name the WorkflowTemplate publish-notice
+- case: a parameter is missing
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc00b, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: a}]}}}
+  refused: "has exactly these parameters, each with a name and a value: text, title"
+- case: a parameter too many
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc00c, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: a}, {name: text, value: b}, {name: approve-or-reject, value: approve}]}}}
+  refused: "has exactly these parameters, each with a name and a value: text, title"
+- case: a parameter twice
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc00d, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: a}, {name: title, value: b}]}}}
+  refused: "has exactly these parameters, each with a name and a value: text, title"
+- case: a value from somewhere else
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc00e, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: a}, {name: text, valueFrom: {configMapKeyRef: {name: a, key: b}}}]}}}
+  refused: "has exactly these parameters, each with a name and a value: text, title"
+- case: artifacts
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc00f, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {artifacts: [{name: a, raw: {data: b}}], parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: "has exactly these parameters, each with a name and a value: text, title"
+- case: a title of 80 characters that aren't ASCII
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc010, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: "ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää"}, {name: text, value: b}]}}}
+- case: a title of 81
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc011, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {name: text, value: b}]}}}
+  refused: "the longest allowed is: text 500, title 80 characters"
+- case: an empty text
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc012, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: a}, {name: text, value: ""}]}}}
+  refused: "the longest allowed is: text 500, title 80 characters"
+- case: something that Argo expands
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc013, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: "{{workflow.name}}"}, {name: text, value: b}]}}}
+  refused: "The parameter title has to be one line of plain text"
+- case: the end of it
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc014, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: a}, {name: text, value: "b}}"}]}}}
+  refused: has to be one line of plain text
+- case: two lines
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc015, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: a}, {name: text, value: "b\nc"}]}}}
+  refused: has to be one line of plain text
+- case: text that reads from right to left
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc016, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: a}, {name: text, value: "safe\u202Etxt"}]}}}
+  refused: has to be one line of plain text
+- case: a character that nobody sees
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc017, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: a}, {name: text, value: "zero\u200Bwidth"}]}}}
+  refused: has to be one line of plain text
+- case: a name of its choice
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-mine, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: The name of a request has to be publish-notice- and 20 digits
+- case: a name that the cluster makes up
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {generateName: publish-notice-, name: publish-notice-00000000000000abc0180, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: The name of a request has to be publish-notice- and 20 digits
+- case: a request that says who approved it
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc019, namespace: acme-gate, labels: {workflows.argoproj.io/actor-preferred-username: boss}}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: may not have labels, finalizers or owners
+- case: a request that can't be deleted
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc01a, namespace: acme-gate, finalizers: [acme.test/keep]}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: may not have labels, finalizers or owners
+- case: another annotation
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc01b, namespace: acme-gate, annotations: {workflows.argoproj.io/pod-name-format: v1}}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: may not have labels, finalizers or owners
+- case: an annotation for a whole story
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc01c, namespace: acme-gate, annotations: {platform.karchistrate.dev/requested-by: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: may not have labels, finalizers or owners
+- case: the gate of the neighbour
+  as: pod:globex-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: erase-00000000000000abc01d, namespace: globex-gate}, spec: {workflowTemplateRef: {name: erase}, arguments: {parameters: [{name: what, value: everything}]}}}
+- case: its request in the gate of acme
+  as: pod:globex-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: erase-00000000000000abc01e, namespace: acme-gate}, spec: {workflowTemplateRef: {name: erase}, arguments: {parameters: [{name: what, value: everything}]}}}
+  refused: may only name the WorkflowTemplate publish-notice
+- case: an ordinary workflow outside of a gate
+  as: acme
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: free, namespace: acme-shop, labels: {a: b}}, spec: {entrypoint: a, templates: [{name: a, suspend: {}}]}}
+# The template: no answer is a rejection.
+- case: its template
+  as: acme
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTemplate, metadata: {name: publish-notice, namespace: acme-gate}, spec: {entrypoint: main, templates: [{name: main, steps: [[{name: approval, template: approval}], [{name: publish, template: publish, when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"}]]}, {name: approval, suspend: {duration: 30m}, inputs: {parameters: [{name: approve-or-reject, default: choose, enum: [choose, approve, reject]}]}, outputs: {parameters: [{name: approve-or-reject, valueFrom: {supplied: {}, default: no-answer}}]}}, {name: publish, container: {image: ghcr.io/acme/apps/publish}}]}}
+- case: a second template
+  as: acme
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTemplate, metadata: {name: other, namespace: acme-gate}, spec: {entrypoint: main, templates: [{name: main, steps: [[{name: approval, template: approval}], [{name: publish, template: publish, when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"}]]}, {name: approval, suspend: {duration: 30m}, inputs: {parameters: [{name: approve-or-reject, default: choose, enum: [choose, approve, reject]}]}, outputs: {parameters: [{name: approve-or-reject, valueFrom: {supplied: {}, default: no-answer}}]}}, {name: publish, container: {image: ghcr.io/acme/apps/publish}}]}}
+  refused: may only have the WorkflowTemplate publish-notice
+- case: a template that waits for nobody
+  as: acme
+  live: true
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTemplate, metadata: {name: publish-notice, namespace: acme-gate, labels: {case: nobody}}, spec: {entrypoint: main, templates: [{name: main, steps: [[{name: approval, template: approval}], [{name: publish, template: publish, when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"}]]}, {name: publish, container: {image: ghcr.io/acme/apps/publish}}]}}
+  refused: never waits for a person
+- case: a template that waits for ever
+  as: acme
+  live: true
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTemplate, metadata: {name: publish-notice, namespace: acme-gate}, spec: {entrypoint: main, templates: [{name: main, steps: [[{name: approval, template: approval}], [{name: publish, template: publish, when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"}]]}, {name: approval, suspend: {}, inputs: {parameters: [{name: approve-or-reject, default: choose, enum: [choose, approve, reject]}]}, outputs: {parameters: [{name: approve-or-reject, valueFrom: {supplied: {}, default: no-answer}}]}}, {name: publish, container: {image: ghcr.io/acme/apps/publish}}]}}
+  refused: "No answer has to be a rejection"
+- case: no answer means yes
+  as: acme
+  live: true
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTemplate, metadata: {name: publish-notice, namespace: acme-gate}, spec: {entrypoint: main, templates: [{name: main, steps: [[{name: approval, template: approval}], [{name: publish, template: publish, when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"}]]}, {name: approval, suspend: {duration: 30m}, inputs: {parameters: [{name: approve-or-reject, default: choose, enum: [choose, approve, reject]}]}, outputs: {parameters: [{name: approve-or-reject, valueFrom: {supplied: {}, default: approve}}]}}, {name: publish, container: {image: ghcr.io/acme/apps/publish}}]}}
+  refused: "No answer has to be a rejection"
+- case: no answer has no value
+  as: acme
+  live: true
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTemplate, metadata: {name: publish-notice, namespace: acme-gate}, spec: {entrypoint: main, templates: [{name: main, steps: [[{name: approval, template: approval}], [{name: publish, template: publish, when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"}]]}, {name: approval, suspend: {duration: 30m}, inputs: {parameters: [{name: approve-or-reject, default: choose, enum: [choose, approve, reject]}]}, outputs: {parameters: [{name: approve-or-reject, valueFrom: {supplied: {}}}]}}, {name: publish, container: {image: ghcr.io/acme/apps/publish}}]}}
+  refused: "No answer has to be a rejection"
+- case: a decision that nobody has to send
+  as: acme
+  live: true
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTemplate, metadata: {name: publish-notice, namespace: acme-gate}, spec: {entrypoint: main, templates: [{name: main, steps: [[{name: approval, template: approval}], [{name: publish, template: publish, when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"}]]}, {name: approval, suspend: {duration: 30m}, inputs: {parameters: [{name: approve-or-reject, default: choose, enum: [choose, approve, reject]}]}, outputs: {parameters: [{name: approve-or-reject, value: approve}]}}, {name: publish, container: {image: ghcr.io/acme/apps/publish}}]}}
+  refused: "No answer has to be a rejection"
+- case: a second output
+  as: acme
+  live: true
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTemplate, metadata: {name: publish-notice, namespace: acme-gate}, spec: {entrypoint: main, templates: [{name: main, steps: [[{name: approval, template: approval}], [{name: publish, template: publish, when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"}]]}, {name: approval, suspend: {duration: 30m}, inputs: {parameters: [{name: approve-or-reject, default: choose, enum: [choose, approve, reject]}]}, outputs: {parameters: [{name: approve-or-reject, valueFrom: {supplied: {}, default: no-answer}}, {name: b, value: c}]}}, {name: publish, container: {image: ghcr.io/acme/apps/publish}}]}}
+  refused: "No answer has to be a rejection"
+- case: a form that says approve
+  as: acme
+  live: true
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTemplate, metadata: {name: publish-notice, namespace: acme-gate}, spec: {entrypoint: main, templates: [{name: main, steps: [[{name: approval, template: approval}], [{name: publish, template: publish, when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"}]]}, {name: approval, suspend: {duration: 30m}, inputs: {parameters: [{name: approve-or-reject, default: approve, enum: [choose, approve, reject]}]}, outputs: {parameters: [{name: approve-or-reject, valueFrom: {supplied: {}, default: no-answer}}]}}, {name: publish, container: {image: ghcr.io/acme/apps/publish}}]}}
+  refused: may not preselect an answer
+- case: a form without choose
+  as: acme
+  live: true
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTemplate, metadata: {name: publish-notice, namespace: acme-gate}, spec: {entrypoint: main, templates: [{name: main, steps: [[{name: approval, template: approval}], [{name: publish, template: publish, when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"}]]}, {name: approval, suspend: {duration: 30m}, inputs: {parameters: [{name: approve-or-reject, default: choose, enum: [approve, reject]}]}, outputs: {parameters: [{name: approve-or-reject, valueFrom: {supplied: {}, default: no-answer}}]}}, {name: publish, container: {image: ghcr.io/acme/apps/publish}}]}}
+  refused: may not preselect an answer
+- case: a second field in the form
+  as: acme
+  live: true
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTemplate, metadata: {name: publish-notice, namespace: acme-gate}, spec: {entrypoint: main, templates: [{name: main, steps: [[{name: approval, template: approval}], [{name: publish, template: publish, when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"}]]}, {name: approval, suspend: {duration: 30m}, inputs: {parameters: [{name: approve-or-reject, default: choose, enum: [choose, approve, reject]}, {name: b, default: c}]}, outputs: {parameters: [{name: approve-or-reject, valueFrom: {supplied: {}, default: no-answer}}]}}, {name: publish, container: {image: ghcr.io/acme/apps/publish}}]}}
+  refused: may not preselect an answer
+- case: a second step that waits, without an answer
+  as: acme
+  live: true
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTemplate, metadata: {name: publish-notice, namespace: acme-gate}, spec: {entrypoint: main, templates: [{name: main, steps: [[{name: approval, template: approval}], [{name: publish, template: publish, when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"}]]}, {name: approval, suspend: {duration: 30m}, inputs: {parameters: [{name: approve-or-reject, default: choose, enum: [choose, approve, reject]}]}, outputs: {parameters: [{name: approve-or-reject, valueFrom: {supplied: {}, default: no-answer}}]}}, {name: late, suspend: {}}, {name: publish, container: {image: ghcr.io/acme/apps/publish}}]}}
+  refused: "No answer has to be a rejection"
+- case: the same from an administrator
+  as: admin
+  live: true
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTemplate, metadata: {name: publish-notice, namespace: acme-gate}, spec: {entrypoint: main, templates: [{name: main, steps: [[{name: approval, template: approval}], [{name: publish, template: publish, when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"}]]}, {name: approval, suspend: {}, inputs: {parameters: [{name: approve-or-reject, default: choose, enum: [choose, approve, reject]}]}, outputs: {parameters: [{name: approve-or-reject, valueFrom: {supplied: {}, default: no-answer}}]}}, {name: publish, container: {image: ghcr.io/acme/apps/publish}}]}}
+  refused: "No answer has to be a rejection"
+# Decisions: who may change a request.
+- case: an approver
+  as: system:serviceaccount:argo-workflows-system:argo-workflows-sso-approver
+  operation: update
+  old: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc01f, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc01f, namespace: acme-gate, labels: {workflows.argoproj.io/actor: x}}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+- case: Argo's controller
+  as: system:serviceaccount:argo-workflows-system:argo-workflows-workflow-controller
+  operation: update
+  old: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc020, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc020, namespace: acme-gate, labels: {workflows.argoproj.io/actor: x}}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}, status: {phase: Running}}
+- case: who made the request
+  as: pod:acme-gate
+  operation: update
+  old: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc021, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc021, namespace: acme-gate, labels: {workflows.argoproj.io/actor: x}}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}, status: {phase: Running, nodes: {a: {type: Suspend, phase: Succeeded}}}}
+  refused: "Only an approver who signed in to Argo Workflows can decide"
+- case: argo-server with its own account
+  as: system:serviceaccount:argo-workflows-system:argo-workflows-server
+  operation: update
+  old: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc022, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc022, namespace: acme-gate, labels: {workflows.argoproj.io/actor: x}}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: "Only an approver who signed in to Argo Workflows can decide"
+- case: an administrator
+  as: admin
+  operation: update
+  old: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc023, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc023, namespace: acme-gate, labels: {workflows.argoproj.io/actor: x}}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: "Only an approver who signed in to Argo Workflows can decide"
+- case: an approver changes what was asked for
+  as: system:serviceaccount:argo-workflows-system:argo-workflows-sso-approver
+  operation: update
+  old: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc024, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc024, namespace: acme-gate, labels: {workflows.argoproj.io/actor: x}}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Now}]}}}
+  refused: "The template and the parameters of a request can't change"
+- case: Argo's controller does
+  as: system:serviceaccount:argo-workflows-system:argo-workflows-workflow-controller
+  operation: update
+  old: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc025, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc025, namespace: acme-gate, labels: {workflows.argoproj.io/actor: x}}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Now}]}}}
+  refused: "The template and the parameters of a request can't change"
+- case: an approver changes the template
+  as: system:serviceaccount:argo-workflows-system:argo-workflows-sso-approver
+  operation: update
+  old: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc026, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  object: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc026, namespace: acme-gate, labels: {workflows.argoproj.io/actor: x}}, spec: {workflowTemplateRef: {name: other}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: "The template and the parameters of a request can't change"
+- case: who made the request deletes it
+  as: pod:acme-gate
+  operation: delete
+  old: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc027, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+  refused: it is the record of who decided
+- case: Argo deletes it after its time
+  as: system:serviceaccount:argo-workflows-system:argo-workflows-workflow-controller
+  operation: delete
+  old: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc029, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+- case: an administrator deletes it
+  as: admin
+  operation: delete
+  old: {apiVersion: argoproj.io/v1alpha1, kind: Workflow, metadata: {name: publish-notice-00000000000000abc02a, namespace: acme-gate}, spec: {workflowTemplateRef: {name: publish-notice}, arguments: {parameters: [{name: title, value: Maintenance}, {name: text, value: Tonight at ten}]}}}
+# Results: a step reports only its own.
+- case: the result of its own step
+  as: step:acme-gate/publish-notice-00000000000000000abc-notify-1234567
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTaskResult, metadata: {name: publish-notice-00000000000000000abc-1234567, namespace: acme-gate, labels: {workflows.argoproj.io/workflow: publish-notice-00000000000000000abc}}, outputs: {parameters: [{name: approve-or-reject, value: approve}]}}
+- case: an approval from another step
+  as: step:acme-gate/publish-notice-00000000000000000abc-notify-1234567
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTaskResult, metadata: {name: publish-notice-00000000000000000abc-7654321, namespace: acme-gate, labels: {workflows.argoproj.io/workflow: publish-notice-00000000000000000abc}}, outputs: {parameters: [{name: approve-or-reject, value: approve}]}}
+  refused: "The result publish-notice-00000000000000000abc-7654321 doesn't belong to the pod publish-notice-00000000000000000abc-notify-1234567"
+- case: the result of another request
+  as: step:acme-gate/publish-notice-00000000000000000abc-notify-1234567
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTaskResult, metadata: {name: publish-notice-00000000000000000abd-1234567, namespace: acme-gate, labels: {workflows.argoproj.io/workflow: publish-notice-00000000000000000abd}}, outputs: {parameters: [{name: approve-or-reject, value: approve}]}}
+  refused: doesn't belong to
+- case: a result under a wrong name of the workflow
+  as: step:acme-gate/publish-notice-00000000000000000abc-notify-1234567
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTaskResult, metadata: {name: publish-notice-00000000000000000abc-1234568, namespace: acme-gate, labels: {workflows.argoproj.io/workflow: publish-notice-00000000000000000abd}}, outputs: {parameters: [{name: approve-or-reject, value: approve}]}}
+  refused: doesn't belong to
+- case: what makes the requests reports a result
+  as: step:acme-gate/approval-mcp-5d9c7b6f4-x2x4z
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTaskResult, metadata: {name: publish-notice-00000000000000000abc-1234569, namespace: acme-gate, labels: {workflows.argoproj.io/workflow: publish-notice-00000000000000000abc}}, outputs: {parameters: [{name: approve-or-reject, value: approve}]}}
+  refused: doesn't belong to
+- case: an account without a pod
+  as: pod:acme-gate
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTaskResult, metadata: {name: publish-notice-00000000000000000abc-1234570, namespace: acme-gate, labels: {workflows.argoproj.io/workflow: publish-notice-00000000000000000abc}}, outputs: {parameters: [{name: approve-or-reject, value: approve}]}}
+  refused: doesn't belong to a step of this gate
+- case: a pod of another namespace with the right name
+  as: step:acme-shop/publish-notice-00000000000000000abc-notify-1234571
+  live: true
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTaskResult, metadata: {name: publish-notice-00000000000000000abc-1234571, namespace: acme-gate, labels: {workflows.argoproj.io/workflow: publish-notice-00000000000000000abc}}, outputs: {parameters: [{name: approve-or-reject, value: approve}]}}
+  refused: doesn't belong to a step of this gate
+- case: an administrator
+  as: admin
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTaskResult, metadata: {name: publish-notice-00000000000000000abc-1234572, namespace: acme-gate, labels: {workflows.argoproj.io/workflow: publish-notice-00000000000000000abc}}, outputs: {parameters: [{name: approve-or-reject, value: approve}]}}
+  refused: doesn't belong to a step of this gate
+- case: change the result of another step
+  as: step:acme-gate/publish-notice-00000000000000000abc-notify-1234567
+  operation: update
+  by: step:acme-gate/publish-notice-00000000000000000abc-publish-1234573
+  old: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTaskResult, metadata: {name: publish-notice-00000000000000000abc-1234573, namespace: acme-gate, labels: {workflows.argoproj.io/workflow: publish-notice-00000000000000000abc}}}
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTaskResult, metadata: {name: publish-notice-00000000000000000abc-1234573, namespace: acme-gate, labels: {workflows.argoproj.io/workflow: publish-notice-00000000000000000abc}}, outputs: {parameters: [{name: approve-or-reject, value: approve}]}}
+  refused: doesn't belong to
+- case: change its own
+  as: step:acme-gate/publish-notice-00000000000000000abc-notify-1234574
+  operation: update
+  by: step:acme-gate/publish-notice-00000000000000000abc-notify-1234574
+  old: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTaskResult, metadata: {name: publish-notice-00000000000000000abc-1234574, namespace: acme-gate, labels: {workflows.argoproj.io/workflow: publish-notice-00000000000000000abc}}}
+  object: {apiVersion: argoproj.io/v1alpha1, kind: WorkflowTaskResult, metadata: {name: publish-notice-00000000000000000abc-1234574, namespace: acme-gate, labels: {workflows.argoproj.io/workflow: publish-notice-00000000000000000abc}}, message: done}

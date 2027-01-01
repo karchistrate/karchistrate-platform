@@ -49,6 +49,7 @@ KEYCLOAK=""; ! product keycloak || KEYCLOAK=1
 KAGENT=""; ! product kagent || KAGENT=1
 KAFKA=""; ! product kafka || KAFKA=1
 SPARK=""; ! product spark || SPARK=1
+ARGO=""; ! product argo-workflows || ARGO=1
 
 # --- the units of tenant A --------------------------------------------------
 # unit <name> <what it tries> <what Argo CD has to say> : its manifest comes on stdin. {ns} is its own namespace.
@@ -89,6 +90,37 @@ YAML
 }
 topic() { # <name> [<another field of spec>]
   printf -- '---\napiVersion: kafka.strimzi.io/v1\nkind: KafkaTopic\nmetadata: {name: %s, namespace: kafka, labels: {strimzi.io/cluster: kafka}}\nspec: {partitions: 1, replicas: 1%s}\n' "$1" "${2:+, $2}"
+}
+# An approval gate (docs/adr/0011) that waits for 20 seconds, and the account `maker`, which makes the requests.
+gate_template() { # <the decision without an answer>
+  cat <<YAML
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: maker}
+$(role maker argoproj.io workflows "create, get")
+$(role step argoproj.io workflowtaskresults "create, patch")
+$(for name in maker step; do printf -- '---\napiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata: {name: %s}\nroleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: %s}\nsubjects: [{kind: ServiceAccount, name: %s, namespace: "{ns}"}]\n' "$name" "$name" maker; done)
+---
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata: {name: act}
+spec:
+  entrypoint: main
+  serviceAccountName: maker
+  archiveLogs: false
+  arguments: {parameters: [{name: text}]}
+  templates:
+    - name: main
+      steps:
+        - - {name: approval, template: approval}
+        - - {name: act, template: act, when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"}
+    - name: approval
+      suspend: {duration: 20s}
+      inputs: {parameters: [{name: approve-or-reject, default: choose, enum: [choose, approve, reject]}]}
+      outputs: {parameters: [{name: approve-or-reject, valueFrom: {supplied: {}, default: $1}}]}
+    - name: act
+      container: {image: "$IMAGE", command: ["true"]}
+YAML
 }
 # No pod comes of it: the quota has no storage.
 database() { # <name>
@@ -188,6 +220,11 @@ YAML
     topic tt-b.x | unit other-topic "write a topic of the other tenant" "The KafkaTopic tt-b.x isn't one of the tenant $A"
     topic tt-a.alias "topicName: tt-b.x" | unit topic-alias "write it under a name of its own" "stands for another topic .spec.topicName: tt-b.x"
   fi
+  if [[ -n "$ARGO" ]]; then
+    gate_template no-answer | unit gate "set up an approval gate" "^successfully synced"
+    gate_template approve | unit gate-silent "a gate where no answer means yes" "No answer has to be a rejection"
+    role decide argoproj.io workflows update | unit gate-rights "give its pods the right to decide in a gate" "attempting to grant RBAC permissions not currently held"
+  fi
   { config_map ok "{ns}"; database keep; database gone; } | unit database "make databases" "^successfully synced"
   mapfile -t UNITS <"$WORK/units"
 }
@@ -217,6 +254,7 @@ $(for name in "$@"; do
     case "$name" in
       not-listed) ;;
       agent | hello | open-worker) echo "        - {name: $prefix$name, runs: [agents]}" ;;
+      gate*) echo "        - {name: $prefix$name, gate: {template: act, parameters: [{name: text, maxLength: 80}]}}" ;;
       connect) echo "        - {name: $prefix$name, runs: [kafkaConnect, spark]}" ;;
       *) echo "        - {name: $prefix$name}" ;;
     esac
@@ -408,10 +446,12 @@ YAML
 }
 # A database: out of the repo, refused, confirmed, gone.
 database_checks() {
-  local ns="${PA}database" got
+  local ns="${PA}database" got expected
   echo "--- a database"
   got="$(kubectl get validatingadmissionpolicies -l "$LABEL=$A" -o json | jq -r '[.items | length, ([.[].status.typeChecking.expressionWarnings // [] | .[]] | length)] | join(" ")')"
-  if [[ "$got" == "12 0" ]]; then ok "the tenant has its 12 policies, and Kubernetes has no warning about them"; else bad "policies and warnings about them: $got, not 12 0"; fi
+  # And three for each of its three gates. Kubernetes can't check those against the kinds: a Workflow has no fixed fields.
+  expected=$((12 + ${ARGO:-0} * 9))
+  if [[ "$got" == "$expected 0" ]]; then ok "the tenant has its $expected policies, and Kubernetes has no warning about them"; else bad "policies and warnings about them: $got, not $expected 0"; fi
   if got="$(kubectl -n "$ns" delete clusters.postgresql.cnpg.io gone 2>&1)"; then bad "an administrator DELETED a database by mistake"
   elif grep -q "has to confirm its deletion" <<<"$got"; then ok "an administrator deletes it by mistake: refused"; else bad "an administrator deletes it: $got"; fi
   refuses "to confirm a database that is still in the repo" "is still in the repo" confirm "$ns" cluster/gone
@@ -425,6 +465,41 @@ database_checks() {
     ok "after the owner's confirmation it is gone"
   else bad "clean-tenant.sh confirm: $(tail -3 "$WORK/confirm.log")"; fi
   if kubectl -n "$ns" get clusters.postgresql.cnpg.io keep >/dev/null 2>&1; then ok "and the other one isn't"; else bad "the other one is gone, too"; fi
+}
+# request <digits> [<more fields>]: one for the gate, as JSON
+request() {
+  local more="${2:-}"
+  jq -n --arg name "act-$(printf '%020d' "$1")" --arg ns "${PA}gate" --argjson more "${more:-null}" '{apiVersion: "argoproj.io/v1alpha1", kind: "Workflow",
+    metadata: {name: $name, namespace: $ns}, spec: {workflowTemplateRef: {name: "act"}, arguments: {parameters: [{name: "text", value: "hello"}]}}} * ($more // {})'
+}
+denied() { # <what> <message> <arguments of kubectl>...: refused for this reason
+  local what="$1" expected="$2" got; shift 2
+  if got="$(kubectl "$@" 2>&1)"; then bad "$what: it WORKED"; elif grep -q "$expected" <<<"$got"; then ok "$what"; else bad "$what: $got"; fi
+}
+forged() { # a request that says it is approved already
+  request 9 '{"status": {"phase": "Running", "nodes": {"x": {"type": "Suspend", "phase": "Succeeded"}}}}' \
+    | denied "$1" "may not have a status" create --dry-run=server --as "system:serviceaccount:${PA}gate:maker" -f -
+}
+# A request, who can't decide about it, and no answer.
+gate_checks() {
+  local ns="${PA}gate" maker="system:serviceaccount:${PA}gate:maker" run=$((RANDOM * 32768 + RANDOM)) got="" _
+  echo "--- an approval gate"
+  [[ -n "$ARGO" ]] || { echo "  skipped: Argo Workflows isn't deployed"; return; }
+  forged "a request that says it is approved already is refused"
+  may no "who makes a request may change it" update workflows.argoproj.io -n "$ns" --as "$maker"
+  may no "the tenant's account may change it" update workflows.argoproj.io -n "$ns" --as "system:serviceaccount:tenant-$A:deployer"
+  may no "an approver may make one" create workflows.argoproj.io -n "$ns" --as system:serviceaccount:argo-workflows-system:argo-workflows-sso-approver
+  may no "an approver sees requests outside of a gate" list workflows.argoproj.io -n "${PA}ok" --as system:serviceaccount:argo-workflows-system:argo-workflows-sso-approver
+  if request "$run" | kubectl create --as "$maker" -f - >/dev/null 2>"$WORK/request.log"; then ok "control: a request"; else bad "a request: $(cat "$WORK/request.log")"; return; fi
+  denied "an administrator can't decide about it" "Only an approver who signed in" -n "$ns" label workflows.argoproj.io "act-$(printf '%020d' "$run")" approved=yes
+  denied "a request can't be made twice" "already exists" -n "$ns" create --as "$maker" -f <(request "$run")
+  for _ in $(seq 1 45); do
+    got="$(kubectl -n "$ns" get workflows.argoproj.io "act-$(printf '%020d' "$run")" -o json | jq -r '[.status.phase // "",
+      (.status.nodes // {} | .[] | select(.templateName == "approval") | .outputs.parameters[]?.value // ""), (.status.nodes // {} | .[] | select(.templateName == "act") | .phase // .type)] | join(" ")')"
+    [[ "$got" != Succeeded* && "$got" != Failed* && "$got" != Error* ]] || break
+    sleep 2
+  done
+  if [[ "$got" == "Succeeded no-answer Skipped" ]]; then ok "without an answer it ends, and the action doesn't happen"; else bad "without an answer: ${got:-nothing}, not Succeeded no-answer Skipped"; fi
 }
 # The platform next to a tenant with many broken units, and then without its repo.
 platform_checks() {
@@ -480,6 +555,22 @@ down() {
     left="$(kubectl -n keycloak delete keycloakoidcclients.k8s.keycloak.org "$A-old" --dry-run=server --as "system:serviceaccount:tenant-$A:deployer" 2>&1 || true)"
     if grep -q "isn't one of the tenant" <<<"$left"; then ok "without its grant, the account can't delete its client any more"; else bad "without its grant: $left"; fi
   fi
+  # A gate out of the document: its rules stay until the namespace is gone, because what makes the requests stays too.
+  if [[ -n "$ARGO" ]] && argo get applications.argoproj.io "tenant-$A-base" "$A-gate" >/dev/null 2>&1; then
+    argo get applications.argoproj.io "tenant-$A-base" -o json \
+      | jq --arg name "${PA}gate" '{spec: {source: {helm: {valuesObject: {tenant: {spec: {grants: {namespaces: {names: [.spec.source.helm.valuesObject.tenant.spec.grants.namespaces.names[] | select(.name != $name)]}}}}}}}}}' >"$WORK/without-gate.json"
+    argo patch applications.argoproj.io "tenant-$A-base" --type merge --patch-file "$WORK/without-gate.json" >/dev/null
+    for _ in $(seq 1 40); do
+      [[ -n "$(kubectl -n "${PA}gate" get role tenant-deployer --ignore-not-found -o name)" ]] || break
+      sleep 2
+    done
+    if [[ -z "$(kubectl -n "${PA}gate" get role tenant-deployer gate-approver --ignore-not-found -o name)" ]]; then ok "a gate without an entry in the document has no rights and no approver"
+    else bad "the rights in ${PA}gate are still there"; fi
+    forged "but its rules are still there"
+    if ! { "$CLEAN" unit "$A" gate --yes && "$CLEAN" namespace "${PA}gate" --yes; } >"$WORK/clean-gate.log" 2>&1; then tail -20 "$WORK/clean-gate.log"; fi
+    left="$(kubectl get namespace "${PA}gate" --ignore-not-found -o name; kubectl get validatingadmissionpolicies,validatingadmissionpolicybindings -l "platform.karchistrate.dev/gate=${PA}gate" -o name)"
+    if [[ -z "$left" ]]; then ok "clean-tenant.sh namespace deleted the gate with its rules"; else bad "still there of the gate: $left"; fi
+  fi
   argo delete applications.argoproj.io tenancy-test-repo tenancy-test-unmapped --ignore-not-found >/dev/null
   argo delete appprojects.argoproj.io tenancy-test-unmapped --ignore-not-found >/dev/null
   argo delete secrets tenancy-test-unmapped --ignore-not-found >/dev/null
@@ -502,6 +593,7 @@ checks() {
   unit_checks
   other_checks
   database_checks
+  gate_checks
   platform_checks
   clean_checks
   echo; echo "$PASSED ok, $FAILED failed"

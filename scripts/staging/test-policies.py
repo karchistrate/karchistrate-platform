@@ -107,6 +107,9 @@ def caller(name):
         return ADMIN
     if name == "break-glass":
         return {"username": "somebody", "groups": ["karchistrate:break-glass", "system:masters", "system:authenticated"]}
+    if name.startswith("step:"):  # a pod with its token, as the API server sees it
+        namespace, pod = name[5:].split("/")
+        return {**caller(f"pod:{namespace}"), "extra": {"authentication.kubernetes.io/pod-name": [pod]}}
     if name.startswith("pod:"):
         name = f"system:serviceaccount:{name[4:]}:default"
     elif ":" not in name:
@@ -196,7 +199,9 @@ def cli(folder, other=None):
                 bad += 1
     print(f"\n{len(todo) - bad} ok, {bad} failed. {len(everything) - len(todo)} left out: {'refused there' if other else 'changes and deletions, only on a cluster: test-policies.py live'}")
     if not other:
-        unused = {item["metadata"]["name"] for item in policies if "acme" in item["metadata"]["name"]} - used
+        # One that only looks at changes and deletions has its cases in `live`.
+        unused = {item["metadata"]["name"] for item in policies if "acme" in item["metadata"]["name"] and any("CREATE" in rule["operations"]
+                  for rule in item["spec"].get("matchConstraints", {}).get("resourceRules", []))} - used
         if unused:
             print(f"FAIL  policies without a case: {', '.join(sorted(unused))}")
     return bool(bad) or (not other and bool(unused))
@@ -241,7 +246,8 @@ def manifests(folder, out):
 
 
 def kubectl(*args, item=None, user=None):
-    who = [] if user is None else [f"--as={user['username']}", *(f"--as-group={group}" for group in user["groups"])]
+    who = [] if user is None else [f"--as={user['username']}", *(f"--as-group={group}" for group in user["groups"]),
+                                     *(f"--as-user-extra={key}={value}" for key, values in user.get("extra", {}).items() for value in values)]
     return run("kubectl", *args, *who, *(["-f", "-"] if item else []), stdin=json.dumps(item) if item else None, check=False)
 
 
@@ -268,7 +274,12 @@ def live(folder):
     subject = lambda name: {"kind": "ServiceAccount", "namespace": name.split(":")[2], "name": name.split(":")[3]}
     apply([{"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "ClusterRoleBinding", "metadata": {"name": "test-platform"}, "subjects": [subject(name) for name in sorted(accounts)],
             "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "cluster-admin"}},
-           # A pod with all the rights that the tenant can give it, and the tenants without a grant, as if RBAC had failed.
+           # The pods of a gate, as if RBAC had failed: who makes a request can't get the right to change it.
+           {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": {"name": "test-gate", "namespace": "acme-gate"}, "subjects": [subject(caller("pod:acme-gate")["username"]),
+            subject(caller("pod:acme-shop")["username"]), subject(caller("pod:globex-gate")["username"])], "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "cluster-admin"}},
+           {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": {"name": "test-gate", "namespace": "globex-gate"}, "subjects": [subject(caller("pod:globex-gate")["username"])],
+            "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "cluster-admin"}},
+           # A pod with all the rights that the tenant can give it, and the tenants without a grant.
            {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": {"name": "test-pod", "namespace": "acme-shop"}, "subjects": [subject(caller("pod:acme-shop")["username"])],
             "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "tenant-deployer"}},
            *({"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": {"name": "test-no-grant", "namespace": name}, "subjects": [subject(caller("umbrella")["username"])],
@@ -290,7 +301,7 @@ def live(folder):
     def attempt(case):
         user, operation = caller(case["as"]), case["operation"]
         if operation != "create":
-            out = kubectl("create", item=case["old"])
+            out = kubectl("create", item=case["old"], user=caller(case["by"]) if "by" in case else None)
             if out.returncode:
                 return [f"BEFORE THE TEST: {out.stderr.strip()}"]
         if operation == "create":

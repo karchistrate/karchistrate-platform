@@ -15,6 +15,7 @@ spec:
         - {name: acme-shop}
         - {name: acme-bot, runs: [agents]}
         - {name: acme-lake, runs: [kafkaConnect, spark]}
+        - {name: acme-gate, gate: {template: publish-notice, parameters: [{name: title, maxLength: 80}, {name: text, maxLength: 500}]}}
     kafka: {prefixes: [acme.], users: [acme-], operations: [Read, Write, Describe], clusterOperations: [Describe]}
     keycloak: {clients: [acme-], realmRoles: [polaris-lakehouse-reader]}
     images: {repositories: [ghcr.io/acme/apps/]}

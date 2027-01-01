@@ -13,8 +13,8 @@
 #       An Application of the tenant with everything that it made, also topics and clients in namespaces of products.
 #       First take its folder out of the tenant's repo, or it comes back.
 #   scripts/bootstrap/clean-tenant.sh namespace <namespace>
-#       A namespace of a tenant with everything in it. First clean its units, take it out of the tenant's document, and
-#       run deploy-argo-cd.sh.
+#       A namespace of a tenant with everything in it, and the policies of an approval gate. First clean its units, take it
+#       out of the tenant's document, and run deploy-argo-cd.sh.
 #   scripts/bootstrap/clean-tenant.sh tenant <tenant>
 #       All of the tenant: its units, namespaces, rights, project, account and policies. The account goes after the units,
 #       because Argo CD deletes with it. First take its document out of the configuration repo, and run deploy-argo-cd.sh.
@@ -141,6 +141,10 @@ units() { argo get applications.argoproj.io -l "$TENANT_LABEL=$1" -o json | jq -
 
 # <tenant>: its policies and their bindings.
 policies() { kubectl get validatingadmissionpolicybindings,validatingadmissionpolicies -l "$TENANT_LABEL=$1" -o name; }
+# <namespace>: those of its approval gate. They stay until the namespace is gone: without them, what still runs in it could
+# make a request that says it is approved already.
+gate_policies() { kubectl get validatingadmissionpolicybindings,validatingadmissionpolicies -l "platform.karchistrate.dev/gate=$1" -o name; }
+delete_each() { while read -r name; do kubectl delete "$name" --ignore-not-found </dev/null; done; }
 
 case "${1:-}:$#" in
   confirm:3)
@@ -207,8 +211,11 @@ case "${1:-}:$#" in
     [[ -z "$apps" ]] || die "$apps deploys into $namespace. Clean the unit first: $0 unit $tenant ${apps#"$tenant"-}"
     echo "This deletes the namespace $namespace of $tenant, with its data. In it:"
     contents "$namespace"
+    gate="$(gate_policies "$namespace")"
+    [[ -z "$gate" ]] || echo "  It is an approval gate: requests that wait are gone without an answer, and its policies go last."
     confirm "$namespace"
     delete_namespaces "$namespace"
+    [[ -z "$gate" ]] || delete_each <<<"$gate"
     echo "Done."
     ;;
   tenant:2)
@@ -246,7 +253,7 @@ case "${1:-}:$#" in
     argo delete secrets -l "$TENANT_LABEL=$tenant,argocd.argoproj.io/secret-type=repository" --ignore-not-found
     kubectl delete namespace "tenant-$tenant" --ignore-not-found --timeout="${TIMEOUT}s"
     # They limit the account, so they go after it.
-    policies "$tenant" | while read -r name; do kubectl delete "$name" --ignore-not-found </dev/null; done
+    policies "$tenant" | delete_each
     echo "Done."
     ;;
   *) usage ;;

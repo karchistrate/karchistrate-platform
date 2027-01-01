@@ -9,7 +9,7 @@
 {{- $namespaces := $shared }}
 {{- range $spec.grants.namespaces.names }}
 {{-   $namespaces = append $namespaces .name }}
-{{-   $lists = concat $lists (has "agents" (.runs | default list) | ternary (list) (list "workloads")) (.runs | default list) }}
+{{-   $lists = concat $lists (has "agents" (.runs | default list) | ternary (list) (list (.gate | empty | ternary "workloads" "gate"))) (.runs | default list) }}
 {{- end }}
 {{- /* Also for a product without a grant: then the policy refuses everything. Before the rights. */}}
 {{- range $product := list "kafka" "keycloak" }}

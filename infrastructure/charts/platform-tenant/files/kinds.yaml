@@ -58,6 +58,23 @@ workloads:
   monitoring.coreos.com:
     PodMonitor: podmonitors
 
+# In an approval gate (`gate: ...`, docs/adr/0011), instead of `workloads`: the template, the service that makes the requests,
+# its way in, and nothing else. Nobody deploys a Workflow: a request is made while the service runs.
+gate:
+  networking.k8s.io:
+    NetworkPolicy: networkpolicies
+  "":
+    Service: services
+  apps:
+    Deployment: deployments
+  gateway.networking.k8s.io:
+    HTTPRoute: httproutes
+  agentgateway.dev:
+    AgentgatewayBackend: agentgatewaybackends
+    AgentgatewayPolicy: agentgatewaypolicies
+  argoproj.io:
+    WorkflowTemplate: workflowtemplates
+
 # In a namespace with `runs: [...]`.
 agents:
   api.kagent.dev:

@@ -119,6 +119,15 @@ def rules(document, others, platform):
             yield f"namespace {name} doesn't begin with a prefix of the tenant ({', '.join(own)})"
     for name in sorted({name for name in names if names.count(name) > 1}):
         yield f"namespace {name} is there twice"
+    for item in grants["namespaces"]["names"]:
+        if "gate" in item and "runs" in item:
+            yield f"the gate {item['name']} can't have runs: {', '.join(item['runs'])}, because what a platform controller runs there could approve. Use another namespace"
+        parameters = [parameter["name"] for parameter in item.get("gate", {}).get("parameters", [])]
+        for name in sorted({name for name in parameters if parameters.count(name) > 1}):
+            yield f"the gate {item['name']} has the parameter {name} twice"
+    for role in grants.get("keycloak", {}).get("realmRoles", []):
+        if "approver" in role.split("-"):
+            yield f"keycloak.realmRoles: {role} is for people. The service account of a client may not approve anything"
     for bucket in grants.get("buckets", []):
         if not bucket["name"].startswith(tuple(own)):
             yield f"bucket {bucket['name']} doesn't begin with a prefix of the tenant ({', '.join(own)})"

@@ -23,6 +23,12 @@ spec:
           runs: [agents]
         - name: wl-lake             # apps/lake
           runs: [kafkaConnect, spark]
+        - name: wl-notice-gate      # services/notice-gate: a person approves what it does
+          gate:
+            template: publish-notice
+            parameters:
+              - {name: title, maxLength: 80}
+              - {name: text, maxLength: 500}
       quota: {pods: 20, cpu: "2", memory: 4Gi, storage: 20Gi}
     kafka:
       prefixes: [wl.]

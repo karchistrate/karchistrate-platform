@@ -317,7 +317,7 @@ substrate README runbooks).
 
 Argo Workflows / Argo Events bump through the normal tracks (A–F) — see
 [platforms/argo-workflows/README.md "Upgrade"](../platforms/argo-workflows/README.md#upgrade).
-Two extra checks, because the values carry functional overrides:
+Three extra checks, because the values carry functional overrides:
 
 1. **SSO + artifact keys still render.** Helm silently ignores renamed keys, so
    after re-vendoring confirm `server.sso.*` and `artifactRepository.s3.*` still
@@ -338,6 +338,11 @@ Two extra checks, because the values carry functional overrides:
    `KeycloakOIDCClient` (no realm-import change on a version bump). The S3
    bucket + Pod Identity roles are Terraform (section "dev/prod (EKS)" below) —
    a chart bump never touches them unless a ServiceAccount name changes.
+
+3. **The names of step results.** In an approval gate, the policy `results` compares the number at the end of a
+   `WorkflowTaskResult` with the one at the end of its pod's name ([ADR 0011](../docs/adr/0011-approval-gates-for-application-workflows.md#gates-of-tenants-step-13b)).
+   If a new version (`workflow/util/pod_name.go`) or `POD_NAMES` changes them, every step in a gate fails, and nothing is approved.
+   `scripts/staging/tenancy-test.sh run` shows it.
 
 ## Special case — cert-manager (platform PKI product)
 

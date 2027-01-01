@@ -114,7 +114,8 @@ TENANT_REPO_CREDENTIAL_<TENANT>=<read-only token> \
 0. a single database: take its file out of the tenant's repo, then `clean-tenant.sh confirm <namespace> cluster/<name>`
    ([why](../TENANTS.md#deleting-a-database))
 1. a unit: take its folder out of the tenant's repo, then `clean-tenant.sh unit <tenant> <unit>`
-2. a namespace: clean its units, take it out of the document, run `deploy-argo-cd.sh`, then `clean-tenant.sh namespace <namespace>`
+2. a namespace: clean its units, take it out of the document, run `deploy-argo-cd.sh`, then `clean-tenant.sh namespace <namespace>`. The same for an
+   [approval gate](../TENANTS.md#an-approval-gate), whose rules go last
 3. a tenant: back up, take its document away, run `deploy-argo-cd.sh`, then `clean-tenant.sh tenant <tenant>`. The account goes after the
    units, because Argo CD deletes with it, and the policies go last
 

@@ -11,6 +11,6 @@ spec:
     namespaces:
       prefixes: [globex-]
       quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
-      names: [{name: globex-shop}, {name: globex-bot, runs: [agents]}]
+      names: [{name: globex-gate, gate: {template: erase, parameters: [{name: what, maxLength: 20}]}}, {name: globex-shop}, {name: globex-bot, runs: [agents]}]
     kafka: {prefixes: [globex., globex-old.], users: [globex-], operations: [Read]}
     keycloak: {clients: [globex-]}

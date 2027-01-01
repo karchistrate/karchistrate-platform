@@ -5,6 +5,11 @@
 {{- /* Before the account and its rights. In a later wave than these nothing of the tenant exists. */}}
 {{- include "tenant.policies" (dict "root" $ "wave" "-4" "namespaces" (dict "platform.karchistrate.dev/tenant" $tenant)
       "names" (list "platform" "pods" "images" "network" "monitoring" "routes" "gateway" "agents" "spark" "databases")) }}
+{{- range $grants.namespaces.names }}
+{{- if .gate }}
+{{- include "tenant.policies" (dict "root" $ "gate" . "wave" "-4" "namespaces" (dict "kubernetes.io/metadata.name" .name) "names" (list "submit" "decide" "results")) }}
+{{- end }}
+{{- end }}
 ---
 # The tenant's account. In a namespace of its own, because the tenant's pods could use it in one of theirs.
 apiVersion: v1
@@ -152,6 +157,10 @@ spec:
     # On EKS each one would be a load balancer with a public address. Tenants use the gateways.
     services.loadbalancers: "0"
     services.nodeports: "0"
+    {{- if $namespace.gate }}
+    # Requests, also the finished ones, which stay for a day: a flood of them must not bury the approvers.
+    count/workflows.argoproj.io: "50"
+    {{- end }}
 ---
 # The quota counts requests, so a pod without them would be refused. A container that needs more memory than this
 # limit says so itself.
@@ -243,7 +252,7 @@ metadata:
     {{- include "tenant.labels" $ | nindent 4 }}
 rules:
   {{- $lists := prepend (without $runs "agents") "everywhere" }}
-  {{- $lists = $agents | ternary (append $lists "agents") (append $lists "workloads") }}
+  {{- $lists = append $lists ($agents | ternary "agents" ($namespace.gate | empty | ternary "workloads" "gate")) }}
   {{- include "tenant.rules" (dict "root" $ "lists" $lists) | trim | nindent 2 }}
   # `kubectl auth reconcile`, with which Argo CD applies Roles, looks at the namespace.
   - apiGroups: [""]
@@ -258,12 +267,19 @@ rules:
   - apiGroups: [""]
     resources: [events]
     verbs: [create, patch]
+  {{- if $namespace.gate }}
+  # Who makes a request may not decide about it.
+  - apiGroups: [argoproj.io]
+    resources: [workflows]
+    verbs: [get, list, watch, create]
+  {{- else }}
   - apiGroups: [coordination.k8s.io]
     resources: [leases]
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [argoproj.io]
     resources: [workflows]
     verbs: [get, list, watch, create, update, patch, delete]
+  {{- end }}
   - apiGroups: [argoproj.io]
     resources: [workflowtaskresults]
     verbs: [create, patch]
@@ -279,5 +295,38 @@ metadata:
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tenant-deployer}
 subjects:
   - {kind: ServiceAccount, name: deployer, namespace: tenant-{{ $tenant }}}
+{{- if $namespace.gate }}
+---
+# The approvers of all gates share one account: argo-server gives each person only one (argo-workflows/manifests/sso.yaml).
+# Resume, set and stop are updates of the workflow. No create, no delete.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gate-approver
+  namespace: {{ $namespace.name }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [workflows]
+    verbs: [get, list, watch, update, patch]
+  - apiGroups: [argoproj.io]
+    resources: [workflowtemplates]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods, pods/log, events]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gate-approver
+  namespace: {{ $namespace.name }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: gate-approver}
+subjects:
+  - {kind: ServiceAccount, name: argo-workflows-sso-approver, namespace: argo-workflows-system}
+{{- end }}
 {{- end }}
 {{- end }}

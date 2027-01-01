@@ -57,12 +57,68 @@ Argo CD tries a refused sync again up to ten times. After a fix in Git it starts
   only say "the internet, on these ports", because a NetworkPolicy knows no hostnames
 * **Agents:** their models, MCP servers, skills and `EgressPolicy` lead to Services of the cluster or to `egress.origins`. The snapshots
   of a `Harness` are in the folder of its own namespace: `<location of the installation>/<namespace>/`
+* **An approval gate** has only what it needs: [below](#an-approval-gate)
 * **The label `app.kubernetes.io/name`** on `Deployment`, `StatefulSet`, `Job`, `CronJob`, `Cluster`, `KafkaConnect` and
   `SparkApplication`
 * **Not possible:** a priority class, a chosen node, a Service of type `ExternalName` or with `externalIPs`, a dashboard in the
   shared Grafana, a `PodMonitor` for another namespace, and options of Spark with which its operator would use its own rights
 
 Every rule has an example of what is allowed and what isn't: [`tenancy-test/policies/`](../scripts/staging/tenancy-test/policies/).
+
+## An approval gate
+
+A gate is for an action that an agent may ask for, but that a person has to approve: publish, deploy, delete. It is a namespace in
+which one `WorkflowTemplate` of the tenant waits for that person ([ADR 0011](../docs/adr/0011-approval-gates-for-application-workflows.md)).
+It needs Argo Workflows. The tenant asks for it in its document:
+
+```yaml
+namespaces:
+  names:
+    - name: wl-notice-gate
+      gate:
+        template: publish-notice      # the only WorkflowTemplate here
+        parameters:                   # what a request says, and what a person approves
+          - {name: title, maxLength: 80}
+          - {name: text, maxLength: 500}
+```
+
+Use a new namespace for it: the rules check requests, not what is there already. `gate` and `runs` exclude each other.
+
+**What the tenant brings,** as a unit in its repo:
+* The `WorkflowTemplate`. Its waiting step has fixed names, so that no answer is a rejection, and nobody approves by sending the form unread:
+
+  ```yaml
+  - name: approval
+    suspend: {duration: 30m}
+    inputs: {parameters: [{name: approve-or-reject, default: choose, enum: [choose, approve, reject]}]}
+    outputs: {parameters: [{name: approve-or-reject, valueFrom: {supplied: {}, default: no-answer}}]}
+  ```
+
+  The step with the action comes after it, with `when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"`, quotes included
+* A service that makes the requests, for example an MCP server for the agent. Its Role has `create` and `get` on `workflows`
+* A Role for the steps' account: `create` and `patch` on `workflowtaskresults`
+* More about the template, and what an approver sees: [platforms/argo-workflows/README.md](../platforms/argo-workflows/README.md#approval-gates-of-applications)
+
+**A request** is a `Workflow` with the name `<template>-<20 digits of 0-9a-f>`, `spec.workflowTemplateRef.name`, and the parameters. All of them are
+there, as one line of plain text. Take the digits from a hash of the parameters: then the same request can't be made twice. It may have the annotation
+`platform.karchistrate.dev/requested-by`, and nothing else. A gate holds 50 requests, the finished ones included; then Kubernetes says
+`exceeded quota: platform-quota`. Set a `ttlStrategy` in the template.
+
+**Who approves** isn't the tenant's decision: people in the Keycloak group `approval-gate-approvers`, for all gates of the installation. They get a link from
+the tenant's service, `/argo-workflows/workflows/<namespace>/<name>`. No client's service account can have their role.
+
+**What the rules guarantee,** for every caller, administrators included:
+* `submit`: a request can't say that it is approved already, and can't be anything else than the one template with its parameters
+* `decide`: only Argo's controller and an approver who signed in change a request, and never what was asked for. The tenant can't delete one
+* `results`: a step reports only its own result, so it can't report an approval
+
+**What they don't:**
+* They don't look at what the template does. One that acts before it asks isn't refused. A gate protects from those who make requests, not
+  from whoever writes the tenant's repo
+* They don't keep anybody from the action itself. Only the account of the step behind the approval may have the right to it
+
+**Taken out of the document,** a gate loses its rights and its approvers at once. Its rules stay until `clean-tenant.sh namespace` has deleted
+the namespace, because what makes the requests is still there.
 
 ## Deleting a database
 

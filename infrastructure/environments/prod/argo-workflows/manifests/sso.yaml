@@ -12,6 +12,8 @@
 # precedence wins) and acts with that SA's permissions. Mirrors Argo CD:
 #   - `argo-workflows-admin` realm role (group argo-workflows-admins) -> admin
 #   - `argo-workflows-viewer` realm role (group argo-workflows-viewers) -> read-only
+#   - `approval-gate-approver` realm role (group approval-gate-approvers) -> the requests in
+#     the approval gates of tenants, and nothing else (docs/adr/0011)
 #   - every other authenticated user -> NO access (no ServiceAccount matches,
 #     so argo-server denies every request), like Argo CD's empty default role
 # Each SA needs a `<sa>.service-account-token` Secret (Kubernetes >= 1.24 no
@@ -115,6 +117,28 @@ subjects:
   - kind: ServiceAccount
     name: argo-workflows-sso-readonly
     namespace: argo-workflows-system
+---
+# The approvers of all approval gates (docs/adr/0011). No rights here: each gate gives this account
+# the rights on its own requests (infrastructure/charts/platform-tenant). A person gets one
+# account, the one with the highest precedence, so an admin who becomes an approver loses the
+# admin's view: use a separate user.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argo-workflows-sso-approver
+  namespace: argo-workflows-system
+  annotations:
+    workflows.argoproj.io/rbac-rule: "'approval-gate-approver' in (get($env, 'groups') ?? [])"
+    workflows.argoproj.io/rbac-rule-precedence: "3"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: argo-workflows-sso-approver.service-account-token
+  namespace: argo-workflows-system
+  annotations:
+    kubernetes.io/service-account.name: argo-workflows-sso-approver
+type: kubernetes.io/service-account-token
 ---
 # Argo Events resources (UI Event Flow / Event Sources / Sensors pages). The
 # argo-workflows aggregate ClusterRoles above do not cover argo-events kinds.

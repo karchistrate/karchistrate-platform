@@ -69,6 +69,9 @@ spec:
           description: Admin in the Argo Workflows UI (SSO RBAC).
         - name: argo-workflows-viewer
           description: Read-only in the Argo Workflows UI (SSO RBAC); others get no access.
+        # Only for people: no client's service account may have it (docs/adr/0011).
+        - name: approval-gate-approver
+          description: Approves or rejects the requests in the approval gates of all tenants.
         # Checked by the agentgateway UI oauth2-proxy (allowed-groups).
         - name: agentgateway-ui-viewer
           description: May sign in to the read-only agentgateway UI.
@@ -141,6 +144,9 @@ spec:
       - name: argo-workflows-viewers
         realmRoles:
           - argo-workflows-viewer
+      - name: approval-gate-approvers
+        realmRoles:
+          - approval-gate-approver
       - name: agentgateway-ui-users
         realmRoles:
           - agentgateway-ui-viewer
@@ -200,6 +206,7 @@ spec:
         roles:
           - argo-workflows-admin
           - argo-workflows-viewer
+          - approval-gate-approver
           - agentgateway-ui-viewer
           - kagent-user
           - opensearch-admin
