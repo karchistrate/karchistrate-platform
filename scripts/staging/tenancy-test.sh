@@ -698,10 +698,23 @@ data_checks() {
   if [[ "$got" == "tenant-$B (Editor): "*"Not enough privileges"* ]]; then ok "one of the other tenant doesn't"; else bad "a person of the other tenant in Grafana: $got"; fi
 }
 # Out of the document: gone at once, and the data stays.
+repo_error() { # waits until the ApplicationSet of A can't read its repo, and prints why
+  local message="" _
+  for _ in $(seq 1 40); do
+    refresh
+    message="$(argo get applicationsets.argoproj.io "tenant-$A" -o json | jq -r '.status.conditions[]? | select(.type == "ErrorOccurred" and .status == "True") | .message')"
+    [[ -z "$message" ]] || break
+    sleep 3
+  done
+  echo "$message"
+}
 data_gone_checks() {
   local own other service got deadline
   [[ ${#DATA[@]} -gt 0 ]] || return 0
   echo "--- its data, out of its document"
+  # While its repo can't be read, too: or a tenant could keep its data by breaking the repo.
+  kubectl -n "$GIT_NS" exec git -- mv "/repos/$A.git" "/repos/$A.away"
+  if [[ -n "$(repo_error)" ]]; then ok "meanwhile its repo can't be read"; else bad "the tenant's ApplicationSet doesn't notice that its repo is away"; fi
   NO_DATA=1 document "$A" "$PA" "${names[@]}" connect
   deploy with "with the tenant $A without its data grants"
   data_jobs_done "$A"
@@ -714,6 +727,8 @@ data_gone_checks() {
     sleep 5
   done
   for service in "${DATA[@]}"; do data_says "its program gets nothing any more" denied "$service" own "$own"; done
+  push # its repo is back
+  refresh
   other="$(data_use "$B" "$PB" "$PA" 0)"
   for service in "${DATA[@]}"; do data_says "the other tenant goes on working" ok "$service" own "$other"; done
   if [[ -n "$GRAFANA" ]]; then
@@ -805,15 +820,8 @@ gate_checks() {
 }
 # The platform next to a tenant with many broken units, and then without its repo.
 repo_gone() { # takes the Git server away, and prints what Argo CD says about it
-  local message="" _
   kubectl -n "$GIT_NS" delete pod git --now --ignore-not-found >/dev/null
-  for _ in $(seq 1 40); do
-    refresh
-    message="$(argo get applicationsets.argoproj.io "tenant-$A" -o json | jq -r '.status.conditions[]? | select(.type == "ErrorOccurred" and .status == "True") | .message')"
-    [[ -z "$message" ]] || break
-    sleep 3
-  done
-  echo "$message"
+  repo_error
 }
 platform_checks() {
   local message _

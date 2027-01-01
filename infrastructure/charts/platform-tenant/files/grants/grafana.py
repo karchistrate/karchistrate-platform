@@ -7,8 +7,9 @@ Who is in it is decided by the roles in the document: org_mapping of Grafana (en
 organization is there before Grafana gets that mapping (products/monitoring/grafana-orgs). This here does the rest.
 
 Without the grant, the data source is gone, and everybody but the administrator is put out, also those who are signed in. Grafana
-remembers a right for some seconds, so clickhouse.py, which runs before this, takes the SQL user away first. The organization
-stays, because people's dashboards are in it.
+remembers a right for some seconds. clickhouse.py, which runs at the same time, takes the SQL user away, and then nothing is left
+to read. Neither waits for the other, so that one product that doesn't work can't keep the grant in the other one. The
+organization stays, because people's dashboards are in it.
 """
 import base64
 import json

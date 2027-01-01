@@ -42,7 +42,7 @@ data:
   {{- toYaml $keys | nindent 2 }}
 ---
 {{- end }}
-{{- include "tenant.job" (dict "root" $ "name" "buckets" "namespace" "rustfs" "wave" "4" "scripts" (list "rustfs.sh") "image" "rc:v0.1.38" "user" 100 "group" 101
+{{- include "tenant.job" (dict "root" $ "name" "buckets" "namespace" "rustfs" "scripts" (list "rustfs.sh") "image" "rc:v0.1.38" "user" 100 "group" 101
       "command" (list "/bin/sh" "/scripts/rustfs.sh") "podLabels" (dict "app" "rustfs-iam") "volumes" (dict "ca" (dict "configMap" (dict "name" "platform-ca-bundle")))
       "grants" $files
       "env" (list (dict "name" "HOME" "value" "/tmp") (dict "name" "RUSTFS_URL" "value" "https://rustfs-svc.rustfs.svc.cluster.local:9000") (dict "name" "CA_FILE" "value" "/ca/ca.crt")

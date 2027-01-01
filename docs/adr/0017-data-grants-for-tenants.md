@@ -107,14 +107,19 @@ grafana:
 ## Consequences
 * A tenant gets its data with one pull request in the configuration repo, and loses it with another one.
 * **People see all data of their tenant.** If some of them may see only a part, that is a second tenant, or a later field.
-* **An existing ClickHouse user may miss an engine** after the update, if somebody made it by hand: `GRANT TABLE ENGINE ON …`.
+* **An existing ClickHouse user may miss an engine** after the update, if somebody made it by hand: `GRANT table_engines TO …`.
 * **Changes of the security configuration of OpenSearch** apply to everybody at once. A tenant adds only roles that begin with `tenant_`.
 * **A dashboard in a tenant's organization** is in Grafana's database and not in Git. It survives the end of the grant.
 * **On EKS, buckets of tenants don't work yet:** Terraform has to make them, in phase D. The other four are only rendered for dev and prod.
 * **ClickHouse can't read a tenant's topics by itself yet** (E.9). Until then the tenant's program or Kafka Connect writes the data.
 
 ## Verification
-VERIFICATION
+On 2027-01-01, with two dummy tenants. Not on the Mac yet, and never on EKS.
+* **Each grant against the real product** in a container ([`test-grants.py`](../../scripts/staging/test-grants.py), also in CI): it works for its own tenant, is refused for the other one, and is gone after it was taken out of the
+  document, while the data is still there.
+* **All of it through Argo CD,** on throwaway kind clusters ([`tenancy-test.sh`](../../scripts/staging/tenancy-test.sh)): one with Keycloak, RustFS, Polaris, ClickHouse and Grafana, and one with RustFS and OpenSearch, because both together
+  don't fit into the memory of one computer. A person who has only the new tenant's role signs in to Grafana at the first try. At the end, `clean-tenant.sh` leaves nothing of the tenants.
+* **What contract `v1alpha1.3` allowed is allowed still:** its documents, and its test cases against the new policies.
 
 ## References
 * [TENANTS.md](../../infrastructure/TENANTS.md#data), for whoever writes a document

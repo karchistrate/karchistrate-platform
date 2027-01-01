@@ -111,7 +111,7 @@ spec:
 {{- /*
 job: one of files/grants, in the namespace of its product. A change of its files or of the grant is a new checksum, so Argo CD
 makes the job again. To run it by hand: delete it, and Argo CD makes it again.
-  include "tenant.job" (dict "root" $ "name" "polaris" "namespace" "polaris" "wave" "4" "scripts" (list "common.py" "polaris.py")
+  include "tenant.job" (dict "root" $ "name" "polaris" "namespace" "polaris" "scripts" (list "common.py" "polaris.py")
     "grants" <{file: content} for /grants> "image" "python:3.13-slim" "command" (list ...) "user" 65534 "group" 65534
     "env" <list> "volumes" <{name: source}, mounted at /<name>> "podLabels" <dict>)
 */ -}}
@@ -148,8 +148,9 @@ metadata:
     {{- include "tenant.labels" .root | nindent 4 }}
     platform.karchistrate.dev/grant: {{ .name }}
   annotations:
-    # After everything else of the tenant: a product that doesn't work holds up none of it.
-    argocd.argoproj.io/sync-wave: {{ .wave | quote }}
+    # The last wave, together with the ApplicationSet. Argo CD makes all of a wave before it looks whether one of it works. So a
+    # tenant whose repo can't be read loses its grants too, and a product that doesn't work holds up nothing of the tenant.
+    argocd.argoproj.io/sync-wave: "2"
     argocd.argoproj.io/sync-options: Force=true,Replace=true
 spec:
   # For about half an hour: on a new cluster, the product's own job may still be missing.
@@ -225,7 +226,7 @@ valueFrom: {secretKeyRef: {name: {{ index . 1 }}, key: {{ index . 2 }}}}
 {{- include "tenant.buckets" . }}
 {{- end }}
 {{- if has "polaris" $products }}
-{{- include "tenant.job" (merge (dict "root" $ "name" "polaris" "namespace" "polaris" "wave" "4" "scripts" (list "common.py" "polaris.py")
+{{- include "tenant.job" (merge (dict "root" $ "name" "polaris" "namespace" "polaris" "scripts" (list "common.py" "polaris.py")
       "command" (list "python3" "/scripts/polaris.py")
       "grants" (dict "grants.json" (dict "tenant" $tenant "catalogs" $catalogs "grafana" $grafana | toJson))
       "env" (list (dict "name" "POLARIS_URL" "value" "http://polaris.polaris.svc.cluster.local:8181") (dict "name" "POLARIS_REALM" "value" "POLARIS")
@@ -253,7 +254,7 @@ valueFrom: {secretKeyRef: {name: {{ index . 1 }}, key: {{ index . 2 }}}}
 {{- $volumes := dict "ca" (dict "secret" (dict "secretName" "clickhouse-server-tls" "items" (list (dict "key" "ca.crt" "path" "ca.crt")))) }}
 {{- if $passwords }}{{ $_ := set $volumes "passwords" (dict "projected" (dict "defaultMode" 288 "sources" $passwords)) }}{{ end }}
 {{- if and $grafana $lakes }}{{ $_ := set $volumes "lake" (dict "secret" (dict "secretName" "clickhouse-lake-job" "defaultMode" 288)) }}{{ end }}
-{{- include "tenant.job" (merge (dict "root" $ "name" "clickhouse" "namespace" "clickhouse" "wave" "4" "scripts" (list "common.py" "clickhouse.py")
+{{- include "tenant.job" (merge (dict "root" $ "name" "clickhouse" "namespace" "clickhouse" "scripts" (list "common.py" "clickhouse.py")
       "command" (list "python3" "/scripts/clickhouse.py") "podLabels" (dict "platform.karchistrate.dev/clickhouse-client" "true") "volumes" $volumes
       "grants" (dict "grants.json" (dict "tenant" $tenant "databases" $sql "grafana" $grafana "lakes" ($grafana | ternary $lakes list)
         "polaris" (dict "client" "clickhouse" "url" "http://polaris.polaris.svc.cluster.local:8181/api/catalog"
@@ -265,7 +266,7 @@ valueFrom: {secretKeyRef: {name: {{ index . 1 }}, key: {{ index . 2 }}}}
 {{- if and (has "monitoring" $products) (has "clickhouse" $products) }}
 {{- $volumes := dict "ca" (dict "configMap" (dict "name" "platform-ca-bundle")) }}
 {{- if $grafana }}{{ $_ := set $volumes "user" (dict "secret" (dict "secretName" (printf "tenant-%s-clickhouse" $tenant) "defaultMode" 288)) }}{{ end }}
-{{- include "tenant.job" (merge (dict "root" $ "name" "grafana" "namespace" "monitoring" "wave" "5" "scripts" (list "common.py" "grafana.py")
+{{- include "tenant.job" (merge (dict "root" $ "name" "grafana" "namespace" "monitoring" "scripts" (list "common.py" "grafana.py")
       "command" (list "python3" "/scripts/grafana.py") "volumes" $volumes
       "grants" (dict "grants.json" (dict "tenant" $tenant "grafana" $grafana "clickhouse" (dict "host" "clickhouse.clickhouse.svc.cluster.local") | toJson))
       "env" (list (dict "name" "GRAFANA_URL" "value" "http://kube-prometheus-stack-grafana.monitoring.svc.cluster.local")

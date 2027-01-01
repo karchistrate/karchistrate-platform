@@ -57,7 +57,8 @@ spec:
     namespace: {{ eq $part "base" | ternary (printf "tenant-%s" $tenant.metadata.name) "argocd" }}
   syncPolicy:
     automated: {enabled: true, prune: true, selfHeal: true}
-    syncOptions: [ServerSideApply=true]
+    {{- /* Only what changed: else each try makes the jobs of the data grants again, for as long as the tenant's repo can't be read. */}}
+    syncOptions: [ServerSideApply=true{{ if eq $part "delivery" }}, ApplyOutOfSyncOnly=true{{ end }}]
     retry: {limit: 100, backoff: {duration: 5s, factor: 2, maxDuration: 30s}}
 {{- end }}
 {{- end }}
