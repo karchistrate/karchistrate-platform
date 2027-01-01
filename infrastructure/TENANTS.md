@@ -3,7 +3,7 @@
 For whoever writes the workloads of a tenant, and for the platform's owner who gives it its grants. A tenant is a team or repo
 that brings its own workloads. Its document, `<environment>/tenants/<tenant>/tenant.yaml`, says what it may use
 ([ADR 0014](../docs/adr/0014-workload-tenancy-and-delivery-contract.md)). How the owner adds one:
-[bootstrap/README.md](bootstrap/README.md#tenants).
+[bootstrap/README.md](bootstrap/README.md#tenants). Who decides what, and what stays private: [OPERATING-MODEL.md](OPERATING-MODEL.md).
 
 Three things keep a tenant inside its document:
 

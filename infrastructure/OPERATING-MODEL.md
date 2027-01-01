@@ -1,0 +1,222 @@
+# The operating model: who decides what, and where
+
+For whoever runs an installation of the platform, and for whoever brings workloads to one. It says who is responsible for what, where each decision is
+written down, and how it gets from there into the running products. The details are in [TENANTS.md](TENANTS.md) (what a tenant may do),
+[AUTH.md](AUTH.md) (how each product signs in) and [IDENTITIES.md](IDENTITIES.md) (who exists, and how to add somebody).
+
+**Planned** marks what is decided but not built yet, and **still open** what the step has to settle first. Everything else works today on kind. On EKS, tenants haven't been tried.
+
+## 1. Who is who
+
+* **The project** writes this public repo. It has no access to anybody's installation.
+* **The operator** runs one installation: a cluster, its configuration repo, its Keycloak and its secrets. Whoever installs the platform is the operator of that
+  installation, and decides everything in it. It can be one person or a team. Some of our documents say *the owner* or *the platform's owner*: for an installation, that is the operator.
+* **A tenant** is a team or repo that brings workloads into an installation, within limits that the operator sets
+  ([ADR 0014](../docs/adr/0014-workload-tenancy-and-delivery-contract.md)). A tenant is not a person, and not a customer with an installation of their own.
+* **People** sign in through Keycloak. Groups decide what they may do.
+* **Programs** have an identity of their own each: a Keycloak client, a ServiceAccount or a database user. None uses a person's.
+
+## 2. Where each decision is written down
+
+| Decision | Where | Who changes it |
+| --- | --- | --- |
+| Which products exist, how they are set up, the platform's roles and groups | this repo | the project, by pull request |
+| Domain, products and sizes of an installation | `<env>/settings.yaml` in the operator's private configuration repo | the operator |
+| Which tenants there are, and what each may use | `<env>/tenants/<tenant>/tenant.yaml` in the same repo | the operator. A tenant can propose a change by pull request |
+| What a tenant runs, and its clients, topics and routes | the tenant's own repo, public or private | the tenant, within its document |
+| Which people exist, and who is in which group | Keycloak's database | the operator |
+| The values of secrets | kind: Secrets in the cluster, which the scripts generate. EKS: AWS Secrets Manager. The secrets of tenants' clients: generated in the cluster | the operator, or nobody, because a program generates them |
+
+Two things are never in Git: **secrets** and **people**. Git has the name of a secret and the name of a group, not the value and not the members.
+
+After a change to this repo, Argo CD does the rest. After a change to the configuration repo, the operator also runs `deploy-argo-cd.sh <env>`, because only the script reads that repo.
+After a change to a tenant's repo, Argo CD does the rest, as the tenant's own account.
+
+## 3. How Keycloak gets its content from Git
+
+Keycloak doesn't read Git. Argo CD makes Kubernetes objects of the files, and two programs in the cluster bring them into Keycloak through its API.
+
+```mermaid
+flowchart LR
+  subgraph git [Git]
+    R["realm-import.yaml<br/>roles, groups, scopes"]
+    C["keycloak-client.yaml<br/>of each product"]
+    D["tenant.yaml<br/>configuration repo"]
+    T["KeycloakOIDCClient<br/>tenant's repo"]
+  end
+  subgraph cluster [Namespace keycloak]
+    RI[KeycloakRealmImport]
+    OC[KeycloakOIDCClient]
+    CM["ConfigMap<br/>tenant-NAME-realm"]
+    OP[Keycloak's operator]
+    RR[keycloak-realm-reconciler]
+  end
+  R -- Argo CD --> RI
+  C -- Argo CD --> OC
+  T -- "Argo CD, as the tenant's account" --> OC
+  D -- "deploy-argo-cd.sh, Argo CD" --> CM
+  RI -- "once, creates the realm" --> OP
+  OC -- "always" --> OP
+  RI --> RR
+  CM --> RR
+  OC -- "only the device login" --> RR
+  OP --> K[(Keycloak)]
+  RR -- "every 30 s, only adds" --> K
+```
+
+* **The realm:** [`realm-import.yaml`](environments/kind/keycloak/manifests/realm-import.yaml) has the platform's roles and groups, and which roles get into tokens. The operator of
+  Keycloak (a program, not the person of section 1) reads it once, when it creates the realm.
+* **Clients:** each product has its own in its `keycloak-client.yaml`, with the roles of its service account ([ADR 0004](../docs/adr/0004-product-owned-keycloak-clients.md)).
+  Keycloak's operator keeps them as they are in Git: it also takes away a role that Git doesn't have any more.
+* **The rest:** `keycloak-realm-reconciler` adds what Keycloak's operator can't: new roles and groups in a realm that exists, and the device login
+  ([ADR 0015](../docs/adr/0015-keycloak-realm-reconciler.md)). **It never takes anything away.** A role or group that leaves Git stays in Keycloak until the operator deletes it there.
+* **Not from Git:** people, who is in a group (except the test users on kind), and passwords. What somebody takes away in the console comes back if Git has it. What somebody adds there stays, and nothing reports it.
+
+The examples in karchistrate-workloads aren't tenants yet. Their scripts still create roles with Keycloak's admin account. That ends with step E.9 of the roadmap.
+
+## 4. One client for each way of signing in
+
+A Keycloak client is the identity of a program. Every application has its own, and a second one if it signs in in a second way. `spark` runs jobs and has a secret, `spark-history` is a web page, and
+`spark-connect` is for people on a command line and has no secret, because a program on somebody's laptop can't keep one.
+
+What that gives:
+* **Own rights.** The client of ClickHouse can read the lakehouse, the one of Spark can write it
+* **Own secret.** If one leaks, one is replaced
+* **A name to check.** A token says which client it is for. Kafka uses it as the user's name, and its ACLs and logs have it
+* **Own ways in.** Only the logins and redirect addresses that it needs
+
+### How a tenant gets its own
+
+1. **The operator allows a part of the names** in the tenant's document, and runs `deploy-argo-cd.sh <env>`:
+
+   ```yaml
+   keycloak:
+     clients: [wl-]                                        # names of its clients begin with this
+     realmRoles: [wl-ledger-reader]                        # all that its service accounts may have
+     roles: [{name: wl-ledger-reader, description: Reads the ledger}]
+     groups: [{name: wl-ledger-readers, roles: [wl-ledger-reader]}]
+     clientSecrets: [{name: ledger, namespaces: [wl-ledger]}]
+   ```
+
+   `check-tenants.py` refuses a prefix that the platform or another tenant has.
+2. **The platform creates** the roles and groups, and generates the secret `<tenant>-ledger`. It is in `keycloak` for Keycloak, and in `wl-ledger` for the tenant's pod. No person has to see or copy it.
+3. **The tenant writes the client** as a `KeycloakOIDCClient` in its own repo ([example](TENANTS.md#keycloak-for-a-tenant)). It can have as many as it needs.
+4. **Kubernetes checks each one** before it is stored: the name, the redirect addresses, the roles and the name of the secret have to be within the document. Otherwise it is refused, with the reason.
+5. **Keycloak's operator creates it.** The operator of the installation has nothing to do, for this client or the next one.
+6. **People get in by a group.** The operator puts them into `wl-ledger-readers`.
+
+So the tenant decides which clients it has, and the operator decides what they may reach and who may use them.
+
+## 5. People
+
+**There are no people in Git, and no user is created for a tenant.** One person is one user in the realm `platform`, whatever they use. Groups decide the rest.
+
+To add somebody:
+1. **Create the user** with its groups: `scripts/keycloak/user.sh create <env> --username <name> --groups <a,b>`. It asks for what is missing, and for the password.
+   **Always name the groups:** without `--groups`, the user is an administrator of Argo CD. Or use Keycloak's
+   console. An installation with a company directory connects that instead, and creates nobody by hand
+   ([AUTH.md](AUTH.md#where-a-domain-controller-or-corporate-idp-would-plug-in)).
+2. **The groups** are in [IDENTITIES.md §3](IDENTITIES.md#3-human-sso-which-group-grants-what), and those of a tenant in its document. Give people groups, never roles.
+3. **Three products need one step more,** because a Keycloak group isn't enough for them: Polaris needs a *principal* with the user's name, ClickHouse a SQL user if somebody wants a desktop client instead of
+   Grafana, and Substrate an access policy.
+
+To take access away, take the person out of the group, or delete the user (`user.sh delete`). It applies at the next sign-in, or at once when the operator ends the session in the console. The principal, SQL user
+and policy of step 3 have to be deleted too.
+
+Who may approve an agent's action is such a group as well, and always the operator's decision ([TENANTS.md](TENANTS.md#an-approval-gate)).
+
+## 6. What somebody may do inside a product
+
+Three layers, and each has its own place:
+
+* **The limits of a tenant:** which databases, topics, consumer groups and tables it may touch at all. In its `tenant.yaml`, which the operator reviews. The platform and its policies enforce them.
+* **Programs:** each has an identity of its own, with rights inside those limits.
+* **People and the agents that act for them:** their user and groups are in Keycloak. The product turns a role of the token into rights, as far as it can.
+
+Keycloak says **who** it is and which roles they have. **What** a role may do is decided in the product, and written down in Git:
+
+| Product | Rights of programs | Rights of people |
+| --- | --- | --- |
+| Kafka | ACLs in a `KafkaUser` with the client's name. A tenant writes its own, within `kafka.prefixes` and `kafka.operations` | none: people don't sign in to Kafka |
+| Polaris (the lakehouse catalog) | [`polaris.json`](environments/kind/polaris/manifests/config/files/polaris.json): which principal has which role, and which privileges the role has on a catalog | the same file, and the group for the realm role. **Both** are needed |
+| ClickHouse | SQL files in [`access/files/`](environments/kind/clickhouse/manifests/access/files/): one SQL user per workload, and its role | in Grafana by group. All of them read through **one** ClickHouse user, `grafana`, so they all see the same databases |
+| OpenSearch | roles in the product's configuration, mapped from realm roles | the same |
+| Web pages behind a sign-in | – | the group, yes or no |
+
+### Polaris
+
+A sign-in has to pass two gates: the principal exists in Polaris and has the role there, and the token has the realm role `polaris-<role>`. The role then has privileges on a catalog, a namespace or a table,
+for example `TABLE_READ_DATA`. Polaris 1.8 doesn't create a principal at the
+first sign-in, so somebody has to. Today there are three roles, `lakehouse-admin`, `-writer` and `-reader`, and **each is for the whole catalog**.
+
+* **A tenant with the realm role `polaris-lakehouse-reader` may read the tables of every other tenant too.** Until the grant below exists, give it only to a tenant that may see everything.
+* The job that applies the file only adds. A privilege that leaves the file stays in Polaris until somebody revokes it.
+
+### ClickHouse
+
+The open-source version can't check Keycloak's tokens: that is a feature of ClickHouse Cloud, and the [pull request](https://github.com/ClickHouse/ClickHouse/pull/140370) for
+the open-source version is open (January 2027). So programs have a SQL user with a password, and people come through Grafana. A role has its rights from one `GRANT … WITH REPLACE OPTION` in the SQL files, so a right
+that leaves Git is revoked.
+
+* **People can't be told apart inside ClickHouse.** What `clickhouse_reader` may read, everybody in `clickhouse-users` can read. So the databases of a tenant aren't in that role unless everybody may see them
+* A finer rule, for single tables, columns or rows, is possible in SQL, and is written in the same files
+
+### What a tenant will be able to ask for (**planned**, step 1.4c, agreed)
+
+The names of the fields can still change:
+
+```yaml
+polaris:
+  namespaces:
+    - {name: wl_ledger, readWrite: [wl-sink], read: [wl-report]}      # client IDs of the tenant
+clickhouse:
+  databases:
+    - {name: wl_ledger, readWrite: [ledger], read: [dashboard]}       # the platform creates these SQL users
+```
+
+* **Names** begin with the tenant's prefix, and **rights** are only `read` and `readWrite`. The platform translates them into privileges and SQL.
+* **Still open:** a namespace in the shared catalog, as above, or a catalog of its own for each tenant. A catalog has its own place in the object store, so the credentials that Polaris hands out can't reach another tenant's files.
+* **Still open, the people of a tenant.** Proposal for Polaris: the platform creates a principal for each member of the tenant's groups. For ClickHouse: a data source in Grafana for each tenant, with a user that reads only its databases. So nobody gets a password of
+  their own. When ClickHouse can check tokens, its users come from Keycloak too.
+* **No SQL in the document.** A field like `grant: "SELECT ON …"` would be run by ClickHouse's administrator. One wrong line, and a tenant reads or deletes the data of another one.
+* **No names of Polaris roles or privileges either.** With `lakehouse-admin` or `CATALOG_MANAGE_ACCESS`, a tenant could give itself everything else.
+* **Something finer** (a table, a column, rows) is a pull request for the platform's files at first. If several tenants need the same, it becomes a field.
+* **Taking a grant away has to revoke it,** also in Polaris, where nothing does that today.
+
+## 7. Secrets
+
+**Today** a tenant gets only the secrets of its Keycloak clients, generated by the platform. It can't create a Secret or a store in Git. For its own secrets from outside, like the key of an API, there is no way yet.
+
+**Planned** (step 1.4c, agreed):
+
+* **Where the values are:** on EKS in AWS Secrets Manager, under a path of this tenant. On kind in a *vault namespace*.
+* **A vault namespace** is an ordinary Kubernetes namespace with nothing in it but one tenant's secrets. No pod runs there, and the tenant has no rights in it. External Secrets copies from it. It is our word for it
+  and has nothing to do with the product HashiCorp Vault. The products on kind do the same on a smaller scale: their Secret `<product>-local-vault` is the source, and their applications get copies.
+* **Who writes the values:** only the operator of the installation. They are never in Git.
+* **How they get to the tenant:** the platform makes a store (`SecretStore`) in the tenant's namespaces that reads only this tenant's place. The tenant can't make or change one.
+* **Still open:** the tenant's document could list each secret by name with the namespaces that get it, like `clientSecrets`. Then a unit doesn't see the secrets of another unit of the same tenant.
+* On EKS, the platform's store `aws-secrets-manager` gets `conditions`, so that only the platform's namespaces can use it. **Before that, no tenant may be on EKS:** an `ExternalSecret` in any namespace could read all secrets of the platform.
+
+## 8. The network (**planned**, step 1.4b, agreed)
+
+Shared services like Kafka, Polaris or ClickHouse accept connections only from namespaces that they list by name. Every new tenant would be a change to many files of the platform.
+
+* **A label on the namespace replaces the lists.** The platform sets it from the tenant's document. A tenant can't: it has no right to create or change a namespace. [ADR 0010](../docs/adr/0010-data-plane-grants-for-application-namespaces.md)
+  had refused labels, because an application could have labelled itself.
+* **The network isn't the permission.** It only says who may knock. What a program may do is decided by its identity, as in section 6.
+* **Prometheus is an exception.** It has no sign-in, and whoever reaches it reads the metrics of everybody. So no label opens it for a whole namespace.
+* **Kafka's CA** comes as a trust bundle: a ConfigMap with the public certificate, in each namespace with access to Kafka. Today each application copies it out of a Secret.
+* **Some Roles get smaller.** Those for External Secrets may `list` all Secrets of a namespace, and a list has the contents. `get` on the named ones is enough.
+
+## 9. Private tenants
+
+A tenant may have a private repo, and its document is in the operator's private configuration repo. This is what stays private, and what doesn't:
+
+* **From the public: everything.** Nothing about a tenant is in this repo. One exception: on EKS, its hostnames are public DNS records. Don't put anything confidential into a name.
+* **From other tenants: contents, not names.** They can't read its secrets, but they see the names and settings of its topics and clients, because these are in shared namespaces. Shared tools don't separate tenants either: whoever
+  is in `jaeger-users` sees all traces, and whoever reads Prometheus sees all metrics. Don't give those groups to the people of a tenant if another tenant is confidential.
+* **From the operator: nothing.** Whoever administers the cluster, or the AWS account, can read every secret and all data in it. No setting changes that, and where the secrets are stored doesn't either. A tenant has to trust the operator. One that can't needs an
+  installation of its own.
+* **If only the operator writes secrets,** a tenant has to send theirs to somebody. Use a password manager or something similar for it, never a pull request, mail or chat. **An idea for later,** not agreed: the tenant's own people write the values into their
+  own place, and can read nobody else's.
+* **On kind,** Secrets aren't encrypted: whoever has the machine has them. It is for development, and not for the real secrets of somebody else.

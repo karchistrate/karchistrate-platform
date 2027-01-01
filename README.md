@@ -164,6 +164,7 @@ deprecated/        retired material, kept for reference
 * **Decisions:** [docs/adr/](docs/adr/README.md).
 * **Playbooks:** [Adding a product](infrastructure/ADDING-A-PRODUCT.md) ·
   [Upgrading a chart or image](infrastructure/UPGRADING.md) · [Repository layout](infrastructure/FOLDERS.md).
+* **Operating model:** [who decides what, and where](infrastructure/OPERATING-MODEL.md).
 * **Security model:** [Authentication & authorization](infrastructure/AUTH.md) ·
   [Identities](infrastructure/IDENTITIES.md).
 * **Products:** `platforms/<product>/README.md`, e.g. [kagent](platforms/kagent/README.md),

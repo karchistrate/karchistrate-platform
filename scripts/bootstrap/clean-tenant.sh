@@ -29,7 +29,7 @@
 #   kubectl --as="$USER" --as-group=karchistrate:break-glass --as-group=system:masters -n <namespace> delete <kind>/<name>
 #
 # Uses KUBECONFIG and its current context, which it shows. --yes: don't ask (scripts/staging/tenancy-test.sh).
-# Not deleted, because the platform doesn't make them yet (step 1.4b): buckets, roles in OpenSearch.
+# Not deleted, because the platform doesn't make them yet (step 1.4c): buckets, roles in OpenSearch.
 # Needs kubectl, jq, yq and git.
 # ---------------------------------------------------------------------------
 set -euo pipefail

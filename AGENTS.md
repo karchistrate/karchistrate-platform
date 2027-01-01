@@ -49,6 +49,7 @@ Read [README.md](README.md) for the overview. This file is the operating manual.
 * Adding a product: [infrastructure/ADDING-A-PRODUCT.md](infrastructure/ADDING-A-PRODUCT.md)
 * Upgrading a chart or image: [infrastructure/UPGRADING.md](infrastructure/UPGRADING.md)
 * What a tenant may do, and why something of it is refused: [infrastructure/TENANTS.md](infrastructure/TENANTS.md)
+* Who decides what, and where: [infrastructure/OPERATING-MODEL.md](infrastructure/OPERATING-MODEL.md). A step that changes it updates it
 * Auth patterns: [infrastructure/AUTH.md](infrastructure/AUTH.md). Users, clients and agents:
   [infrastructure/IDENTITIES.md](infrastructure/IDENTITIES.md)
 * Layout rationale: [infrastructure/FOLDERS.md](infrastructure/FOLDERS.md)
