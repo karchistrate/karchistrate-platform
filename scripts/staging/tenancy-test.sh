@@ -511,13 +511,13 @@ keycloak_checks() {
 }
 realm_names() { # the dummy tenants' roles and groups in the realm, straight from Keycloak
   # The password stays in the pod's environment: nothing of it is in an argument here.
-  kubectl -n keycloak get secret keycloak-bootstrap-admin -o json | jq -rj '.data.password | @base64d' \
+  { kubectl -n keycloak get secret keycloak-bootstrap-admin -o json | jq -rj '.data.password | @base64d' \
     | kubectl -n keycloak exec -i "$(kubectl -n keycloak get pods -l app.kubernetes.io/name=keycloak --field-selector=status.phase=Running -o json | jq -r '.items[0].metadata.name')" -- sh -c '
       k="/opt/keycloak/bin/kcadm.sh" c="--config /tmp/kcadm-tenancy-test.config"
       KC_CLI_PASSWORD="$(cat)" $k config credentials $c --server http://localhost:8080 --realm master --user admin >/dev/null 2>&1 || { echo "x can-not-sign-in"; exit 0; }
       $k get roles $c -r platform -q search=tenancy-test- --fields name --format csv --noquotes | sed "s/^/role /"
       $k get groups $c -r platform -q search=tenancy-test- --fields name --format csv --noquotes | sed "s/^/group /"
-      rm -f /tmp/kcadm-tenancy-test.config' 2>/dev/null | sort | paste -sd' ' -
+      rm -f /tmp/kcadm-tenancy-test.config' 2>/dev/null || echo "x can-not-ask-Keycloak"; } | sort | paste -sd' ' -
 }
 # A database: out of the repo, refused, confirmed, gone.
 database_checks() {
