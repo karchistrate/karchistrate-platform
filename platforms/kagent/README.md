@@ -617,17 +617,20 @@ The defaults are in [`infrastructure/environments/values.yaml`](../../infrastruc
   the second. Use them unless the agent needs one particular provider.
 - **`shared-anthropic` and `shared-openai`** always have theirs.
 
-To change the provider, write it into your settings file and run `deploy-argo-cd.sh`. The agents that follow the default restart with the other model:
+To change the provider, write it into your settings file and run `deploy-argo-cd.sh`. New conversations of the agents that follow the
+default use the other model. A conversation that exists keeps the one that it began with:
 
 ```yaml
 global: {settings: {models: {default: openai}}}
 ```
 
-Claude has prompt caching and `maxTokens: 32000`, because its thinking counts too. Two limits of kagent 1.0.0 with Claude:
+Claude has prompt caching and `maxTokens: 32000`, because its thinking counts too. Three limits of kagent 1.0.0 with Claude:
 
 - It doesn't send Claude's thinking back after a tool call. The API accepts that with `claude-opus-5-6`, but the model loses its thoughts between the calls of
   a turn (kagent-dev/kagent#4111).
 - It reports an answer that was cut off at `maxTokens` as complete (kagent-dev/kagent#2895).
+- Anthropic's safeguards can refuse a request, for example a command that searches for credentials (`stop_reason: refusal`). kagent doesn't know this
+  reason: the turn is `COMPLETED`, with an empty answer and no error.
 
 The API keys are **out-of-band** secrets that Argo CD can't hold in Git. Export
 them before bootstrap so the seeder script populates the local backing vault. Each is optional, and the script says what doesn't work without it:
