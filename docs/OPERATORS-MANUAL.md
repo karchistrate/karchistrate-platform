@@ -132,6 +132,8 @@ To add somebody:
 3. **Three products need one step more,** because a Keycloak group isn't enough for them: Polaris needs a *principal* with the user's name, ClickHouse a SQL user if somebody wants a desktop client instead of
    Grafana, and Substrate an access policy.
 
+**To let somebody read a tenant's data,** put them into the tenant's group with a role of `grafana.roles`. That is all: this one role gives the sign-in to Grafana and the tenant's data in ClickHouse and Polaris.
+
 To take access away, take the person out of the group, or delete the user (`user.sh delete`). It applies at the next sign-in, or at once when the operator ends the session in the console. The principal, SQL user
 and policy of step 3 have to be deleted too.
 
@@ -150,9 +152,10 @@ Keycloak says **who** it is and which roles they have. **What** a role may do is
 | Product | Rights of programs | Rights of people |
 | --- | --- | --- |
 | Kafka | ACLs in a `KafkaUser` with the client's name. A tenant writes its own, within `kafka.prefixes` and `kafka.operations` | none: people don't sign in to Kafka |
-| Polaris (the lakehouse catalog) | [`polaris.json`](../infrastructure/environments/kind/polaris/manifests/config/files/polaris.json): which principal has which role, and which privileges the role has on a catalog | the same file, and the group for the realm role. **Both** are needed |
-| ClickHouse | SQL files in [`access/files/`](../infrastructure/environments/kind/clickhouse/manifests/access/files/): one SQL user per workload, and its role | in Grafana by group. All of them read through **one** ClickHouse user, `grafana`, so they all see the same databases |
-| OpenSearch | roles in the product's configuration, mapped from realm roles | the same |
+| Polaris (the lakehouse catalog) | a tenant's: `polaris.catalogs` in its document. The platform's: [`polaris.json`](../infrastructure/environments/kind/polaris/manifests/config/files/polaris.json): which principal has which role, and which privileges the role has on a catalog | the same file, and the group for the realm role. **Both** are needed |
+| ClickHouse | a tenant's: `clickhouse.databases` in its document. The platform's: SQL files in [`access/files/`](../infrastructure/environments/kind/clickhouse/manifests/access/files/), with one SQL user per workload, and its role | in Grafana by group. Each organization in Grafana reads through **one** ClickHouse user, so everybody in it sees the same databases |
+| OpenSearch | a tenant's: `opensearch` in its document. The platform's: roles in the product's configuration | roles in the product's configuration, mapped from realm roles |
+| Buckets | a tenant's: `buckets` in its document (on kind). The platform's: [`iam.yaml`](../infrastructure/environments/kind/rustfs/manifests/iam.yaml) | – |
 | Web pages behind a sign-in | – | the group, yes or no |
 
 ### Polaris
@@ -161,8 +164,9 @@ A sign-in has to pass two gates: the principal exists in Polaris and has the rol
 for example `TABLE_READ_DATA`. Polaris 1.8 doesn't create a principal at the
 first sign-in, so somebody has to. Today there are three roles, `lakehouse-admin`, `-writer` and `-reader`, and **each is for the whole catalog**.
 
-* **A tenant with the realm role `polaris-lakehouse-reader` may read the tables of every other tenant too.** Until the grant below exists, give it only to a tenant that may see everything.
-* The job that applies the file only adds. A privilege that leaves the file stays in Polaris until somebody revokes it.
+* **A tenant has a catalog of its own,** and these roles say nothing about it. Each of its clients has a role of its own, `polaris-<client>`.
+* **Don't give a tenant `polaris-lakehouse-reader` or `-writer`** in `keycloak.realmRoles`: with it, its programs read the tables of everybody in the shared catalog. The writer could even change the catalog's settings.
+* The job that applies `polaris.json` only adds. A privilege that leaves the file stays in Polaris until somebody revokes it. The jobs for tenants do take away.
 
 ### ClickHouse
 
@@ -170,43 +174,49 @@ The open-source version can't check Keycloak's tokens: that is a feature of Clic
 the open-source version is open (January 2027). So programs have a SQL user with a password, and people come through Grafana. A role has its rights from one `GRANT … WITH REPLACE OPTION` in the SQL files, so a right
 that leaves Git is revoked.
 
-* **People can't be told apart inside ClickHouse.** What `clickhouse_reader` may read, everybody in `clickhouse-users` can read. So the databases of a tenant aren't in that role unless everybody may see them
+* **People can't be told apart inside ClickHouse.** What `clickhouse_reader` may read, everybody in `clickhouse-users` can read. The databases of a tenant aren't in that role. They are in the tenant's own organization in Grafana, which has its
+  own SQL user
+* **What a table may be made of** is a right too. ClickHouse has engines that connect to other servers, and its default gives them to everybody who can create a table. Here only the role `table_engines` has any, and
+  only those that store their data in ClickHouse
 * A finer rule, for single tables, columns or rows, is possible in SQL, and is written in the same files
 
-### What a tenant will be able to ask for (**planned**, step 1.4c, agreed)
+### What a tenant can ask for
 
-The names of the fields can still change:
+[ADR 0017](adr/0017-data-grants-for-tenants.md) has the reasons, and [TENANTS.md](../infrastructure/TENANTS.md#data) what a program does with it.
 
 ```yaml
 polaris:
-  namespaces:
-    - {name: wl_ledger, readWrite: [wl-sink], read: [wl-report]}      # client IDs of the tenant
+  catalogs:
+    - {name: wl-lake, readWrite: [wl-sink], read: [wl-report]}                       # client IDs of the tenant
 clickhouse:
   databases:
-    - {name: wl_ledger, readWrite: [ledger], read: [dashboard]}       # the platform creates these SQL users
+    - {name: wl_ledger, readWrite: [wl-ledger/ledger], read: [wl-platform-mcp/mcp]}  # the platform creates these SQL users
+grafana:
+  roles: [wl-ledger-reader]                                                          # who has this role reads all of it
 ```
 
-* **Names** begin with the tenant's prefix, and **rights** are only `read` and `readWrite`. The platform translates them into privileges and SQL.
-* **Still open:** a namespace in the shared catalog, as above, or a catalog of its own for each tenant. A catalog has its own place in the object store, so the credentials that Polaris hands out can't reach another tenant's files.
-* **Still open, the people of a tenant.** Proposal for Polaris: the platform creates a principal for each member of the tenant's groups. For ClickHouse: a data source in Grafana for each tenant, with a user that reads only its databases. So nobody gets a password of
-  their own. When ClickHouse can check tokens, its users come from Keycloak too.
+* **Names** begin with the tenant's prefix, and **rights** are only `read` and `readWrite`. The platform translates them into privileges and SQL. Before anything is deployed, `check-tenants.py` refuses a name that isn't the tenant's.
 * **No SQL in the document.** A field like `grant: "SELECT ON …"` would be run by ClickHouse's administrator. One wrong line, and a tenant reads or deletes the data of another one.
-* **No names of Polaris roles or privileges either.** With `lakehouse-admin` or `CATALOG_MANAGE_ACCESS`, a tenant could give itself everything else.
+* **No names of Polaris roles or privileges either.** With `CATALOG_MANAGE_CONTENT` or `CATALOG_MANAGE_ACCESS`, a tenant could give itself everything else.
 * **Something finer** (a table, a column, rows) is a pull request for the platform's files at first. If several tenants need the same, it becomes a field.
-* **Taking a grant away has to revoke it,** also in Polaris, where nothing does that today.
+* **What doesn't belong in the document** is what changes with the daily work: tables, topics, index mappings, replicas. The owner reviews the document, so it should have only what needs a review.
+* **Taking a grant away revokes it** and deletes no data. To delete the data of a tenant that is gone: `clean-tenant.sh tenant`.
+
+**What happens in Grafana when a tenant is added.** Grafana maps roles to organizations in one setting, and ignores all of it while one of the organizations is missing. So the platform makes the new organization first, and only then gives
+Grafana the new setting. Nobody else notices a new tenant, except that Grafana gets a new pod.
 
 ## G. Secrets
 
-**Today** a tenant gets only the secrets of its Keycloak clients, generated by the platform. It can't create a Secret or a store in Git. For its own secrets from outside, like the key of an API, there is no way yet.
+**Today** a tenant gets only the secrets that the platform generates: those of its Keycloak clients and of its SQL users. It can't create a Secret or a store in Git. For its own secrets from outside, like the key of an API, there is no way yet.
 
-**Planned** (step 1.4c, agreed):
+**Planned** (step 1.4d, agreed):
 
 * **Where the values are:** on EKS in AWS Secrets Manager, under a path of this tenant. On kind in a *vault namespace*.
 * **A vault namespace** is an ordinary Kubernetes namespace with nothing in it but one tenant's secrets. No pod runs there, and the tenant has no rights in it. External Secrets copies from it. It is our word for it
   and has nothing to do with the product HashiCorp Vault. The products on kind do the same on a smaller scale: their Secret `<product>-local-vault` is the source, and their applications get copies.
 * **Who writes the values:** only the operator of the installation. They are never in Git.
 * **How they get to the tenant:** the platform makes a store (`SecretStore`) in the tenant's namespaces that reads only this tenant's place. The tenant can't make or change one.
-* **Still open:** the tenant's document could list each secret by name with the namespaces that get it, like `clientSecrets`. Then a unit doesn't see the secrets of another unit of the same tenant.
+* **Which namespace gets which secret** is in the tenant's document, like `clientSecrets`: `secrets: [{name: github, namespaces: [wl-platform-mcp]}]`. So a unit doesn't see the secrets of another unit of the same tenant.
 * On EKS, the platform's store `aws-secrets-manager` gets `conditions`, so that only the platform's namespaces can use it. **Before that, no tenant may be on EKS:** an `ExternalSecret` in any namespace could read all secrets of the platform.
 
 ## H. The network
@@ -216,7 +226,7 @@ because every new tenant would be a change to many files of the platform.
 
 * **A label on the namespace decides.** The operator reviews `access: [kafka, polaris]` in the tenant's document, and the platform turns it into labels `access.platform.karchistrate.dev/<service>`. A tenant can't set one: it has no right to create or
   change a namespace. Every namespace gets its own list, so only what needs Kafka can reach Kafka. [TENANTS.md](../infrastructure/TENANTS.md#shared-services) has the values.
-* **What needs no entry:** a namespace with `runs: [kafkaConnect]` gets Kafka, and one that is named in a bucket gets the object store.
+* **What needs no entry:** a namespace with `runs: [kafkaConnect]` gets Kafka, and one that is named in a bucket, a database of ClickHouse or an index of OpenSearch gets that service.
 * **The network isn't the permission.** It only says who may knock. What a program may do is decided by its identity, as in section F.
 * **Two services have no sign-in, and so the network is all there is.** *Jaeger's* entrance for traces: with `traces` a tenant can send traces under any name, but read none. That is accepted. *Prometheus:* whoever reaches it reads the metrics of everybody, so no
   label opens it for a namespace.

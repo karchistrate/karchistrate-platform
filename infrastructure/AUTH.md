@@ -579,7 +579,7 @@ sequenceDiagram
   G->>K: code + client secret + PKCE verifier (in-cluster via CoreDNS rewrite)
   K-->>G: ID/access/refresh tokens, groups = realm roles
   G->>G: role_attribute_path - grafana-admin: GrafanaAdmin, grafana-editor: Editor, grafana-viewer: Viewer, else denied
-  G->>G: org_mapping - grafana-*: Main Org., clickhouse-*: organization ClickHouse
+  G->>G: org_mapping - grafana-*: Main Org., clickhouse-*: organization ClickHouse, a tenant's role: organization tenant-x
   G->>DB: upsert user + org role, session (verify-full)
   U->>G: /logout
   G-->>U: 302 Keycloak end-session (id_token_hint) - single sign-out
@@ -589,7 +589,7 @@ sequenceDiagram
 | --- | --- | --- |
 | AuthN | `auth.generic_oauth` (`auto_login`, `use_pkce`, `use_refresh_token`, scopes incl. `microprofile-jwt`), `signout_redirect_url` | [kind/monitoring/stack-values.yaml](environments/kind/monitoring/stack-values.yaml) |
 | AuthZ | `role_attribute_path` on `groups`, `role_attribute_strict: true`, `allow_assign_grafana_admin: true` | same |
-| Organization | `org_attribute_path: groups`, `org_mapping`: the `grafana-*` roles → Main Org., `clickhouse-admin`/`clickhouse-user` → organization `ClickHouse` | same |
+| Organization | `org_attribute_path: groups`, `org_mapping`: the `grafana-*` roles → Main Org., `clickhouse-admin`/`clickhouse-user` → organization `ClickHouse`, the roles in a tenant's `grafana.roles` → organization `tenant-<tenant>` | same; the root Application adds the tenants ([_tenants.tpl](environments/templates/_tenants.tpl)) |
 | Client | `grafana` (STANDARD); secret from ESO, same vault key as Grafana | [kind/monitoring/manifests/keycloak-client.yaml](environments/kind/monitoring/manifests/keycloak-client.yaml) |
 | Realm | roles `grafana-admin`/`-editor`/`-viewer`, groups `grafana-admins`/`-editors`/`-viewers`, `scopeMappings` | realm-import.yaml |
 | Break-glass | local `admin` (`grafana-admin-credentials`), `/login?disableAutoLogin=true` | [kind/monitoring/manifests/external-secrets.yaml](environments/kind/monitoring/manifests/external-secrets.yaml) |
@@ -611,17 +611,27 @@ an organization of its own, `ClickHouse`:
 | `clickhouse-user` | not a member | Editor (a Viewer can't use Explore) |
 | both | Viewer | Editor |
 | `platform-admin` (every admin group) | Admin | Admin |
+| a role of a tenant's `grafana.roles` | not a member | not a member; Editor in `tenant-<tenant>` |
 | none | login refused | login refused |
 
 - As soon as one role matches `org_mapping`, the user gets **only** the mapped
   organizations. So the `grafana-*` roles are listed there too.
-- Grafana resolves the organization's name about once a minute. While it doesn't
-  exist, Grafana ignores the whole mapping: `grafana-*` keep working, and
-  `clickhouse-*` alone can't sign in. No restart is needed.
+- Grafana resolves the organizations' names about once a minute. While **one** of
+  them doesn't exist, Grafana ignores the whole mapping: `grafana-*` keep working,
+  and nobody gets in with only `clickhouse-*` or a tenant's role. So the chart
+  `products/monitoring/grafana-orgs` creates every organization before Grafana gets
+  a mapping that names it. Only on a new cluster it is right after, for about half
+  a minute.
+- **One role is enough** for a tenant's people: it is in the token, and by
+  `org_mapping` it gives the sign-in and the tenant's organization
+  ([ADR 0017](../docs/adr/0017-data-grants-for-tenants.md)).
+- **Losing a role** counts from the next sign-in. Grafana also keeps a right in its
+  cache for some seconds.
 - A Grafana **server** admin can join any organization, so `grafana-admin` includes
   access to ClickHouse.
-- To ClickHouse everyone is the SQL user `grafana`: read-only, with one shared
-  quota. `query_log` doesn't show who asked.
+- To ClickHouse everyone is the SQL user `grafana`, and in a tenant's organization
+  `tenant_<tenant>_grafana`: read-only, with one shared quota for each.
+  `query_log` doesn't show who asked.
 
 ### 3.9 oauth2-proxy in front of the app — Jaeger
 

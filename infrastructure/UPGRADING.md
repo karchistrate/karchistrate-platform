@@ -500,6 +500,8 @@ contains the risk, and when to leave for Altinity). Upgrade in this order: **ope
    end of `endpoint` in `environments/kind/polaris/manifests/config/files/polaris.json`, and its three notes (README §8).
 3. **After each step**, run `scripts/clickhouse/check.sh --failover --kafka --grant --backup --grafana --lake --routes`. It tests every setting that we
    override, and an operator version can undo one without an error.
+4. **Tenants:** set the new version in `IMAGES` of `scripts/staging/test-grants.py`, and run `scripts/staging/test-grants.py clickhouse grafana`. Look for new table engines
+   (`SELECT name FROM system.table_engines`): one that stores its data in ClickHouse belongs into the role `table_engines` (`10-platform.sql`), one that connects to something else doesn't.
 
 ## Special case — Polaris (catalog server + admin tool + metastore schema)
 
@@ -517,6 +519,8 @@ contains the risk, and when to leave for Altinity). Upgrade in this order: **ope
    sync proves convergence) and the Spark smoke workflow.
 5. Keep the **Polaris Spark client** (Spark image) on the same minor as the
    server (see the Spark matrix above).
+6. **Tenants:** `scripts/staging/test-grants.py polaris`, with the new version in its `IMAGES`. Look for new privileges in the release notes: what a tenant gets is in `ROLES` of
+   `infrastructure/charts/platform-tenant/files/grants/polaris.py`.
 
 ## Special case — monitoring (kube-prometheus-stack rendered twice + Grafana DB)
 
@@ -534,7 +538,8 @@ contains the risk, and when to leave for Altinity). Upgrade in this order: **ope
 4. **Grafana majors** migrate the database schema on start (in `grafana-db`):
    back it up first and never downgrade afterwards. Re-check `grafana.ini`
    deprecations (`auth.generic_oauth` keys) and re-run a scripted SSO login for
-   an admin, an editor, a viewer and a user without a role.
+   an admin, an editor, a viewer and a user without a role. For the organizations of
+   tenants: `scripts/staging/test-grants.py grafana`, with the new version in its `IMAGES`.
 5. Verify after sync: all Prometheus targets `up` (`count by (job) (up)`), an
    invalid `PrometheusRule` is rejected (admission webhook), Grafana
    `/api/health` reports `database: ok`.

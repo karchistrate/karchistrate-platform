@@ -68,6 +68,22 @@ PRINCIPAL_ROLE  ──assigned──▶ catalog role ──grants──▶ catal
 | `lakehouse-writer` | `content-writer` | `CATALOG_MANAGE_CONTENT` | `service-account-spark` (Spark jobs + Spark Connect) |
 | `lakehouse-reader` | `content-reader` | list/read namespaces, tables, views + `TABLE_READ_DATA` | group `spark-users`; `service-account-clickhouse` ([ClickHouse](../clickhouse/README.md#13-query-the-data-lake)) |
 
+**Tenants have catalogs of their own,** from `polaris.catalogs` in their documents ([ADR 0017](../../docs/adr/0017-data-grants-for-tenants.md)).
+The Job `tenant-<tenant>-polaris` ([polaris.py](../../infrastructure/charts/platform-tenant/files/grants/polaris.py)) makes them, and takes
+away what the document doesn't have any more:
+
+| | For a tenant |
+| --- | --- |
+| Catalog | `<name>`, in the folder `tenants/<name>/` of the lakehouse bucket, with the storage settings of `lakehouse` |
+| Principal role | `<client>`, for each client of the tenant that the document names. Its realm role is `polaris-<client>` |
+| Catalog roles | `tenant-writer` and `tenant-reader`. Neither can change the catalog itself |
+| ClickHouse | the principal role `clickhouse` reads a catalog if the tenant has `grafana` |
+
+* **Don't give a tenant `lakehouse-writer` or `-reader`:** they are for the whole catalog `lakehouse`. `CATALOG_MANAGE_CONTENT`, which the
+  writer has, also allows a change of the catalog's own storage settings.
+* **Who asks for a role that it doesn't have in Polaris can't sign in at all.** So a token with `polaris-<client>` works only when the Job has run.
+* **Everything of a tenant has the property `karchistrate.tenant`.** The Job never changes something without it.
+
 Realm roles `polaris-lakehouse-{admin,writer,reader}` live in every
 environment's realm import (scope-mapped into `microprofile-jwt`, so clients
 must request that scope). Polaris registers no Keycloak client of its own.

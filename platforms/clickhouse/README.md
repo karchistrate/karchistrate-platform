@@ -275,6 +275,16 @@ the remote namespace `clickhouse`, and an `ExternalSecret` that copies `clickhou
 namespace label `platform.karchistrate.dev/trust-bundle: "true"`). It creates its own tables, and drops them on teardown.
 `check.sh --grant` does all of this for a scratch application.
 
+**A tenant's databases and users** aren't in these files. They come from `clickhouse.databases` in its document
+([TENANTS.md](../../infrastructure/TENANTS.md#data), [ADR 0017](../../docs/adr/0017-data-grants-for-tenants.md)), and the Job `tenant-<tenant>-clickhouse` makes them: users
+`<namespace>_<name>`, the role `tenant_<tenant>` without rights, by which the Job finds them again, and `tenant_<tenant>_grafana`. `clickhouse-access` leaves everything alone that has such a role.
+
+**What a table may be made of.** `CREATE TABLE` also needs the right to its engine (`table_engines_require_grant` in `cluster-values.yaml`), because some engines connect to other servers, open files, or read
+tables of others. ClickHouse's own default gives all of them to everybody.
+* An owner gets the role `table_engines`: the MergeTree engines, `Memory` and `Null`. Views need nothing. In your SQL file: `GRANT table_engines TO app_owner WITH REPLACE OPTION;`
+* Any other engine is a line of its own, like `TABLE ENGINE ON Kafka` in §9.
+* **A user that somebody made by hand** before this was there can't create tables until it gets the role. Existing tables aren't affected.
+
 **Retries without duplicates.** Send each batch with `insert_deduplication_token` and `async_insert = 0`: the profile
 `application` turns asynchronous inserts on, and the server would then merge several batches. ClickHouse forgets a token
 after an hour by default. If a retry can come later, set `replicated_deduplication_window_seconds` on the table.
@@ -318,6 +328,8 @@ kubectl -n clickhouse exec -it clickhouse-clickhouse-0-0-0 -- clickhouse-client
   minutes.
 * **Rotate the password of an SQL user:** change it in the vault, wait until ESO has copied it (15 minutes, or annotate
   the ExternalSecret), and delete the Job `clickhouse-access`. Argo CD re-creates it.
+* **Rotate the password of a tenant's SQL user:** `kubectl -n clickhouse delete secret tenant-<tenant>-<namespace>-<name>`. A new one is there at once. Then delete the Job `tenant-<tenant>-clickhouse`, which Argo CD re-creates. The tenant's
+  namespace has the new password after at most 5 minutes, and until then its program can't sign in. For Grafana's user (`tenant-<tenant>-grafana`), delete the Job `tenant-<tenant>-grafana` in `monitoring` after that as well.
 * **Rotate `default` or `platform_admin`:** change it in the vault, wait for ESO, then delete the server pods one at a
   time, waiting for `Ready` in between. The servers read these passwords only at start, so until then the access Job
   can't sign in.
@@ -537,8 +549,10 @@ is deleted after a day.
   `10-platform.sql`, 60 seconds per query, and one shared quota of 10,000 queries an hour.
 * **The dashboard "ClickHouse databases"** lists the tables. The Job writes it again on every run, so save your changes
   under another name.
-* **The Job `clickhouse-grafana`** creates the organization, the data source and the dashboard, and ends with a test query.
+* **The Job `clickhouse-grafana`** creates the data source and the dashboard, and ends with a test query. The organization is there before it ([platforms/monitoring](../monitoring/README.md#grafana)).
   After a rotated password, or when Grafana's database was restored, delete the Job. Argo CD re-creates it.
+* **A tenant with `grafana` has an organization of its own,** `tenant-<tenant>`, with an SQL user that reads only its databases and catalogs. Nobody needs a `clickhouse-*` group for it
+  ([TENANTS.md](../../infrastructure/TENANTS.md#data)).
 * **The plugin** comes from a platform-built image
   ([images/clickhouse](../../infrastructure/images/clickhouse/images.yaml)) that an init container copies into Grafana.
 

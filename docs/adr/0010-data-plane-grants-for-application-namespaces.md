@@ -2,7 +2,7 @@
 
 * **Status:** Accepted (the grants were approved as part of the 11-kafka-markets design, Step K.0, 2026-12-20;
   verified on the kind cluster in the Step K.1 build). Amended on 2027-01-01 (Step 1.4b): labels instead of lists for the
-  network, see [Amendment](#amendment-2027-01-01-a-label-instead-of-lists-step-14b)
+  network, see [Amendment](#amendment-2027-01-01-a-label-instead-of-lists-step-14b), and (Step 1.4c) tenants get their data by [ADR 0017](0017-data-grants-for-tenants.md)
 * **Date:** 2026-12-20
 * **Roadmap step:** K.1 (extends [ADR 0008](0008-kagent-agents-in-application-namespaces.md) from kagent to the data
   tiers; Phase 1 generates these grants from tenant claims)
@@ -118,6 +118,10 @@ a tenant's account has no right to create or change a namespace, and Argo CD's p
 
 **What it costs:** whoever may change a namespace of the cluster can open these services for it. Those are the platform's administrators and
 Argo CD, and they could change the lists too.
+
+## Amendment (2027-01-01): tenants don't use this (Step 1.4c)
+Since [ADR 0017](0017-data-grants-for-tenants.md) the platform makes a tenant's rights to buckets, OpenSearch, Polaris, ClickHouse and Grafana from its document. So decisions 2 and 4 are only for the examples that aren't a tenant yet (E.9).
+The network label has one more service, `opensearch`.
 
 ## Verification (Step K.1 build, 2026-12-20, Mac kind cluster)
 Root `kind-applicationsets` paused; only the six affected elements (`kind-spark-prereq`, `kind-spark-operator`,

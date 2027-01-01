@@ -2,7 +2,7 @@
 
 * **Status:** Accepted (owner, 2026-12-31)
 * **Date:** 2026-12-31
-* **Roadmap step:** 1.1 (built in 1.2 to 1.4c)
+* **Roadmap step:** 1.1 (built in 1.2 to 1.4d)
 * **Decides:** D8 (how a tenant's applications are delivered) and D10 (how many namespaces). D11, the policy engine, was decided for 1.3: Kubernetes' own policies
 * **Corrected:** 2026-12-31 after building it in 1.2 (owner agreed): what waits for a tenant's health, names that overlap, and the order of cleaning up a tenant. Again on
   2026-12-31 while building 1.3a (owner agreed): one set of policies per tenant and not one for all, a grant for image registries, who confirms the deletion of a database. Again on 2026-12-31 while building 1.3b: what it
@@ -133,7 +133,8 @@ account of the tenant (1). A namespace per unit.**
 |---|---|---|
 | namespaces, quota | the platform creates them | the same |
 | Kafka prefix, operations | RBAC for the kinds, policy for names and ACLs, also when something is changed or deleted | the same |
-| OpenSearch index pattern | a role in OpenSearch, one per tenant (1.4c) | the same |
+| OpenSearch index pattern | roles in OpenSearch for each tenant ([ADR 0017](0017-data-grants-for-tenants.md)) | the same |
+| Polaris catalogs, ClickHouse databases, an organization in Grafana (optional) | a job for each tenant and product ([ADR 0017](0017-data-grants-for-tenants.md)) | the same |
 | Keycloak clients, realm roles | RBAC for the kind, policy for names, redirects and roles, also when something is changed or deleted (1.3) | the same |
 | realm roles, groups and client secrets of its own (optional) | the platform creates them from the document ([ADR 0015](0015-keycloak-realm-reconciler.md)); `check-tenants.py` for the names, policy for which secret a client uses | the same |
 | images (optional) | policy. The installation's own registry is always allowed. The grant adds repositories, for example those that a tenant's own CI pushes to | the same |
@@ -218,7 +219,7 @@ The platform creates, and **nothing that is taken out of a document or a repo de
 3. *A namespace:* take it out of the document, run `deploy-argo-cd.sh`, then delete the namespace with everything in it.
 4. *A tenant:* backup, then **take its document away first** and run `deploy-argo-cd.sh`, or the platform makes everything again. That deletes nothing, and the account still works. Then the
    script deletes the ApplicationSet, so that no unit comes back, the units with cascade, the namespaces, the project, and **`tenant-<name>` last**. The units' folders may stay in the
-   tenant's repo. Buckets follow in 1.4c. Argo CD deletes with the tenant's account too: without that namespace the Applications can't be deleted, and topics and clients would be left over.
+   tenant's repo. The tenant's data goes too: buckets (on kind), catalogs, databases, indices and its organization in Grafana ([ADR 0017](0017-data-grants-for-tenants.md)). Argo CD deletes with the tenant's account too: without that namespace the Applications can't be deleted, and topics and clients would be left over.
 
 **To stop a tenant at once,** without deleting anything, delete only the namespace `tenant-<name>`: the right to impersonate is in it. If its document still exists, take that away first, or the namespace
 comes back. To clean up later, put the document back.
@@ -251,9 +252,8 @@ Their own namespaces, topics, clients and routes fit the grants. What doesn't fi
   * Roles that its own pods need (create workflows, write a ConfigMap) → the account has to have these rights itself to hand them out (1.2)
 * **11:**
   * names with `ex11.` and `ex-11-…` → the tenant `examples` (E.9)
-  * a consumer group of ClickHouse (`clickhouse.ex11_markets`) → groups of the platform's ClickHouse get the tenant's prefix (1.4c)
-  * bucket policies, Polaris principals and roles, a ClickHouse database and user → 1.4c. The document has **no grant for Polaris and ClickHouse yet**; 1.4c
-    adds them, as optional fields
+  * a consumer group of ClickHouse (`clickhouse.ex11_markets`) → groups of the platform's ClickHouse get the tenant's prefix (E.9)
+  * bucket policies, Polaris principals and roles, a ClickHouse database and user → optional fields of the document ([ADR 0017](0017-data-grants-for-tenants.md))
   * its console reads `KafkaTopic`s and the cluster's state in `kafka` → a read-only Role with the Kafka grant (1.2)
   * a copy of Kafka's CA → the trust bundle `kafka-ca-bundle`, for namespaces with access to Kafka (1.4b)
   * its own hostname `kafka-lab` → fits, as an exact name
