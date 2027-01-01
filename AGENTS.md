@@ -62,6 +62,7 @@ Read [README.md](README.md) for the overview. This file is the operating manual.
 scripts/staging/validate-helm.sh kind dev prod             # charts, values, environment manifests
 scripts/staging/check-tenants.py test                      # the schema of tenant documents and its examples
 scripts/staging/test-policies.py cli                       # the policies that limit tenants (install-kyverno.sh)
+scripts/staging/test-grants.py                             # the jobs for the data of tenants, against the products in containers
 terraform fmt -check -recursive infrastructure/terraform   # terraform changes (then `terraform validate` per root)
 DRY_RUN=1 scripts/staging/build-images.sh <component>      # platform-built image changes
 ```

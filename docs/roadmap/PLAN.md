@@ -1670,6 +1670,9 @@ client. The scheduled half needs a different security decision, because kagent c
 * `08-approval-gate` asks for its gate with `gate:` in the document (1.3b): new names of its requests (`publish-notice-…`), the annotation `platform.karchistrate.dev/requested-by`, and the group
   `approval-gate-approvers`. Then delete `argo-workflows/manifests/approval-gates.yaml` and its Application.
 * 07 and 11 take Kafka's CA from the trust bundle of 1.4b (`access: [kafka]`), and `kafka-ca-readers.yaml` loses their entries. 07 needs a second namespace for its event bus, which reads the topic: a tenant's namespace with agents has no access and no other pods.
+* 11's buckets, catalog and database come from the document (1.4c), and its hand-written roles, users and policies go out of the platform. Two things are still missing for it and come here:
+  * **ClickHouse reads a tenant's topics by itself** (a named collection, `Read` on the topics, and a consumer group with the tenant's prefix). Since 1.4c a tenant's writer has only the MergeTree engines, so `Kafka` has to be given on purpose
+  * the engine `KeeperMap` for the sink connector: its path isn't protected, so a tenant could open the one of somebody else. Use another way, or give each tenant a path that the platform checks
 * ADR 0014 lists what 01, 08 and 11 use that no grant covers yet, and the step that solves it. Creating throwaway users in Keycloak stays with the test scripts.
 * Replace the imperative platform-namespace prereqs with grant-checked claims.
 * Take domains, registry and names from the central settings (1.0b) in manifests and scripts, not from literals.
@@ -2870,20 +2873,26 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * *Result:* done, and verified on the Mac (2027-01-01): see [handoffs/1.4b.md](handoffs/1.4b.md), [TENANTS.md](../../infrastructure/TENANTS.md#shared-services) and the amendment of
   [ADR 0010](../adr/0010-data-plane-grants-for-application-namespaces.md). The gateways keep `allowedRoutes: All`: the policies check every route of a tenant, and a label would add nothing.
 
-**1.4c Data grants and secrets for tenants** · L · R (**xhigh**: its fields are hard to change later, and it writes rights into four products) · deps: 1.4b
-* **Decided (owner, 2027-01-01),** explained in OPERATORS-MANUAL.md, sections [F](../OPERATORS-MANUAL.md#f-what-somebody-may-do-inside-a-product) and
-  [G](../OPERATORS-MANUAL.md#g-secrets): for Polaris and ClickHouse only names with the tenant's prefix and the rights `read` and `readWrite`, no SQL and no names of Polaris roles. For secrets a vault namespace for each tenant on kind and
-  a path in Secrets Manager on EKS, written only by the operator of the installation, and a `SecretStore` that the platform makes.
-* **To agree with the owner before building:** a namespace or a catalog for each tenant in Polaris; how a tenant's people get to their data; whether the document says which namespace gets which secret (proposal: yes).
-* Generated from the document: OpenSearch's role for each tenant, buckets with RustFS's web-identity opt-in and `iam.yaml` grants, and Polaris and ClickHouse (database, users, consumer group with the tenant's prefix), which the document
-  doesn't have yet.
-* **Polaris:** today's roles are for the whole catalog, so `polaris-lakehouse-reader` shows a tenant everybody's tables. Roles for single namespaces, and the example document without that role. Its config job only adds; a grant that is taken back has to be revoked.
-* **A namespace in the shared catalog, or a catalog for each tenant?** Compare them first: a catalog has its own location, so vended credentials stay in the tenant's part of the bucket.
-* **People of a tenant** in Polaris and ClickHouse, with Keycloak's groups and without local passwords. Polaris 1.8 needs a principal for each person; 1.9 is said to do without, but only with an external authorizer (OPA or Ranger; from a blog, not checked). In Grafana everybody
-  reads through one ClickHouse user. ClickHouse's open-source version can't check tokens: see whether ClickHouse/ClickHouse#140370 is merged. Proposal until then: a data source in Grafana for each tenant, with a user that reads only its databases.
-* **Secrets:** a store for each tenant (kind: a namespace for its values; EKS: a path in Secrets Manager), each secret only in the namespaces that the document lists, and `conditions` on `aws-secrets-manager` **before any tenant is on EKS**.
-  `clean-tenant.sh` and the snapshot of the local vaults know about it. Then `ExternalSecret` or what replaces it in `kinds.yaml`.
+**1.4c Data grants for tenants** · L · R (**xhigh**: its fields are hard to change later, and it writes rights into five products) · deps: 1.4b · split by the owner on 2027-01-01: secrets are 1.4d
+* **Decided (owner, 2027-01-01),** with the reasons in [ADR 0017](../adr/0017-data-grants-for-tenants.md):
+  * Polaris: a catalog for each tenant, not a namespace in the shared one
+  * People: through Grafana, with an organization for each tenant. One role of the tenant is enough for the sign-in and the data. No sign-in to Polaris for people yet
+  * The new optional fields `opensearch.readWrite`/`read`, `polaris.catalogs`, `clickhouse.databases` and `grafana.roles`; `buckets` starts to work on kind
+  * Only names with the tenant's prefix and the rights `read` and `readWrite`, no SQL and no names of Polaris roles
+  * A grant that is taken out is revoked, and no data is deleted
+* `tenancy-test.sh`: each grant works for its own tenant, is refused for the other one, and is gone after it is taken out of the document. What `v1alpha1.3` allows stays allowed.
+* **Moved:** ClickHouse reading a tenant's topics by itself, with the tenant's prefix in the consumer group → E.9. Buckets of tenants on EKS (Terraform, Pod Identity) → Phase D.
+* *Result:* built and tested on throwaway kind clusters, see [handoffs/1.4c.md](handoffs/1.4c.md). The verify session on the Mac is shared with 1.4d: one deployment, one full run, one contract `v1alpha1.4`. Nothing is merged before it.
+
+**1.4d Secrets for tenants** · M · R (**xhigh**: its field is hard to change later) · deps: 1.4c (the same contract, and its branch)
+* **Decided (owner, 2027-01-01):** the document says which namespace gets which secret, `secrets: [{name: github, namespaces: [wl-platform-mcp]}]`, and the platform makes the copies, as for `clientSecrets`. A tenant still can't write an
+  `ExternalSecret`: one could name other stores and generators, and each would need a policy. Explained in OPERATORS-MANUAL.md, [section G](../OPERATORS-MANUAL.md#g-secrets).
+* **Where the values are:** on kind a *vault namespace* for each tenant, on EKS a path in Secrets Manager. Only the operator of the installation writes them.
+* **`conditions` on the store `aws-secrets-manager`, before any tenant is on EKS:** today an `ExternalSecret` in any namespace could read every secret of the platform.
+* `clean-tenant.sh` and the snapshot of the local vaults know about the vault namespace.
 * **No person in the public repo:** `15-people.sql` of ClickHouse has a personal SQL user in all three environments, so every installation gets it. People belong to the operator: into the settings or a script.
+* `tenancy-test.sh`: a secret is in the namespaces that the document lists and in no other, and is gone after it is taken out.
+* *Done when:* the verify session of 1.4c and 1.4d has passed on the Mac. Then both are merged, and the tag `contract-v1alpha1.4` is set.
 
 **1.5 CNPG backups GitOps-native for any DB** · L · R · deps: 1.1
 * Replace the hardcoded list and host-storage detection in `cnpg-backups.sh` with a design that works for tenant
@@ -3165,6 +3174,10 @@ add **kind → dev promotion**. prod stays design-only (D5) until you decide oth
   * tenancy (1.2), which ran only on kind: impersonation, and the credential of a private tenant repo from Secrets Manager instead of a variable
   * the parts of `down.sh` that nothing has needed yet: its own deletion of DNS records, its second try, `--delete-secrets`
 
+**D.5b Buckets of tenants** · S · R · deps: D.5, 1.4c
+* A tenant's `buckets` work on kind only. On EKS, Terraform makes the bucket, and a Pod Identity role for each ServiceAccount that the document names. Taking a name out has to take the role away and keep the bucket.
+* `tenancy-test.sh` runs only on kind: say how the grants for Polaris, ClickHouse, OpenSearch and Grafana are tested on EKS. Until then they are only rendered there.
+
 **D.6 dev backups and restore** · M · R · deps: D.5, 1.5
 * Enable the Step 1.5 GitOps-native CNPG backups to S3 for every dev database, and run one PITR drill.
 * Close the "no backups in dev/prod" gap.
@@ -3333,7 +3346,7 @@ redaction.
   * CI checks the links and that every Mermaid diagram renders
   * AGENTS.md says which changes have to update it, and you approve it
 * **For the end of the manual: who may do what, and where it is controlled** (owner, 2027-01-01). The third row is corrected to what the products can do: ClickHouse's open-source version can't check tokens, and Polaris needs a
-  principal for each person. The rows are the goal of 1.4c; only Keycloak's part and Kafka's exist today. Check the table against the products again when the manual is written.
+  principal for each person. The rows are the goal of 1.4c, which is built: people read a tenant's data through Grafana, and have no principal in Polaris. Check the table against the products again when the manual is written.
 
   | Layer | Who it governs | Where it is controlled |
   |---|---|---|
@@ -3646,7 +3659,8 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 1.3c | done (2026-12-31) | branch `se3/1.3c-verify`, only docs: nothing failed. One deployment on the Mac, 163 applications Synced and Healthy, no pod replaced. `tenancy-test.sh run` with all products: 84 checks, 0 failed, nothing left over. `verify-all.sh --quick` with Claude as the default model: 14 suites, all passed. Not proven: a tenant's Spark job, connector and Kafka user at work. The tag `contract-v1alpha1.1` is on 7a95a62, the tested commit. See [handoffs/1.3c.md](handoffs/1.3c.md). Next: 1.4a |
 | 1.4a | done (2026-12-31) | merged as #48. A tenant's realm roles, groups and client secrets come from its document, and no script runs by hand on a new installation: Keycloak's operator grants the service accounts' roles, and a small reconciler adds the rest (ADR 0015). The contract is `v1alpha1.2`. On the Mac: 164 applications Synced and Healthy, `tenancy-test.sh run` 95 checks, 0 failed, `verify-all.sh --quick` 14 suites, all passed. Not on EKS, where it is only rendered. See [handoffs/1.4a.md](handoffs/1.4a.md). Next: 1.4b, after the owner has answered the questions there |
 | 1.4b | done (2027-01-01) | branch `se3/1.4b-tenant-network-access`, #50. A label that only the platform sets opens Kafka, buckets, Polaris, ClickHouse and Jaeger for a namespace. A tenant's document asks for it with `access`, and Kafka's CA comes with it. Roles for External Secrets have only `get` on named Secrets. The contract is `v1alpha1.3`. On the Mac, commit `508b12c`: 165 applications Synced and Healthy, no pod replaced, `tenancy-test.sh run` with all products 110 checks, 0 failed, none skipped, `verify-all.sh --quick` 14 suites, all passed, with examples 07 and 11. Not proven: how long a running example has no connection during the rollout, and EKS. See [handoffs/1.4b.md](handoffs/1.4b.md). Next: the tag `contract-v1alpha1.3` after the merge, then 1.4c |
-| 1.4c – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
+| 1.4c | built, verify pending (2027-01-01) | branch `se3/1.4c-tenant-data-grants`, #PRNUMBER, **not merged**. TRACKER See [handoffs/1.4c.md](handoffs/1.4c.md) and [ADR 0017](../adr/0017-data-grants-for-tenants.md). Next: 1.4d, then one verify session for both on the Mac |
+| 1.4d – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
 | D.2 – D.4 | built (2026-12-30) | in 1.0d3; run again after the kind MVP |
