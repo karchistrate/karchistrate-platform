@@ -80,6 +80,7 @@ grafana:
 ### The jobs
 7. **`tenant-<t>-<product>` in the namespace of the product,** part of the tenant's Application *delivery*. It runs again when the grant changes. It makes what is missing and **takes away what the document doesn't have any
    more. It never deletes data**: a database, catalog or bucket stays, and nobody of the tenant can use it. `clean-tenant.sh tenant` deletes it, after a question that lists it.
+   **It waits for nothing of the tenant, and for no other product:** all jobs are in the same sync wave as the tenant's ApplicationSet. In a later wave, a tenant could have kept its data by making its own repo unreadable.
 8. **It finds what is the tenant's by a mark in the product,** not by a list of what was there: a property in Polaris, the comment of a database and a role without rights in ClickHouse, the `Sid` of a policy in RustFS. So nothing
    gets lost if a job fails halfway. Something with the same name but without the mark is never changed: the job fails and says so.
 9. **OpenSearch has no job.** Its security configuration is one file, which its operator applies as a whole. The root Application writes the tenants' roles into it, and what isn't there any more is gone.
