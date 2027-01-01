@@ -648,6 +648,18 @@ person() { # <create|delete> <user> [<group>]
           | $k update "users/$($k get users $c -r platform -q username="$2" -q exact=true --fields id --format csv --noquotes)/reset-password" $c -r platform -f - -n
       fi; code=$?; rm -f /tmp/kcadm-tenancy-test-person.config; exit $code' _ "$@"
 }
+# Grafana keeps its own user of somebody who signed in, and refuses a new account with the same name.
+forget_in_grafana() { # <user>...
+  local user id config forward port=18098 _
+  config="$(kubectl -n monitoring get secret grafana-admin-credentials -o json | jq -r '.data | "user = \"\(."admin-user" | @base64d):\(."admin-password" | @base64d)\""')" || return 1
+  kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana "$port:80" >/dev/null 2>&1 & forward=$!
+  for _ in $(seq 1 20); do ! curl -sf --max-time 5 "http://127.0.0.1:$port/api/health" >/dev/null || break; sleep 1; done
+  for user in "$@"; do
+    id="$(curl -s --max-time 10 -K - "http://127.0.0.1:$port/api/users/lookup?loginOrEmail=$user" <<<"$config" | jq -r '.id // ""')" || id=""
+    [[ -z "$id" ]] || curl -sf --max-time 10 -K - -X DELETE "http://127.0.0.1:$port/api/admin/users/$id" <<<"$config" >/dev/null || bad "$user is still in Grafana"
+  done
+  kill "$forward" 2>/dev/null || true; wait "$forward" 2>/dev/null || true
+}
 PASSWORD="$(openssl rand -hex 16)"
 sign_in() { # <user> <statement>: what Grafana shows to this person, at the first try
   kubectl -n "$GIT_NS" get pod browser >/dev/null 2>&1 || {
@@ -792,9 +804,8 @@ gate_checks() {
   if [[ "$got" == "Succeeded no-answer Skipped" ]]; then ok "without an answer it ends, and the action doesn't happen"; else bad "without an answer: ${got:-nothing}, not Succeeded no-answer Skipped"; fi
 }
 # The platform next to a tenant with many broken units, and then without its repo.
-platform_checks() {
+repo_gone() { # takes the Git server away, and prints what Argo CD says about it
   local message="" _
-  echo "--- the platform"
   kubectl -n "$GIT_NS" delete pod git --now --ignore-not-found >/dev/null
   for _ in $(seq 1 40); do
     refresh
@@ -802,6 +813,12 @@ platform_checks() {
     [[ -z "$message" ]] || break
     sleep 3
   done
+  echo "$message"
+}
+platform_checks() {
+  local message _
+  echo "--- the platform"
+  message="$(repo_gone)"
   if [[ -n "$message" ]]; then ok "without its repo, the tenant's ApplicationSet has an error"; else bad "the tenant's ApplicationSet doesn't notice that its repo is gone"; fi
   if kubectl -n "${PA}ok" get deployment ok -o name >/dev/null; then ok "what it had deployed is still there"; else bad "its unit is gone"; fi
   argo annotate --overwrite applications.argoproj.io kind-applicationsets argocd.argoproj.io/refresh=hard >/dev/null
@@ -825,15 +842,8 @@ fingerprint() {
 down() {
   local tenant left
   echo "==> Taking the dummy tenants away..."
-  # Only after `run`, which has the repo: as long as the folder is in it, the unit comes back.
-  if [[ -d "$WORK/$A/apps/ok" ]] && argo get applications.argoproj.io "$A-ok" >/dev/null 2>&1; then
-    rm -r "$WORK/$A/apps/ok"
-    push
-    refresh
-    for _ in $(seq 1 30); do
-      sleep 2
-      [[ -n "$(argo get applicationsets.argoproj.io "tenant-$A" -o json | jq -r '.metadata.annotations["argocd.argoproj.io/application-set-refresh"] // ""')" ]] || break
-    done
+  if argo get applications.argoproj.io "$A-ok" >/dev/null 2>&1; then
+    repo_gone >/dev/null # as long as its folder is in the repo, the unit comes back
     "$CLEAN" unit "$A" ok --yes >"$WORK/clean-unit.log" 2>&1 || tail -20 "$WORK/clean-unit.log"
     left="$(kubectl -n "${PA}ok" get deployment/ok configmap/ok --ignore-not-found -o name
       [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A-client" --ignore-not-found -o name)"
@@ -876,7 +886,10 @@ down() {
   argo delete applications.argoproj.io tenancy-test-repo tenancy-test-unmapped --ignore-not-found >/dev/null
   argo delete appprojects.argoproj.io tenancy-test-unmapped --ignore-not-found >/dev/null
   argo delete secrets tenancy-test-unmapped --ignore-not-found >/dev/null
-  if [[ -n "$GRAFANA" ]]; then person delete "$A-ann" && person delete "$B-bob" || bad "the dummy people are still in Keycloak"; fi
+  if [[ -n "$GRAFANA" ]]; then
+    person delete "$A-ann" && person delete "$B-bob" || bad "the dummy people are still in Keycloak"
+    forget_in_grafana "$A-ann" "$B-bob" || bad "the dummy people are still in Grafana"
+  fi
   # A's data grants are gone already, B's are still there: the data of both has to go.
   for tenant in "$A" "$B"; do
     [[ -z "$(kubectl get namespaces -l "$LABEL=$tenant" -o name)" ]] || "$CLEAN" tenant "$tenant" --yes >"$WORK/clean-$tenant.log" 2>&1 \

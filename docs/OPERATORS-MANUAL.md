@@ -135,7 +135,8 @@ To add somebody:
 **To let somebody read a tenant's data,** put them into the tenant's group with a role of `grafana.roles`. That is all: this one role gives the sign-in to Grafana and the tenant's data in ClickHouse and Polaris.
 
 To take access away, take the person out of the group, or delete the user (`user.sh delete`). It applies at the next sign-in, or at once when the operator ends the session in the console. The principal, SQL user
-and policy of step 3 have to be deleted too.
+and policy of step 3 have to be deleted too. Grafana keeps a user of its own for everybody who signed in once. If you delete somebody in Keycloak and create them again with the same name, Grafana refuses the sign-in
+until you delete the old user there, under *Administration → Users*.
 
 Who may approve an agent's action is such a group as well, and always the operator's decision ([TENANTS.md](../infrastructure/TENANTS.md#an-approval-gate)).
 
