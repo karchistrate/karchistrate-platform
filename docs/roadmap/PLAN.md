@@ -1673,6 +1673,9 @@ client. The scheduled half needs a different security decision, because kagent c
 * Replace the imperative platform-namespace prereqs with grant-checked claims.
 * Take domains, registry and names from the central settings (1.0b) in manifests and scripts, not from literals.
 * Delete the `examples` AppProject.
+* **A new suite for OpenSearch's agents** (owner, 2026-12-31), `scripts/suites/` in karchistrate-workloads, so that `verify-all.sh` runs it: load one document into `rag-platform`, ask
+  `opensearch-rag-agent` and `opensearch-obo-agent` about it as a throwaway user, and check that both answers name the document as their source. Then delete the document, the sessions and the user.
+  In 1.3c both agents worked with Claude, but the knowledge base was empty. It needs nothing of the tenancy, so it can also be built earlier.
 * *Done when:* every example still passes `deploy`/`verify`/`teardown`, with no admin-only steps beyond creating the
   namespace.
 
