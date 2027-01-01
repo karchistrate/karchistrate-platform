@@ -199,6 +199,9 @@ def show(grants, polaris=None):
     for name in polaris.owned("catalogs", "catalogs", tenant):
         found = [f"{'.'.join(namespace)}.{item}" for _, namespace, item in contents(polaris, name)]
         log(f"the catalog {name} in Polaris, with {len(found)} tables and views{': ' if found else ''}{', '.join(found[:20])}{', ...' if len(found) > 20 else ''}")
+    for name in polaris.owned("principal-roles", "roles", tenant):
+        # clean-tenant.sh reads this line: Keycloak's role polaris-<client> goes with it, also when it isn't in the document any more.
+        log(f"the client {name} in Polaris")
 
 
 def delete(grants, polaris=None):

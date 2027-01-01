@@ -436,6 +436,10 @@ def polaris(test):
     test.check("and so is a role of the platform", "there is a principal role lakehouse-admin already" in said, said)
     said = test.job(doc_a, "polaris", products, "list")
     test.check("list names its catalogs and tables", "the catalog tt-a-lake in Polaris, with 1 tables and views: sales.t" in said and "tt-b" not in said, said)
+    nothing = document(A, "tt-a-")
+    test.job(nothing, "polaris", products)
+    said = test.job(nothing, "polaris", products, "list")
+    test.check("and its clients, also when the document has none any more", {"the client tt-a-sink in Polaris", "the client tt-a-report in Polaris"} <= set(said.splitlines()), said)
     said = test.job(doc_a, "polaris", products, "delete")
     left = [item["name"] for path, key in (("catalogs", "catalogs"), ("principals", "principals"), ("principal-roles", "roles")) for item in ask(root, "GET", f"management/v1/{path}")[1][key]]
     test.check("delete leaves nothing of it, and says where the files are", not [name for name in left if "tt-a" in name] and "still in s3://lakehouse/tenants/tt-a-lake/" in said, (left, said))
