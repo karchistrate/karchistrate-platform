@@ -44,8 +44,6 @@ metadata:
   # metadata.name is the Keycloak clientId (= the Kafka principal via `azp`).
   name: clickhouse
   namespace: keycloak
-  annotations:
-    platform.karchistrate.dev/service-account-realm-roles: "polaris-lakehouse-reader"
 spec:
   keycloakCRName: keycloak
   realm: platform
@@ -59,3 +57,5 @@ spec:
         key: client-secret
     loginFlows:
       - SERVICE_ACCOUNT
+    serviceAccountRoles:
+      - polaris-lakehouse-reader

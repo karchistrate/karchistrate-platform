@@ -43,7 +43,7 @@ kind_of() {
     kagent/ANTHROPIC_API_KEY) echo "ask Claude" ;;
     */*cookie-secret) echo "random 16" ;; # oauth2-proxy takes 16, 24 or 32 characters
     keycloak/db-password | keycloak/db-superuser-password | keycloak/admin-password | keycloak/operator-client-secret | \
-      keycloak/argocd-oidc-client-secret | kagent/oidc-client-secret | agentgateway/client-secret | \
+      keycloak/argocd-oidc-client-secret | keycloak/realm-reconciler-client-secret | kagent/oidc-client-secret | agentgateway/client-secret | \
       agentgateway/ui-oidc-client-secret | */*_PASSWORD) echo "random 32" ;; # hex, which is valid in a database URL
   esac
 }

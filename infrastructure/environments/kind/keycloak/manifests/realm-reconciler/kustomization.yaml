@@ -1,0 +1,18 @@
+# What the operator can't do in the realm (products/keycloak/realm-reconciler, docs/adr/0015), for kind.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../../../products/keycloak/realm-reconciler
+images:
+  - name: python
+    newName: ${settings.registry}/python
+    newTag: "3.13-slim"
+patches:
+  # The node of kind, where the API server is: Docker gives its networks addresses of this range.
+  - target: {kind: NetworkPolicy, name: keycloak-realm-reconciler}
+    patch: |
+      - op: add
+        path: /spec/egress/-
+        value:
+          to: [{ipBlock: {cidr: 172.16.0.0/12}}]
+          ports: [{protocol: TCP, port: 6443}]

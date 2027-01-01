@@ -7,6 +7,7 @@
 # script generates new values and changes Keycloak itself to match:
 #   platform-admin, limited-user   realm `platform` (their sessions end)
 #   client `argocd`                and Secret argocd/argocd-oidc-client
+#   client `realm-reconciler`      its pod reads the new one within minutes
 #   client `keycloak-operator`     realm `master`
 #   admin                          realm `master`, last
 #   keycloak-db owner + superuser  CNPG follows the Secrets; the Keycloak pods
@@ -61,7 +62,7 @@ if [[ -z "$(secret_value "$VAULT" previous-admin-password)" ]]; then
   kubectl -n "$NS" get secret "$VAULT" -o json | jq '
       {data: (.data | {"previous-admin-password": .["admin-password"]}
         + ({"admin-password": null, "operator-client-secret": null, "platform-admin-password": null,
-            "limited-user-password": null, "argocd-oidc-client-secret": null,
+            "limited-user-password": null, "argocd-oidc-client-secret": null, "realm-reconciler-client-secret": null,
             "db-password": null, "db-superuser-password": null}))}' \
     | kubectl -n "$NS" patch secret "$VAULT" --type merge --patch-file /dev/stdin >/dev/null
 else
@@ -93,12 +94,13 @@ echo "==> Changing Keycloak..."
 set_password "$REALM" platform-admin platform-admin-password
 set_password "$REALM" limited-user limited-user-password
 set_client_secret "$REALM" argocd argocd-oidc-client-secret
+set_client_secret "$REALM" realm-reconciler realm-reconciler-client-secret
 set_client_secret master "$(secret_value "$VAULT" operator-client-id)" operator-client-secret
 set_password master admin admin-password
 login "$(secret_value "$VAULT" admin-password)" || { echo "Error: the new admin password does not sign in; re-run."; exit 1; }
 
 echo "==> Refreshing the ExternalSecrets..."
-for es in keycloak-bootstrap-admin keycloak-admin keycloak-realm-seed keycloak-db-app keycloak-db-superuser; do
+for es in keycloak-bootstrap-admin keycloak-admin keycloak-realm-seed keycloak-realm-reconciler keycloak-db-app keycloak-db-superuser; do
   kubectl -n "$NS" annotate externalsecret "$es" force-sync="$(date +%s)" --overwrite >/dev/null
 done
 deadline=$((SECONDS + 120))

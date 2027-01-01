@@ -1,0 +1,18 @@
+# What the operator can't do in the realm (products/keycloak/realm-reconciler, docs/adr/0015), for prod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../../../products/keycloak/realm-reconciler
+images:
+  - name: python
+    newName: ${settings.registry}/python
+    newTag: "3.13-slim"
+patches:
+  # The VPC, where EKS has the API server, and the range of the Services, which some network plugins check instead.
+  - target: {kind: NetworkPolicy, name: keycloak-realm-reconciler}
+    patch: |
+      - op: add
+        path: /spec/egress/-
+        value:
+          to: [{ipBlock: {cidr: 10.30.0.0/16}}, {ipBlock: {cidr: 172.20.0.0/16}}]
+          ports: [{protocol: TCP, port: 443}]

@@ -58,7 +58,7 @@ def crds(folder):
         return path
     versions = run("bash", "-c", f"source {ROOT}/scripts/lib/gateway-versions.sh; echo $KGATEWAY_VERSION $GATEWAY_API_VERSION").stdout.split()
     template = ("helm", "template", "x", "--include-crds")
-    sources = [[*template, f"{CHARTS}/{chart}"] for chart in ("kagent-crds", "agentgateway-crds", "plugin-barman-cloud", "cloudnative-pg-operator")]
+    sources = [[*template, f"{CHARTS}/{chart}"] for chart in ("kagent-crds", "agentgateway-crds", "plugin-barman-cloud", "cloudnative-pg-operator", "external-secrets")]
     sources += [[*template, "oci://cr.kgateway.dev/kgateway-dev/charts/kgateway-crds", "--version", versions[0]],
                 ["curl", "-fsSL", f"https://github.com/kubernetes-sigs/gateway-api/releases/download/{versions[1]}/experimental-install.yaml"]]
     files = [f"{ROOT}/infrastructure/products/keycloak/operator/keycloak-operator.yaml", f"{CHARTS}/kube-prometheus-stack/charts/crds/crds/crd-podmonitors.yaml",
@@ -282,6 +282,9 @@ def live(folder):
            # A pod with all the rights that the tenant can give it, and the tenants without a grant.
            {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": {"name": "test-pod", "namespace": "acme-shop"}, "subjects": [subject(caller("pod:acme-shop")["username"])],
             "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "tenant-deployer"}},
+           # The same for the content of the realm: in the namespace keycloak a tenant's account has no right to ConfigMaps.
+           {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": {"name": "test-realm-content", "namespace": "keycloak"}, "subjects": [subject(caller("acme")["username"])],
+            "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "edit"}},
            *({"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": {"name": "test-no-grant", "namespace": name}, "subjects": [subject(caller("umbrella")["username"])],
               "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "cluster-admin"}} for name in ("kafka", "keycloak"))], "rights")
 

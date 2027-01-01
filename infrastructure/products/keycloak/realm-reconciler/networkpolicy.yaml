@@ -1,0 +1,18 @@
+# Nobody connects to the reconciler. It connects to Keycloak's pods and to the API server, whose address each environment adds
+# (environments/<env>/keycloak/manifests/realm-reconciler). Nothing else: no DNS, no other namespace, no internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: keycloak-realm-reconciler
+  labels: {app.kubernetes.io/name: keycloak-realm-reconciler, app.kubernetes.io/part-of: keycloak-platform}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: keycloak-realm-reconciler}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: keycloak}
+      ports:
+        - {protocol: TCP, port: 8080}

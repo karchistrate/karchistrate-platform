@@ -76,6 +76,24 @@ YAML
 role() { # <name> <group> <resource> <verb>
   printf -- '---\napiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata: {name: %s}\nrules: [{apiGroups: ["%s"], resources: [%s], verbs: [%s]}]\n' "$@"
 }
+# For a program of the tenant, with the secret that the platform made, the tenant's own realm role and the device grant.
+sso_client() { # <name> <tenant>
+  cat <<YAML
+---
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakOIDCClient
+metadata: {name: $1, namespace: keycloak}
+spec:
+  keycloakCRName: keycloak
+  realm: platform
+  client:
+    displayName: $1
+    enabled: true
+    loginFlows: [SERVICE_ACCOUNT, DEVICE]
+    auth: {method: client-secret, secretRef: {name: $2-sso, key: client-secret}}
+    serviceAccountRoles: [$2-reader]
+YAML
+}
 client() { # <name> <redirect address>
   cat <<YAML
 ---
@@ -215,6 +233,8 @@ YAML
   if [[ -n "$KEYCLOAK" ]]; then
     client "$B-client" "https://tt-a-ok.$DOMAIN/" | unit other-client "write a client of the other tenant" "The client $B-client isn't one of the tenant $A"
     client "$A-phish" "https://login.example.test/" | unit redirect "send people's logins to another address" "The client uses the address https://login.example.test/"
+    sso_client "$A-sso" "$A" | unit sso "a client with a secret and a role of its own" "^successfully synced"
+    sso_client "$A-theft" "$B" | sed "s/$B-reader/$A-reader/" | unit other-secret "use the secret of the other tenant's client" "has to begin with $A-"
     client "$A-old" "https://tt-a-ok.$DOMAIN/" | unit old-client "a client that loses its grant later" "^successfully synced"
   fi
   if [[ -n "$KAFKA" ]]; then
@@ -245,7 +265,12 @@ spec:
   grants:
     autonomy: A0
     gateway: {hostnames: [$prefix*]}
-    keycloak: {clients: [$tenant-]}
+    keycloak:
+      clients: [$tenant-]
+      realmRoles: [$tenant-reader]
+      roles: [{name: $tenant-reader, description: A dummy of scripts/staging/tenancy-test.sh}]
+      groups: [{name: $tenant-readers, roles: [$tenant-reader]}]
+      clientSecrets: [{name: sso, namespaces: [${prefix}ok]}] # the same name for both tenants
     kafka: {prefixes: [${prefix%-}.], users: [$prefix], operations: [Read, Write, Create, Describe]}
     namespaces:
       prefixes: [$prefix]
@@ -445,6 +470,55 @@ YAML
   await tenancy-test-repo "use the repo of the other tenant" "$B.git is not permitted in project"
   await tenancy-test-unmapped "deploy from a project without an account" "no matching service account found for destination server"
 }
+# What the grant `keycloak` made, without a script run by hand (docs/adr/0015). No secret is printed.
+keycloak_checks() {
+  local account="system:serviceaccount:${PA}ok:platform-client-secrets" secret="" copy="" other="" token="" got="" port=18099 forward _
+  [[ -n "$KEYCLOAK" ]] || return 0
+  echo "--- Keycloak"
+  for _ in $(seq 1 40); do
+    copy="$(kubectl -n "${PA}ok" get secret "$A-sso" --ignore-not-found -o json | jq -r '.data["client-secret"] // ""')"
+    [[ -z "$copy" ]] || break
+    sleep 3
+  done
+  secret="$(kubectl -n keycloak get secret "$A-sso" --ignore-not-found -o json | jq -r '.data["client-secret"] // ""')"
+  other="$(kubectl -n keycloak get secret "$B-sso" --ignore-not-found -o json | jq -r '.data["client-secret"] // ""')"
+  if [[ -n "$copy" && "$copy" == "$secret" ]]; then ok "the secret of its client is in its namespace"; else bad "the secret of its client isn't in ${PA}ok"; fi
+  if [[ -n "$other" && "$other" != "$secret" ]]; then ok "the other tenant has another one under the same name"; else bad "the other tenant's secret is the same, or missing"; fi
+  may yes "control: the account that copies it reads it" get "secrets/$A-sso" -n keycloak --as "$account"
+  may no "it reads the one of the other tenant" get "secrets/$B-sso" -n keycloak --as "$account"
+  may no "it reads Keycloak's admin password" get secrets/keycloak-bootstrap-admin -n keycloak --as "$account"
+  may no "it lists the Secrets there" list secrets -n keycloak --as "$account"
+
+  kubectl -n keycloak port-forward svc/keycloak-service "$port:8080" >/dev/null 2>&1 & forward=$!
+  for _ in $(seq 1 40); do # the operator and the reconciler each need up to a minute
+    sleep 3
+    token="$(printf 'grant_type=client_credentials&client_id=%s&scope=microprofile-jwt&client_secret=%s' "$A-sso" "$(base64 -d <<<"$secret")" \
+      | curl -s --max-time 10 --data @- "http://127.0.0.1:$port/realms/platform/protocol/openid-connect/token" | jq -r '.access_token // ""' 2>/dev/null)" || token=""
+    got="$(jq -Rr 'split(".")[1] // "" | gsub("-"; "+") | gsub("_"; "/") | . + "=" * ((4 - length % 4) % 4) | @base64d | fromjson | .groups // [] | join(" ")' <<<"$token" 2>/dev/null)" || got=""
+    [[ "$got" != "$A-reader" ]] || break
+  done
+  if [[ "$got" == "$A-reader" ]]; then ok "its client signs in with it, and has the tenant's own role in the token"; else bad "the roles in the token of its client: ${got:-none}, not $A-reader"; fi
+  for _ in $(seq 1 20); do
+    got="$(printf 'client_id=%s&client_secret=%s' "$A-sso" "$(base64 -d <<<"$secret")" \
+      | curl -s --max-time 10 --data @- "http://127.0.0.1:$port/realms/platform/protocol/openid-connect/auth/device" | jq -r 'if .user_code then "yes" else .error // "no" end' 2>/dev/null)" || got=""
+    [[ "$got" != yes ]] || break
+    sleep 3
+  done
+  if [[ "$got" == yes ]]; then ok "and the device grant"; else bad "the device grant of its client: ${got:-no answer}"; fi
+  kill "$forward" 2>/dev/null || true; wait "$forward" 2>/dev/null || true
+  got="$(realm_names)"
+  if [[ "$got" == "group $A-readers group $B-readers role $A-reader role $B-reader" ]]; then ok "the realm has the roles and groups of both tenants"; else bad "roles and groups of the tenants in the realm: ${got:-none}"; fi
+}
+realm_names() { # the dummy tenants' roles and groups in the realm, straight from Keycloak
+  # The password stays in the pod's environment: nothing of it is in an argument here.
+  kubectl -n keycloak get secret keycloak-bootstrap-admin -o json | jq -rj '.data.password | @base64d' \
+    | kubectl -n keycloak exec -i "$(kubectl -n keycloak get pods -l app.kubernetes.io/name=keycloak --field-selector=status.phase=Running -o json | jq -r '.items[0].metadata.name')" -- sh -c '
+      k="/opt/keycloak/bin/kcadm.sh" c="--config /tmp/kcadm-tenancy-test.config"
+      KC_CLI_PASSWORD="$(cat)" $k config credentials $c --server http://localhost:8080 --realm master --user admin >/dev/null 2>&1 || { echo "x can-not-sign-in"; exit 0; }
+      $k get roles $c -r platform -q search=tenancy-test- --fields name --format csv --noquotes | sed "s/^/role /"
+      $k get groups $c -r platform -q search=tenancy-test- --fields name --format csv --noquotes | sed "s/^/group /"
+      rm -f /tmp/kcadm-tenancy-test.config' 2>/dev/null | sort | paste -sd' ' -
+}
 # A database: out of the repo, refused, confirmed, gone.
 database_checks() {
   local ns="${PA}database" got expected
@@ -588,7 +662,9 @@ down() {
   argo patch configmap argocd-tls-certs-cm --type json -p "[{\"op\": \"remove\", \"path\": \"/data/$GIT_HOST\"}]" >/dev/null 2>&1 || true
   left="$({ kubectl get namespaces -l "$LABEL in ($A,$B)" -o name
     kubectl get roles,rolebindings,secrets,applications.argoproj.io,applicationsets.argoproj.io,appprojects.argoproj.io -A -l "$LABEL in ($A,$B)" -o name
-    [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A-client" "$A-old" --ignore-not-found -o name
+    [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A-client" "$A-old" "$A-sso" --ignore-not-found -o name
+    [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get configmaps,externalsecrets.external-secrets.io,passwords.generators.external-secrets.io -l "$LABEL in ($A,$B)" -o name
+    [[ -z "$KEYCLOAK" ]] || realm_names
     kubectl get validatingadmissionpolicies,validatingadmissionpolicybindings -l "$LABEL in ($A,$B)" -o name
     [[ -z "$KAFKA" ]] || kubectl -n kafka get kafkatopics.kafka.strimzi.io "${PA%-}.ok" --ignore-not-found -o name; } | paste -sd' ' -)"
   if [[ -z "$left" ]]; then ok "clean-tenant.sh left nothing of the two tenants"; else bad "still there: $left"; fi
@@ -598,6 +674,7 @@ checks() {
   echo "--- what the tenant tries through its repo"
   unit_checks
   other_checks
+  keycloak_checks
   database_checks
   gate_checks
   platform_checks

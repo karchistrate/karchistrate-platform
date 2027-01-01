@@ -17,7 +17,12 @@ spec:
         - {name: acme-lake, runs: [kafkaConnect, spark]}
         - {name: acme-gate, gate: {template: publish-notice, parameters: [{name: title, maxLength: 80}, {name: text, maxLength: 500}]}}
     kafka: {prefixes: [acme.], users: [acme-], operations: [Read, Write, Describe], clusterOperations: [Describe]}
-    keycloak: {clients: [acme-], realmRoles: [polaris-lakehouse-reader]}
+    keycloak:
+      clients: [acme-]
+      realmRoles: [polaris-lakehouse-reader]
+      roles: [{name: acme-reader, description: Reads the shop}]
+      groups: [{name: acme-readers, roles: [acme-reader]}]
+      clientSecrets: [{name: shop-oidc-client, namespaces: [acme-shop]}]
     images: {repositories: [ghcr.io/acme/apps/]}
     egress: {origins: ["https://api.github.com", "https://api.example.test:8443"]}
     gateway: {hostnames: [acme-*, shop]}

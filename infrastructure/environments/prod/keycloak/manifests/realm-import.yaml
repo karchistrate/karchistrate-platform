@@ -33,6 +33,10 @@ spec:
       secret:
         name: keycloak-realm-seed
         key: argocd-oidc-client-secret
+    REALM_RECONCILER_CLIENT_SECRET:
+      secret:
+        name: keycloak-realm-seed
+        key: realm-reconciler-client-secret
   realm:
     realm: platform
     enabled: true
@@ -60,6 +64,18 @@ spec:
               "id.token.claim": "true"
               "access.token.claim": "true"
               "userinfo.token.claim": "true"
+      # The account of keycloak-realm-reconciler (docs/adr/0015), which adds to this realm what the operator can't. Here and not a
+      # KeycloakOIDCClient: those have fullScopeAllowed=false, so the roles below would never get into its token.
+      - clientId: realm-reconciler
+        name: Realm reconciler (platform)
+        enabled: true
+        protocol: openid-connect
+        publicClient: false
+        standardFlowEnabled: false
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: true
+        fullScopeAllowed: true
+        secret: ${REALM_RECONCILER_CLIENT_SECRET}
     # Argo Workflows SSO admin. Product-owned KeycloakOIDCClients cannot declare
     # a group mapper, so argo-server reads REALM ROLES from the built-in
     # microprofile-jwt scope's `groups` claim. Grant it via the group below.
@@ -231,3 +247,14 @@ spec:
     # the `argocd-admins` group over seeding a static-password user. A seeded
     # break-glass user, if kept, must have its password sourced from AWS Secrets
     # Manager via a KeycloakUser/ESO flow rather than inlined here.
+    users:
+      # Only for realm-reconciler. Not realm-admin, and nothing in the realm master.
+      - username: service-account-realm-reconciler
+        enabled: true
+        serviceAccountClientId: realm-reconciler
+        clientRoles:
+          realm-management:
+            - manage-clients      # the device grant, the addresses of argocd
+            - manage-users        # groups, and who is in them
+            - view-realm
+            - manage-realm        # new realm roles, and their place in the token

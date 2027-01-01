@@ -84,8 +84,6 @@ metadata:
   # Polaris principal service-account-spark via `preferred_username`).
   name: spark
   namespace: keycloak
-  annotations:
-    platform.karchistrate.dev/service-account-realm-roles: "polaris-lakehouse-writer"
 spec:
   keycloakCRName: keycloak
   realm: platform
@@ -99,6 +97,8 @@ spec:
         key: client-secret
     loginFlows:
       - SERVICE_ACCOUNT
+    serviceAccountRoles:
+      - polaris-lakehouse-writer
 ---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret

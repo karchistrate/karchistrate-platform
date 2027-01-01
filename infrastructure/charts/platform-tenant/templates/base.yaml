@@ -114,8 +114,16 @@ rules:
   - apiGroups: [networking.k8s.io]
     resources: [networkpolicies]
     verbs: [get, list, watch, create, update, patch, delete]
-  {{- if or $agents (has "spark" $runs) }}
-  # For the WorkerPool's account (delivery.yaml), or the one that the chart of Spark's operator creates.
+  {{- $secrets := include "tenant.clientSecrets" (dict "root" $ "namespace" $namespace.name) | fromJsonArray }}
+  {{- if $secrets }}
+  # For the copies of its clients' secrets (_keycloak.tpl).
+  - apiGroups: [external-secrets.io]
+    resources: [secretstores, externalsecrets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  {{- end }}
+  {{- if or $agents (has "spark" $runs) $secrets }}
+  # For the WorkerPool's account (delivery.yaml), the one that the chart of Spark's operator creates, or the one that reads
+  # its clients' secrets.
   - apiGroups: [""]
     resources: [serviceaccounts]
     verbs: [get, list, watch, create, update, patch, delete]
