@@ -2842,7 +2842,7 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 
 **1.4b Shared services for tenants: network access and Kafka's CA** · M · R · deps: 1.1 · split off from the data grants (1.4c) by the owner, 2027-01-01
 * **Decided (owner, 2027-01-01):** access by a label that only the platform sets on a namespace, not by generated lists; Kafka's CA as a trust bundle; smaller Roles for External Secrets.
-  [OPERATING-MODEL.md §8](../../infrastructure/OPERATING-MODEL.md#8-the-network-planned-step-14b-agreed) explains why.
+  [OPERATORS-MANUAL.md, section H](../OPERATORS-MANUAL.md#h-the-network-planned-step-14b-agreed) explains why.
 * Move to labels that the tenant chart sets: the Jaeger OTLP NetworkPolicy, Kafka's `networkPolicyPeers`, the network policies of RustFS, Polaris and ClickHouse, and the trust-bundle labels. Look at the gateways' `allowedRoutes: All` too:
   the policies already limit a tenant's hostnames, so say whether a label adds anything.
 * **Prometheus has no sign-in,** so a label for a whole namespace would show a tenant everybody's metrics. It keeps its one named pod, or gets something better.
@@ -2866,8 +2866,8 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
   * *State on 2027-01-01:* since 1.2b, `runs` in the document fills the lists of kagent, Substrate, Strimzi and Spark, and each agent namespace gets a `WorkerPool`. Only look whether kagent can watch by label now.
 
 **1.4c Data grants and secrets for tenants** · L · R (**xhigh**: its fields are hard to change later, and it writes rights into four products) · deps: 1.4b
-* **Decided (owner, 2027-01-01),** explained in OPERATING-MODEL.md [§6](../../infrastructure/OPERATING-MODEL.md#6-what-somebody-may-do-inside-a-product) and
-  [§7](../../infrastructure/OPERATING-MODEL.md#7-secrets): for Polaris and ClickHouse only names with the tenant's prefix and the rights `read` and `readWrite`, no SQL and no names of Polaris roles. For secrets a vault namespace for each tenant on kind and
+* **Decided (owner, 2027-01-01),** explained in OPERATORS-MANUAL.md, sections [F](../OPERATORS-MANUAL.md#f-what-somebody-may-do-inside-a-product) and
+  [G](../OPERATORS-MANUAL.md#g-secrets): for Polaris and ClickHouse only names with the tenant's prefix and the rights `read` and `readWrite`, no SQL and no names of Polaris roles. For secrets a vault namespace for each tenant on kind and
   a path in Secrets Manager on EKS, written only by the operator of the installation, and a `SecretStore` that the platform makes.
 * **To agree with the owner before building:** a namespace or a catalog for each tenant in Polaris; how a tenant's people get to their data; whether the document says which namespace gets which secret (proposal: yes).
 * Generated from the document: OpenSearch's role for each tenant, buckets with RustFS's web-identity opt-in and `iam.yaml` grants, and Polaris and ClickHouse (database, users, consumer group with the tenant's prefix), which the document
@@ -3295,7 +3295,7 @@ redaction.
 * **One Markdown file, `docs/OPERATORS-MANUAL.md`,** with everything that an operator has to know about the cluster: how it is built, how to run it, and how to do platform
   engineering on it, build a new application and add a tenant. As a Word document it would have 20 to 50 pages. Its pictures are in `docs/assets/operators-manual/`.
 * **Not before the large parts of the platform are done** (owner), so that little of it has to be rewritten: tenancy and the golden path, the agentic SDLC on kind, and dev on EKS
-  with backups and promotion. Until then every step keeps its own README and handoff up to date, and nobody starts this file. Matrix (8) and the SRE agents (9) are written
+  with backups and promotion. Until then every step keeps its own README and handoff up to date, and nobody starts the chapters. Matrix (8) and the SRE agents (9) are written
   into it if they are done by then; otherwise they add their chapter themselves.
 * **The reader** knows Kubernetes at a basic to intermediate level: pods, Deployments, Services, namespaces, RBAC, `kubectl`. Nothing else is assumed. Argo CD, Helm, Keycloak and OIDC, operators,
   Kafka, Substrate and agents are each explained at their first use, in a few sentences and with a link to more. A glossary is at the end.
@@ -3314,8 +3314,8 @@ redaction.
   12. When something is wrong: symptoms, what to look at, what to do, and recovery of the whole cluster
   13. kind and EKS: what is different, what EKS costs, bringing it up and taking it down
   14. Reference: scripts, variables, ports and hostnames, links, glossary
-* **Already written:** [OPERATING-MODEL.md](../../infrastructure/OPERATING-MODEL.md) (2027-01-01, owner): who decides what, Keycloak from Git, a tenant's own clients, people, rights inside the products, secrets and private tenants. Chapters 2, 5, 8 and 11
-  build on it and link to it. Every step that changes one of these things updates it.
+* **The file exists as a placeholder since 2027-01-01 (owner),** [OPERATORS-MANUAL.md](../OPERATORS-MANUAL.md), with the material that is known already: who decides what, Keycloak from Git, a tenant's own clients, people, rights inside the
+  products, secrets, the network and private tenants. It says which chapter each part belongs to. A step that changes one of these things updates it. **The manual itself isn't started before its time:** whoever writes it works the material into the chapters.
 * **Pictures:** Mermaid for the architecture, the way of a request, of a sign-in, of a secret and of a change from Git to the cluster, and for the decisions in chapter 12. Screenshots come from an
   installation with the defaults and test users, so that nothing private is in them.
 * **How it is written:** each task has the same form: what it is for, before you start, the steps, how to see that it worked, and how to go back. Plain English and short sentences, for people whose
