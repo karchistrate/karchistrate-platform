@@ -2827,7 +2827,7 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 
 **1.3c Verify 1.3a and 1.3b on the Mac** · S · E · deps: 1.3a, 1.3b · one deployment and one full run, together with 1.2d and 1.2e
 * `scripts/staging/tenancy-test.sh run` with all products, and `verify-all.sh --quick` in karchistrate-workloads. Then the tag `contract-v1alpha1.1`.
-* The AppProject `tenancy` changed in the bootstrap chart, so `deploy-argo-cd.sh kind` runs before the first tenant.
+* The AppProject `tenancy` changed in the bootstrap chart, so `deploy-argo-cd.sh kind` runs before the first tenant. The approver's role gets into the realm with `sync-keycloak-realm.sh kind`.
 
 **1.4a De-imperative Keycloak for tenants** · M · R · deps: 1.1
 * Run keycloak-config-cli as a PostSync step (AUTH.md backlog), or a tiny reconciler, so tenant service-account roles
@@ -3598,7 +3598,7 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 1.2d | **in review** (2026-12-31) | branches `se3/1.2d-…` in karchistrate-platform, karchistrate-workloads, karchistrate-configuration and devenv. The defaults for kind work for anybody (`kind.karchistrate.test`), `SETTINGS_FILE` has only what differs, and the examples take the domain from the cluster. To be merged in the order of [handoffs/1.2d.md](handoffs/1.2d.md) |
 | 1.3a | built (2026-12-31) | merged as #42. 12 `ValidatingAdmissionPolicy` per tenant, one wave before its rights; 179 cases in CI, with the kyverno CLI and on a small kind cluster; the owner confirms the deletion of a database; an optional grant for image registries; the version of the contract. ADR 0014 corrected: one set of policies per tenant. Proven on throwaway kind clusters, also with Argo CD and Keycloak; not on the Mac, not on EKS. No real tenant before 1.3c. See [handoffs/1.3a.md](handoffs/1.3a.md). Next: 1.3b |
 | 1.2e | built (2026-12-31) | merged as #44, karchistrate/karchistrate-configuration#8 and karchistrate/karchistrate-workloads#46. Claude is the agents' default model, and the models are settings. The Mac follows `main` and has the Claude models and the key; the checks with Claude there belong to 1.3c. See [handoffs/1.2e.md](handoffs/1.2e.md) |
-| 1.3b | **in review** (2026-12-31) | branch `se3/1.3b-approval-gate`. A tenant asks for an approval gate with `gate` in its document: the namespace, three policies for every caller, a limit on requests, and one approver account for all gates. New: no answer is a rejection by policy, and a step can't report an approval. Example 08 is unchanged until E.9. See [handoffs/1.3b.md](handoffs/1.3b.md). Next: 1.3c |
+| 1.3b | **in review** (2026-12-31) | branch `se3/1.3b-approval-gate`. A tenant asks for an approval gate with `gate` in its document: the namespace, three policies for every caller, a limit on requests, and one approver account for all gates. New: no answer is a rejection by policy, and a step can't report an approval. Proven on throwaway kind clusters with Argo CD, Keycloak and Argo Workflows: approve, reject, no answer and a forged decision; not on the Mac, not on EKS. Example 08 is unchanged until E.9. See [handoffs/1.3b.md](handoffs/1.3b.md). Next: 1.3c |
 | 1.3c | not started | one verify session on the Mac for 1.2d, 1.2e, 1.3a and 1.3b |
 | 1.4a – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
