@@ -2786,6 +2786,16 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * *Merge order:* karchistrate-configuration, devenv, karchistrate-workloads, karchistrate-platform. See the handoff.
 * *Done when:* the quick start works without tokens, profile or file, and the Mac's manifests are the same as before. See [handoffs/1.2d.md](handoffs/1.2d.md).
 
+**1.2e Claude as the default model, and the AI models as settings** · M · E · deps: 1.2d
+* **Why:** every agent used `gpt-5.5`, written into the manifests of kind. To change the model or the provider, somebody had to edit the public repo.
+* `global.settings.models` has the default provider (Claude) and one model for each provider. The defaults are in `environments/values.yaml`, for every environment
+  ([ADR 0013](../adr/0013-installation-settings-and-product-dependencies.md), decision 11).
+* `default-model-config` and the new `shared-default` follow the default provider; `shared-anthropic` is new, and `shared-openai` is now in dev and prod too.
+* A merge alone moves a running cluster to Claude. Without the Claude key nothing becomes Degraded, but the agents on the default don't answer.
+* OpenSearch and agentgateway's route stay on OpenAI. Routes, fallback and budgets for each provider are step 3.1.
+* *Merge order:* karchistrate-platform, karchistrate-workloads, karchistrate-configuration.
+* *Done when:* an agent answers with Claude, and the provider changes with the settings alone. See [handoffs/1.2e.md](handoffs/1.2e.md).
+
 **1.3 Guardrail policies (VAP/MAP)** · M · R · deps: 1.2, D11 · split into 1.3a and 1.3b, each a build session, and 1.3c, one verify session on the Mac (owner, 2026-12-31).
 **No real tenant before all of 1.3 is verified.** D11 is decided: Kubernetes' own policies, a MutatingAdmissionPolicy only where it is really needed, and the `kyverno` CLI only for tests.
 
@@ -2811,7 +2821,7 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * Policies:
   * the approval gate of ADR 0011 as a part of the platform, not of one example
 
-**1.3c Verify 1.3a and 1.3b on the Mac** · S · E · deps: 1.3a, 1.3b · one deployment and one full run, together with 1.2d and the step that makes Claude the default model
+**1.3c Verify 1.3a and 1.3b on the Mac** · S · E · deps: 1.3a, 1.3b · one deployment and one full run, together with 1.2d and 1.2e
 * `scripts/staging/tenancy-test.sh run` with all products, and `verify-all.sh --quick` in karchistrate-workloads. Then the tag `contract-v1alpha1.1`.
 * The AppProject `tenancy` changed in the bootstrap chart, so `deploy-argo-cd.sh kind` runs before the first tenant.
 
@@ -2886,7 +2896,10 @@ tenancy).
 
 ### Phase 3: LLM access and model routing
 **3.1 agentgateway LLM routes for all providers** · M · E · deps: Phase 1
-* OpenAI and Anthropic keys via ESO, in every environment.
+* OpenAI and Anthropic keys via ESO, in every environment. *Done for kagent in 1.2e:* both keys are in its vault, and the agents call the providers
+  directly through the ModelConfigs `shared-default`, `shared-anthropic` and `shared-openai`. Here these three get the gateway's address, so no agent changes. The
+  model names stay settings (`models.*`), and agentgateway needs an ExternalSecret for the Claude key.
+* Check first which kagent version is deployed: 1.0.0 drops Claude's thinking blocks (kagent-dev/kagent#4111), and a gateway must send them on unchanged.
 * **Optional, EKS: AWS Bedrock** (Pod Identity, no keys) as an alternative provider for the same profiles (D35).
 * **Optional, kind: Ollama (self-hosted custom LLM).** Run it natively on macOS, not in kind: the Docker VM has no Metal
   GPU access, so in-cluster Ollama would be CPU-only. agentgateway routes to the host (`host.docker.internal:11434`,
@@ -3580,7 +3593,8 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 1.2c | done (2026-12-31) | branch `se3/1.2c-verify`. The Mac runs `main` with impersonation enforced: 163 applications Synced and Healthy, and only Argo CD's own pods were replaced. `tenancy-test.sh run` with all products: 50 checks, 0 failed, nothing left over. `verify-all.sh --quick`: 14 suites, all passed. ADR 0014 corrected in three places. See [handoffs/1.2c.md](handoffs/1.2c.md). Next, in the owner's order: neutral defaults for kind (1.2d), Claude as the default model, 1.3 |
 | 1.2d | **in review** (2026-12-31) | branches `se3/1.2d-…` in karchistrate-platform, karchistrate-workloads, karchistrate-configuration and devenv. The defaults for kind work for anybody (`kind.karchistrate.test`), `SETTINGS_FILE` has only what differs, and the examples take the domain from the cluster. To be merged in the order of [handoffs/1.2d.md](handoffs/1.2d.md) |
 | 1.3a | built (2026-12-31) | merged as #42. 12 `ValidatingAdmissionPolicy` per tenant, one wave before its rights; 179 cases in CI, with the kyverno CLI and on a small kind cluster; the owner confirms the deletion of a database; an optional grant for image registries; the version of the contract. ADR 0014 corrected: one set of policies per tenant. Proven on throwaway kind clusters, also with Argo CD and Keycloak; not on the Mac, not on EKS. No real tenant before 1.3c. See [handoffs/1.3a.md](handoffs/1.3a.md). Next: 1.3b |
-| 1.3b, 1.3c | not started | the approval gate as a part of the platform, then one verify session on the Mac for 1.2d, the Claude step, 1.3a and 1.3b |
+| 1.2e | **in review** (2026-12-31) | branches `se3/1.2e-model-settings` in karchistrate-platform, karchistrate-workloads and karchistrate-configuration. Claude is the agents' default model, and the models are settings. To be merged in the order of [handoffs/1.2e.md](handoffs/1.2e.md), with the Claude key on the cluster before |
+| 1.3b, 1.3c | not started | the approval gate as a part of the platform, then one verify session on the Mac for 1.2d, 1.2e, 1.3a and 1.3b |
 | 1.4a – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |

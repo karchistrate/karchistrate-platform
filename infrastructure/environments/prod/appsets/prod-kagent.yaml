@@ -3,7 +3,7 @@
 #
 # RollingSync ordering:
 #   -2 prereq (namespaces + Argo CD RBAC)
-#    0 CRDs (api.kagent.dev/v1alpha3), storage, secrets (OpenAI key, oauth2 SSO,
+#    0 CRDs (api.kagent.dev/v1alpha3), storage, secrets (model API keys, oauth2 SSO,
 #      DB logins), default ModelConfig, prompts, Keycloak client
 #    1 dedicated CloudNativePG database (kagent-db, reuses the shared postgres
 #      operator)
@@ -97,7 +97,8 @@ spec:
             wave: "0"
             type: path
             path: infrastructure/environments/prod/kagent/manifests
-            directoryInclude: modelconfig.yaml
+            # The shared models, and the file of the default provider.
+            directoryInclude: "{modelconfig,modelconfig-default-${settings.models.default}}.yaml"
           - name: prod-kagent-builtin-prompts
             namespace: kagent
             wave: "0"

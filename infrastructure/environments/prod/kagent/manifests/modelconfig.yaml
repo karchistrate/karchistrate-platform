@@ -1,15 +1,43 @@
-# Default model configuration for Agents in the kagent workload namespace.
-# kagent 1.0 resolves an Agent's ModelConfig in the Agent's own namespace, so it
-# is product-owned here rather than rendered by the chart (into kagent-system).
+# The shared models with a fixed provider. default-model-config and shared-default, which follow the setting
+# models.default, are in modelconfig-default-<provider>.yaml: the Application deploys this file and one of those
+# (appsets/prod-kagent.yaml), because spec.anthropic is only valid with the provider Anthropic.
+#
+# For Agents in every watched namespace (ADR 0008 agent namespaces), referenced as {name: shared-openai, namespace: kagent}.
+# `All` is bounded by global.watchNamespaces. The keys never leave `kagent`: Substrate's egress gateway injects them, and
+# each agent namespace's atespace needs a credentialProvider.namespacePolicies grant to `kagent`. Phase 3 replaces this
+# with agentgateway-routed models (budgets per actor).
 apiVersion: api.kagent.dev/v1alpha3
 kind: ModelConfig
 metadata:
-  name: default-model-config
+  name: shared-anthropic
+  namespace: kagent
+  labels:
+    app.kubernetes.io/part-of: kagent-platform
+spec:
+  provider: Anthropic
+  model: "${settings.models.anthropic}"
+  apiKeySecret: kagent-anthropic
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  anthropic:
+    # Each call of an agent loop reads the system prompt, the tools and the history so far from the cache.
+    promptCaching: true
+    cacheTTL: 5m
+    # Claude's thinking counts too. kagent's default is 8192, and it reports an answer that was cut off as complete.
+    maxTokens: 32000
+  allowedNamespaces:
+    from: All
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: shared-openai
   namespace: kagent
   labels:
     app.kubernetes.io/part-of: kagent-platform
 spec:
   provider: OpenAI
-  model: "gpt-5.5"
+  model: "${settings.models.openai}"
   apiKeySecret: kagent-openai
   apiKeySecretKey: OPENAI_API_KEY
+  allowedNamespaces:
+    from: All

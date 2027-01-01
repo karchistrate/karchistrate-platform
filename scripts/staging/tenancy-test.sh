@@ -127,7 +127,7 @@ spec:
   template:
     inline:
       description: A dummy of scripts/staging/tenancy-test.sh
-      modelConfig: {name: shared-openai, namespace: kagent}
+      modelConfig: {name: shared-default, namespace: kagent}
       systemPrompt: Say hello.
 YAML
     cat <<'YAML' | unit open-worker "open the worker pods of its agents with a network rule" "networkpolicies.* is forbidden: User .system:serviceaccount:tenant-tenancy-test-a:deployer."

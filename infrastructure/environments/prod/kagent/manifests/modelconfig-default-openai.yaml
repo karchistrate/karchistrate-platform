@@ -1,0 +1,33 @@
+# The models that follow the setting models.default, here with the provider openai. Only one of the files
+# modelconfig-default-<provider>.yaml is deployed, so both have the same two names.
+#
+# default-model-config is for Agents in `kagent`: kagent 1.0 resolves an Agent's ModelConfig in the Agent's own namespace, so
+# it is product-owned here rather than rendered by the chart (into kagent-system).
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: default-model-config
+  namespace: kagent
+  labels:
+    app.kubernetes.io/part-of: kagent-platform
+spec:
+  provider: OpenAI
+  model: "${settings.models.openai}"
+  apiKeySecret: kagent-openai
+  apiKeySecretKey: OPENAI_API_KEY
+---
+# The same for Agents in other namespaces: {name: shared-default, namespace: kagent}. See modelconfig.yaml.
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: shared-default
+  namespace: kagent
+  labels:
+    app.kubernetes.io/part-of: kagent-platform
+spec:
+  provider: OpenAI
+  model: "${settings.models.openai}"
+  apiKeySecret: kagent-openai
+  apiKeySecretKey: OPENAI_API_KEY
+  allowedNamespaces:
+    from: All

@@ -87,7 +87,7 @@ item 2 and use its region in the commands below.
    identical ones a week.
 4. **Create the AWS Secrets Manager secrets** ESO reads (JSON documents), the dev replacement for kind's mock vault:
    ```bash
-   scripts/bootstrap/seed-aws-secrets.sh dev           # generates what is missing, asks for your OpenAI key
+   scripts/bootstrap/seed-aws-secrets.sh dev           # generates what is missing, asks for your OpenAI and Claude keys
    scripts/bootstrap/seed-aws-secrets.sh dev --check   # only lists the keys
    scripts/aws/prereqs-test.sh dev                     # tests items 2 to 4 on the cluster
    ```
@@ -100,7 +100,7 @@ item 2 and use its region in the commands below.
    | --- | --- |
    | `karchistrate-dev/keycloak` | `db-username`, `db-password`, `db-superuser-username`, `db-superuser-password`, `admin-username`, `admin-password`, `operator-client-id`, `operator-client-secret`, `argocd-oidc-client-secret` (item 5) |
    | `karchistrate-dev/kafka` | `client-secret` |
-   | `karchistrate-dev/kagent` | `OPENAI_API_KEY` (also injected by agentgateway's OpenAI LLM egress), `oidc-client-secret` (the `kagent` UI SSO client), `oidc-cookie-secret`, `KAGENT_DB_OWNER_PASSWORD` + `KAGENT_DB_READWRITE_PASSWORD` (kagent 1.0 DB logins; `openssl rand -hex 32`) |
+   | `karchistrate-dev/kagent` | `OPENAI_API_KEY` (also injected by agentgateway's OpenAI LLM egress), `ANTHROPIC_API_KEY` (Claude, the agents' default; only optional with `models.default: openai`), `oidc-client-secret` (the `kagent` UI SSO client), `oidc-cookie-secret`, `KAGENT_DB_OWNER_PASSWORD` + `KAGENT_DB_READWRITE_PASSWORD` (kagent 1.0 DB logins; `openssl rand -hex 32`) |
    | `karchistrate-dev/substrate` | `SUBSTRATE_DB_OWNER_PASSWORD`, `SUBSTRATE_DB_READWRITE_PASSWORD` (`openssl rand -hex 32`; hex keeps the connection URLs valid). Substrate's CA pools / JWT keys are generated in-cluster, and its S3 bucket uses Pod Identity — nothing else to store |
    | `karchistrate-dev/agentgateway` | `client-secret`, `ui-oidc-client-secret` (UI SSO — feeds both the `agentgateway-ui` Keycloak client and the oauth2-proxy), `ui-cookie-secret` (16/24/32 bytes) |
    | `karchistrate-dev/argo-workflows` | `oidc-client-secret` (Argo Workflows UI SSO — feeds both the Keycloak client and `argo-server-sso`), `webhook-token` (bearer token for the public Argo Events webhook) |

@@ -76,7 +76,7 @@ Because ESO uses one **ClusterSecretStore**, prod drops all the per-namespace
    | --- | --- |
    | `karchistrate-prod/keycloak` | `db-username`, `db-password`, `db-superuser-username`, `db-superuser-password`, `admin-username`, `admin-password`, `operator-client-id`, `operator-client-secret`, `argocd-oidc-client-secret` (item 5) |
    | `karchistrate-prod/kafka` | `client-secret` |
-   | `karchistrate-prod/kagent` | `OPENAI_API_KEY` (also injected by agentgateway's OpenAI LLM egress), `oidc-client-secret` (the `kagent` UI SSO client), `oidc-cookie-secret`, `KAGENT_DB_OWNER_PASSWORD` + `KAGENT_DB_READWRITE_PASSWORD` (kagent 1.0 DB logins; `openssl rand -hex 32`) |
+   | `karchistrate-prod/kagent` | `OPENAI_API_KEY` (also injected by agentgateway's OpenAI LLM egress), `ANTHROPIC_API_KEY` (Claude, the agents' default; only optional with `models.default: openai`), `oidc-client-secret` (the `kagent` UI SSO client), `oidc-cookie-secret`, `KAGENT_DB_OWNER_PASSWORD` + `KAGENT_DB_READWRITE_PASSWORD` (kagent 1.0 DB logins; `openssl rand -hex 32`) |
    | `karchistrate-prod/substrate` | `SUBSTRATE_DB_OWNER_PASSWORD`, `SUBSTRATE_DB_READWRITE_PASSWORD` (`openssl rand -hex 32`; hex keeps the connection URLs valid). Substrate's CA pools / JWT keys are generated in-cluster, and its S3 bucket uses Pod Identity — nothing else to store |
    | `karchistrate-prod/agentgateway` | `client-secret`, `ui-oidc-client-secret` (UI SSO — feeds both the `agentgateway-ui` Keycloak client and the oauth2-proxy), `ui-cookie-secret` (16/24/32 bytes) |
    | `karchistrate-prod/argo-workflows` | `oidc-client-secret` (Argo Workflows UI SSO — feeds both the Keycloak client and `argo-server-sso`), `webhook-token` (bearer token for the public Argo Events webhook) |
@@ -89,7 +89,7 @@ Because ESO uses one **ClusterSecretStore**, prod drops all the per-namespace
    Example:
    ```bash
    aws secretsmanager create-secret --name karchistrate-prod/kagent \
-     --secret-string '{"OPENAI_API_KEY":"sk-...","oidc-client-secret":"...","oidc-cookie-secret":"..."}'
+     --secret-string '{"OPENAI_API_KEY":"sk-...","ANTHROPIC_API_KEY":"sk-ant-...","oidc-client-secret":"...","oidc-cookie-secret":"..."}'
    ```
 5. **Argo CD OIDC client secret:** the key `argocd-oidc-client-secret` of `karchistrate-prod/keycloak`. External Secrets
    writes it to `argocd/argocd-oidc-client`, which Argo CD reads, and to `keycloak/keycloak-realm-seed`, which the realm

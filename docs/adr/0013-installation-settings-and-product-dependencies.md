@@ -3,7 +3,8 @@
 * **Status:** Accepted (owner, 2026-12-30)
 * **Date:** 2026-12-30
 * **Roadmap step:** 1.0a (built in 1.0b and 1.0c)
-* **Amended:** 2026-12-31, roadmap step 1.2d: on kind, `SETTINGS_FILE` is laid over defaults that work for anybody (decision 1)
+* **Amended:** 2026-12-31, roadmap step 1.2d: on kind, `SETTINGS_FILE` is laid over defaults that work for anybody (decision 1);
+  step 1.2e: the AI models are settings (decision 11)
 * **Amends:** [ADR 0002](0002-static-applicationsets.md): the ApplicationSets stay static files, but a chart fills them in
 
 ## Context
@@ -118,6 +119,20 @@ cycle: jaeger needs opensearch, which needs kagent.
 10. **What only one cluster knows of its databases** (the backup archive, a restore) is a value of the root Application, `databases.<name>`.
     `cnpg-backups.sh` chooses it before Argo CD is installed. Before, it patched the live Applications in a race with Argo CD, and any changed
     source dropped it.
+11. **The AI models are settings with defaults, in every environment** (1.2e): `models.default` is the provider of the agents that don't name one
+    (`anthropic` or `openai`), `models.anthropic` and `models.openai` are the model of each, and `models.openaiChat` is the one of OpenSearch. The default is Claude.
+    * *Where the defaults are:* `infrastructure/environments/values.yaml`, the values of the chart itself. They are no property of an installation, unlike an account or a domain, so dev
+      and prod get them too, and decision 1 stays as it is for all others. Helm puts them below the settings of the root Application. So a cluster whose last
+      `deploy-argo-cd.sh` is older than a setting still renders after a merge, and gets the default. `settings.sh` reads the same file, for the scripts.
+      A later setting that works for everybody can go there too. One that only the installation can know can't.
+    * *How the provider is chosen:* settings only replace strings, and the CRD refuses `spec.anthropic` with another provider. So there is one file for each provider,
+      `modelconfig-default-<provider>.yaml`, with the same two names, and the setting is a part of the file name that the Application includes. The chart
+      refuses a provider without a file. Otherwise the Application would render without the default models, and delete them.
+      Two alternatives were worse: both providers' fields in one file need conditions in the manifests, which decision 3 rules out, and a patch for each provider in the
+      ApplicationSet hides the model there.
+    * *API keys are never settings.* They come from the vault. The Claude key is optional there: its ExternalSecret writes a placeholder while it is missing,
+      because a Degraded one would stop the rollout of a merge on every cluster that doesn't have the key yet.
+    * *Fixed:* the embedding model, because the index depends on it. Routing, fallback and budgets for each provider are step 3.1.
 
 ## Trial
 **kagent is converted** in kind, dev and prod: two charts, a database, routes, a Keycloak client and a Kustomize folder. The rendered manifests of

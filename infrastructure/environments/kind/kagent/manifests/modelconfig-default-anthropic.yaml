@@ -1,0 +1,45 @@
+# The models that follow the setting models.default, here with the provider anthropic. Only one of the files
+# modelconfig-default-<provider>.yaml is deployed, so both have the same two names.
+#
+# default-model-config is for Agents in `kagent`: kagent 1.0 resolves an Agent's ModelConfig in the Agent's own namespace, so
+# it is product-owned here rather than rendered by the chart (into kagent-system).
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: default-model-config
+  namespace: kagent
+  labels:
+    app.kubernetes.io/part-of: kagent-platform
+spec:
+  provider: Anthropic
+  model: "${settings.models.anthropic}"
+  apiKeySecret: kagent-anthropic
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  anthropic:
+    # Each call of an agent loop reads the system prompt, the tools and the history so far from the cache.
+    promptCaching: true
+    cacheTTL: 5m
+    # Claude's thinking counts too. kagent's default is 8192, and it reports an answer that was cut off as complete.
+    maxTokens: 32000
+---
+# The same for Agents in other namespaces: {name: shared-default, namespace: kagent}. See modelconfig.yaml.
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: shared-default
+  namespace: kagent
+  labels:
+    app.kubernetes.io/part-of: kagent-platform
+spec:
+  provider: Anthropic
+  model: "${settings.models.anthropic}"
+  apiKeySecret: kagent-anthropic
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  anthropic:
+    # Each call of an agent loop reads the system prompt, the tools and the history so far from the cache.
+    promptCaching: true
+    cacheTTL: 5m
+    # Claude's thinking counts too. kagent's default is 8192, and it reports an answer that was cut off as complete.
+    maxTokens: 32000
+  allowedNamespaces:
+    from: All

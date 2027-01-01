@@ -2,6 +2,7 @@
 # For your own values, leave this file alone. Write a file with only the keys that differ, anywhere, and export its path:
 #   global: {settings: {domain: lab.example.test}}
 #   export SETTINGS_FILE=~/my-platform.yaml   # for every script; QUICKSTART.md, "Your own values"
+# The AI models have their defaults in ../values.yaml, because they are the same for dev and prod.
 # Every key: infrastructure/bootstrap/values.schema.json. How they get into a product: docs/adr/0013.
 global:
   settings:

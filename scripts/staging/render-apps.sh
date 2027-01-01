@@ -162,7 +162,11 @@ source_manifests() { # <application file> <index of the source> <work dir>
     kubectl kustomize "$dir" --load-restrictor LoadRestrictionsNone
   else
     value="$(jq -r '.directory.include // "*.yaml"' <<<"$source")"
-    file="$(find "$dir" -maxdepth 1 -type f -name "$value" ! -name kustomization.yaml | sort)"
+    # {a,b}.yaml, as in Argo CD
+    [[ "$value" != *"{"* ]] || { value="${value//\{/@(}"; value="${value//,/|}"; value="${value//\}/)}"; }
+    file="$(find "$dir" -maxdepth 1 -type f ! -name kustomization.yaml | sort | while read -r name; do
+      # shellcheck disable=SC2053
+      [[ "${name##*/}" != $value ]] || echo "$name"; done)"
     [[ -n "$file" ]] || die "$(basename "$app" .json): no $path/$value"
     while read -r name; do echo ---; cat "$name"; done <<<"$file"
   fi

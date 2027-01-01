@@ -101,7 +101,7 @@ atenetRouter:
 # Kubernetes-Secret egress credential injection (least privilege). The egress
 # gateway injects a credential only if the actor's atespace is granted the
 # Secret's namespace; everything else is denied. [kagent] kagent compiles
-# ModelConfig API keys (kagent-openai) into ate-secret:// references in the
+# ModelConfig API keys (kagent-anthropic, kagent-openai) into ate-secret:// references in the
 # Agent's namespace, and its atespace IS that namespace — so the kagent
 # atespace may read Secrets in `kagent` only. Kubernetes RBAC mirrors these
 # grants with one Secret-reader Role per allowed namespace (instead of upstream's
@@ -118,7 +118,7 @@ credentialProvider:
       allowedNamespaces:
         - kagent
     # Agent namespaces (ADR 0008; kagent values global.watchNamespaces): their
-    # Agents use the shared kagent/shared-openai ModelConfig, whose key stays
+    # Agents use the shared ModelConfigs kagent/shared-*, whose keys stay
     # in `kagent` (Role in credential-provider-rbac-kagent.yaml).
     - atespace: ex-01-hello-agent
       allowedNamespaces:

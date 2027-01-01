@@ -48,9 +48,12 @@
   as: acme
   object: {<<: *model, metadata: {name: bedrock, namespace: acme-bot}, spec: {provider: Bedrock, model: x, bedrock: {region: us-east-2}}}
   refused: "The address of this model provider isn't in the ModelConfig"
-- case: an agent
+- case: an agent with the shared model of the default provider
   as: acme
-  object: &agent {apiVersion: api.kagent.dev/v1alpha3, kind: Agent, metadata: {name: ok, namespace: acme-bot}, spec: {harnessRef: {name: ok}, template: {inline: {description: x, modelConfig: {name: shared-openai, namespace: kagent}, systemPrompt: x}}}}
+  object: &agent {apiVersion: api.kagent.dev/v1alpha3, kind: Agent, metadata: {name: ok, namespace: acme-bot}, spec: {harnessRef: {name: ok}, template: {inline: {description: x, modelConfig: {name: shared-default, namespace: kagent}, systemPrompt: x}}}}
+- case: an agent with the shared model of one provider
+  as: acme
+  object: {<<: *agent, metadata: {name: openai, namespace: acme-bot}, spec: {harnessRef: {name: ok}, template: {inline: {description: x, modelConfig: {name: shared-openai, namespace: kagent}, systemPrompt: x}}}}
 - case: a skill from elsewhere
   as: globex
   object: {<<: *agent, metadata: {name: skill, namespace: globex-bot}, spec: {harnessRef: {name: ok}, template: {inline: {description: x, modelConfig: {name: shared-openai, namespace: kagent}, systemPrompt: x, skills: [{name: s, source: {git: {url: "https://github.com/x/y", commit: "0123456789012345678901234567890123456789"}}}]}}}}

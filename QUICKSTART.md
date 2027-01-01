@@ -27,7 +27,8 @@ no domain and no other repository. It runs on macOS (Docker Desktop) and Linux, 
 ```bash
 git clone https://github.com/karchistrate/karchistrate-platform.git
 cd karchistrate-platform
-export OPENAI_API_KEY=<key>      # optional: kagent's OpenAI models stay unavailable without it
+export ANTHROPIC_API_KEY=<key>   # optional: Claude, the default model of the agents
+export OPENAI_API_KEY=<key>      # optional: OpenAI, for agents that choose it, and for OpenSearch's RAG
 kind/scripts/quickstart.sh up    # 30–60 min; deletes an existing cluster of the same name (asks first)
 ```
 
@@ -97,6 +98,10 @@ kind/scripts/quickstart.sh up             # https://kagent.lab.example.test
   defaults works too, but then you don't get later changes of them.
 * A misspelled key is an error, and so is a `SETTINGS_FILE` that doesn't exist. The scripts print which files they used.
 * `domain` needs at least two parts. It doesn't have to exist: the script maps the names in `/etc/hosts`, and the local CA signs them.
+* **The AI models** are settings too. For OpenAI as the default of the agents, write `models: {default: openai}` below `settings`, next to `domain`, and export
+  `OPENAI_API_KEY`. The names of the models and their defaults are in
+  [`infrastructure/environments/values.yaml`](infrastructure/environments/values.yaml). On a running cluster, a change needs only
+  `scripts/bootstrap/deploy-argo-cd.sh kind`. Keys never go into a settings file.
 * `namePrefix` names the kind cluster. Two clusters can't run at the same time, because both need ports 80 and 443.
 * Change `repoURL` for a fork, and `registry` if you mirror the images yourself.
 * **Choose the domain before the first `up`.** The certificate, the names inside the cluster and the sign-in clients are made for it. To change it
@@ -138,7 +143,8 @@ These are options of your machine, not settings of the platform, so they are env
 * **An app stays OutOfSync/Missing** (a RollingSync step finished without syncing it and left auto-sync off): the
   quick start syncs such apps once progress stalls for 5 min; otherwise sync it once in the Argo CD UI.
 * **Signing in to an app fails right after the bootstrap.** Re-run `scripts/bootstrap/sync-keycloak-realm.sh kind`.
-* **kagent has no models.** Export `OPENAI_API_KEY` and run `scripts/bootstrap/deploy-kagent.sh kind`.
+* **Agents don't answer.** The default model is Claude: export `ANTHROPIC_API_KEY` and run `scripts/bootstrap/deploy-kagent.sh kind`. It says which
+  keys are missing, and what doesn't work without them. To use OpenAI instead, see [Your own values](#your-own-values).
 * **Argo CD is down.** Use the break-glass `admin` account; the script prints how to read its password.
 
 ## Teardown
