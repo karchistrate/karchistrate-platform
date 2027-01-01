@@ -79,7 +79,7 @@ A tenant is a team or repo that brings its own workloads
 ([ADR 0014](../../docs/adr/0014-workload-tenancy-and-delivery-contract.md)). It is a document, `<tenant>/tenant.yaml`, in the
 configuration repo of the installation and never in this one. The schema and an example are in
 [`schemas/v1alpha1/`](../schemas/v1alpha1/). What a tenant may do with its grants, and how to read a refusal:
-[TENANTS.md](../TENANTS.md). **No real tenant before all of Step 1.3 is verified.**
+[TENANTS.md](../TENANTS.md). Verified on kind (Step 1.3c), not on EKS yet.
 
 ```
 TENANTS_DIR=<configuration repo>/<env>/tenants \
