@@ -134,7 +134,8 @@ account of the tenant (1). A namespace per unit.**
 | namespaces, quota | the platform creates them | the same |
 | Kafka prefix, operations | RBAC for the kinds, policy for names and ACLs, also when something is changed or deleted | the same |
 | OpenSearch index pattern | a role in OpenSearch, one per tenant (1.4b) | the same |
-| Keycloak clients, realm roles | RBAC for the kind, policy for names, redirects and roles, also when something is changed or deleted (1.3, 1.4a) | the same |
+| Keycloak clients, realm roles | RBAC for the kind, policy for names, redirects and roles, also when something is changed or deleted (1.3) | the same |
+| realm roles, groups and client secrets of its own (optional) | the platform creates them from the document ([ADR 0015](0015-keycloak-realm-reconciler.md)); `check-tenants.py` for the names, policy for which secret a client uses | the same |
 | images (optional) | policy. The installation's own registry is always allowed. The grant adds repositories, for example those that a tenant's own CI pushes to | the same |
 | gateway hostnames | policy, because the gateways accept routes from all namespaces | the policy is the same. kind has a list of hostnames (`KIND_HOSTNAMES`), on EKS ExternalDNS makes a public record for every one |
 | buckets | the object store | **different:** RustFS's `iam.yaml` and web identity on kind; Terraform and a Pod Identity role per ServiceAccount on EKS |

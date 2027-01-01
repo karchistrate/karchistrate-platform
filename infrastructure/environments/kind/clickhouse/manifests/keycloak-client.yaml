@@ -8,8 +8,8 @@
 #
 #   Kafka    the token's `azp` = `clickhouse` is the principal of KafkaUser
 #            `clickhouse` (kafka tier)
-#   Polaris  principal service-account-clickhouse, read-only; its realm role comes
-#            from an annotation, as for `spark`
+#   Polaris  principal service-account-clickhouse, read-only, by its realm role
+#            (serviceAccountRoles)
 #
 # The secret is the vault key that kafka-integration.yaml reads too
 # (clickhouse/clickhouse-local-vault, `oidc-client-secret`; read granted to the

@@ -15,10 +15,7 @@
 #                      polaris-lakehouse-writer -> PRINCIPAL_ROLE:lakehouse-writer
 #                    * Kafka: OAuth-over-PLAIN on `internal` (azp=spark ->
 #                      KafkaUser spark ACLs)
-#                  Service-account realm roles are NOT settable through this CRD
-#                  (read-only in Keycloak 26.7's admin API v2): they are granted
-#                  from the annotation below by
-#                  scripts/bootstrap/sync-keycloak-realm.sh <env>.
+#                  The operator grants its realm roles (serviceAccountRoles).
 #   spark-history  STANDARD — oauth2-proxy in front of the Spark History Server
 #                  (https://spark.${settings.domain}); sign-in restricted to the
 #                  `spark-history-viewer` realm role (group spark-users).

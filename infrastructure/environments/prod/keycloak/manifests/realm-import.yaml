@@ -13,8 +13,8 @@
 #
 # BOOTSTRAP ONLY: the import skips a realm that already exists, so a change here
 # syncs in Argo CD but never reaches a live realm. Fresh clusters get everything
-# below; apply additions to an existing realm once with kcadm
-# (platforms/keycloak/README.md "Updating an existing realm").
+# below. Additions reach an existing realm through keycloak-realm-reconciler, which
+# reads this resource (docs/adr/0015; platforms/keycloak/README.md "Updating an existing realm").
 #
 # SECRETS: `${ARGOCD_OIDC_CLIENT_SECRET}` is filled in by the import Job from Secret
 # keycloak-realm-seed (spec.placeholders; db-secrets.yaml). Nothing secret is in this

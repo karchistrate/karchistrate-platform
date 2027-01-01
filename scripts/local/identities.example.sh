@@ -41,8 +41,7 @@
 #       scripts/prereqs/install-kubectl-ate.sh).
 #
 # Realm roles and groups are NOT created here. They come from the env's
-# realm-import.yaml (fresh realm) or scripts/bootstrap/sync-keycloak-realm.sh
-# (existing realm). A missing role or group is an error.
+# realm-import.yaml, also in an existing realm (keycloak-realm-reconciler). A missing role or group is an error.
 #
 # Usage:
 #   scripts/local/identities.sh [env]          env: kind (default) | dev | prod
@@ -148,7 +147,7 @@ user() {
   local username="$1" email="$2" first="$3" last="$4" password="$5"; shift 5
   local g gid uid live
   for g in "$@"; do
-    [[ -n "$(group_id "$g")" ]] || die "user $username: group '$g' not in realm $REALM (add it to realm-import.yaml and run sync-keycloak-realm.sh)"
+    [[ -n "$(group_id "$g")" ]] || die "user $username: group '$g' not in realm $REALM (add it to realm-import.yaml; keycloak-realm-reconciler brings it in)"
   done
   [[ -n "$password" ]] || die "user $username: empty password"
   uid="$(user_id "$username")"
@@ -186,7 +185,7 @@ m2m_client() {
   local client="$1" secret="$2"; shift 2
   local r cid owner sa_uid live
   for r in "$@"; do
-    has_role "$r" || die "client $client: realm role '$r' not in realm $REALM (add it to realm-import.yaml and run sync-keycloak-realm.sh)"
+    has_role "$r" || die "client $client: realm role '$r' not in realm $REALM (add it to realm-import.yaml; keycloak-realm-reconciler brings it in)"
   done
   [[ -n "$secret" ]] || die "client $client: empty secret"
   cid="$(client_id "$client")"

@@ -19,7 +19,9 @@ a cluster rebootstrap.
 | `platform-admin` | human, **kind test user** | `platform` realm | realm import ([kind realm-import.yaml](environments/kind/keycloak/manifests/realm-import.yaml)) | One SSO identity that is admin in every product. Password: generated per cluster, key `platform-admin-password` of Secret `keycloak/keycloak-local-vault`. |
 | `limited-user` | human, **kind test user** | `platform` realm | realm import | Least privilege (only group `agentgateway-ui-users`). Use it to confirm that other products deny or downgrade access. Password: key `limited-user-password` of the same Secret. |
 | Your own users | human | `platform` realm | **you**, with the untracked [local script](#5-the-local-identities-script) | Personal SSO accounts, never in Git. |
-| Product clients (`agentregistry`, `argo-workflows`, `clickhouse`, `grafana`, `jaeger`, `kagent`, `rustfs`, `spark`, `kafka-app`, …) | machine / SSO client | `platform` realm | each product's `KeycloakOIDCClient` (Argo CD) | Registered applications. Service-account roles come from the annotation `platform.karchistrate.dev/service-account-realm-roles` + [sync-keycloak-realm.sh](../scripts/bootstrap/sync-keycloak-realm.sh). |
+| Product clients (`agentregistry`, `argo-workflows`, `clickhouse`, `grafana`, `jaeger`, `kagent`, `rustfs`, `spark`, `kafka-app`, …) | machine / SSO client | `platform` realm | each product's `KeycloakOIDCClient` (Argo CD) | Registered applications. The operator grants the realm roles of their service accounts (`spec.client.serviceAccountRoles`). |
+| `realm-reconciler` | machine | `platform` realm | realm import; in a realm from before step 1.4a `sync-keycloak-realm.sh <env> --account` | Brings roles, groups, scope mappings and device grants into the realm ([ADR 0015](../docs/adr/0015-keycloak-realm-reconciler.md)). Administers this realm, not `master`. |
+| A tenant's clients, roles and groups | machine / SSO client | `platform` realm | clients: the tenant's repo. Roles, groups and client secrets: the tenant's document | See [TENANTS.md](TENANTS.md#keycloak-for-a-tenant). You decide who is in a tenant's group. |
 | Your own M2M clients | machine | `platform` realm | Git (`KeycloakOIDCClient`) **or** the local script | Client-credentials identities for workloads or laptop tools. See §6. |
 | kagent agents (Substrate actors) | workload | Agent Substrate | Substrate, automatically per actor | Actor JWTs (`sub=actor/<atespace>/<actor>`). No Keycloak identity. See §7. |
 | MCP servers | workload | the product's namespace | nothing, by default | Usually **no identity of their own**: they forward the caller's token. A server whose backend can't validate tokens gets its own least-privilege credential. See §7.7. |
@@ -40,10 +42,11 @@ user of your own in a private window.
 
 | Identity content | Source of truth | On a fresh cluster | On an existing realm |
 | --- | --- | --- | --- |
-| Realm, `argocd` client, realm roles, groups, `microprofile-jwt` scope mappings | `environments/<env>/keycloak/manifests/realm-import.yaml` | realm import (automatic) | `scripts/bootstrap/sync-keycloak-realm.sh <env>` (additive) |
-| kind test users (`platform-admin`, `limited-user`) | same file, `users:` | realm import | sync script (kind only, password set on create only) |
+| Realm, `argocd` client, realm roles, groups, `microprofile-jwt` scope mappings | `environments/<env>/keycloak/manifests/realm-import.yaml` | realm import (automatic) | `keycloak-realm-reconciler`, within a minute (additive) |
+| kind test users (`platform-admin`, `limited-user`) | same file, `users:` | realm import | `scripts/bootstrap/sync-keycloak-realm.sh kind` (password set on create only). The reconciler adds their groups |
 | Product clients | each product's `keycloak-client.yaml` | Keycloak operator, once Argo CD syncs the product | same |
-| Service-account realm roles, device grant | client annotation / `loginFlows: [DEVICE]` | **sync script, once after the products sync** | sync script |
+| Service-account realm roles | `serviceAccountRoles` of the client | Keycloak operator | same |
+| Device grant | `loginFlows: [DEVICE]` of the client | `keycloak-realm-reconciler` | same |
 | Polaris realm + root principal | polaris bootstrap Job (`products/polaris/bootstrap-job`) | tracked Job: `kind-polaris-bootstrap` is Progressing until it completes, Degraded if it fails | re-runs when its spec changes; delete the Job to re-run |
 | Polaris principals + principal roles | `environments/<env>/polaris/manifests/config/files/polaris.json` | polaris config Job (tracked: `kind-polaris-config` health = its result) | same (additive) |
 | Kafka ACLs per product client | `KafkaUser` in the kafka tier ([kafka-user.yaml](environments/kind/kafka/manifests/cluster/kafka-user.yaml)) | Argo CD (`kind-kafka-cluster`) + Strimzi | same |
@@ -136,8 +139,8 @@ created a user. Line by line:
 
 **Is it necessary?** No, not for roles and groups. They are already in
 `realm-import.yaml`: a fresh realm gets them from the import, and an existing
-realm gets them from `sync-keycloak-realm.sh`, which runs this same logic from
-the file. The snippet only exists as a fallback. Users are the one thing you
+realm gets them from `keycloak-realm-reconciler`, which reads the same
+content. The snippet only exists as a fallback. Users are the one thing you
 still need to create, and only for identities that aren't seeded test users.
 
 **Is it sufficient?** For a single user, mostly yes. As a reusable script, no:
@@ -197,7 +200,7 @@ kafka_user rag-ingest topic:rag-documents:Write,Describe group:rag-ingest*:Read,
 | Polaris principals | created through the management API with the root credentials (`polaris-root-credentials`, or `POLARIS_ROOT_CLIENT_ID`/`_SECRET`). If `polaris.kind.karchistrate.test` doesn't resolve on your machine (remote kind host), run `kubectl -n polaris port-forward svc/polaris 18181:8181` and set `POLARIS_URL=http://127.0.0.1:18181` |
 | Kafka users | ACL-only `KafkaUser` named after the client id (Kafka principal = token `azp`), labelled `app.kubernetes.io/managed-by=local-identities`, applied with `kubectl` and waited on until Ready. It has no Argo CD tracking, so `kind-kafka-cluster` neither shows nor prunes it. It **refuses** to modify a Git-managed KafkaUser. Topics stay central (a `KafkaTopic` in Git). External clients connect to `kafka-oauth.kind.karchistrate.test:443` (TLS passthrough; the `internal` listener only admits listed pods) |
 | Substrate grants | `substrate_grant` resolves the user's `sub` and calls `scripts/substrate/grant-access.sh` (global or one atespace; idempotent) |
-| Validation | fails fast if a group or role doesn't exist: run `sync-keycloak-realm.sh` first |
+| Validation | fails fast if a group or role doesn't exist: add it to `realm-import.yaml` first |
 | Secrets | prefer a password manager or env vars (`"$(pass show …)"`, `"${VAR:?}"`) over inlining. Passwords are passed as `kcadm` arguments, so they are briefly visible in the Keycloak pod's process list |
 
 Verified on the kind cluster (users, M2M clients, KafkaUsers) and against
@@ -212,15 +215,12 @@ old one. A client plus `kafka_user` produced and consumed through
 1. `scripts/bootstrap/deploy-argo-cd.sh kind`, then wait until the keycloak
    tier and the products are synced (the realm import creates the realm,
    roles, groups and test users).
-2. `scripts/bootstrap/sync-keycloak-realm.sh kind`: grants the product
-   service-account roles and device grants (needed once the products' clients
-   exist).
-3. Check that `kind-polaris-bootstrap` and `kind-polaris-config` are
+2. Check that `kind-polaris-bootstrap` and `kind-polaris-config` are
    **Healthy**, not Progressing or Degraded (`kubectl -n argocd get
    applications | grep polaris`), before you rely on `polaris_principal`.
-4. `scripts/local/identities.sh`: your users, M2M clients, Polaris principals
+3. `scripts/local/identities.sh`: your users, M2M clients, Polaris principals
    and KafkaUsers.
-5. Substrate: your `substrate_grant` declarations re-grant your new `sub`
+4. Substrate: your `substrate_grant` declarations re-grant your new `sub`
    (§7.3; needs `kubectl-ate`).
 
 ### Troubleshooting Polaris
@@ -244,7 +244,7 @@ An M2M identity is a **client**, not a user. It exchanges `client_id` and
 
 | Use | Where to declare the client | Why |
 | --- | --- | --- |
-| An in-cluster workload (anything Argo CD deploys) | **Git**: `KeycloakOIDCClient` in the product's `manifests/keycloak-client.yaml`, `loginFlows: [SERVICE_ACCOUNT]`, annotation `platform.karchistrate.dev/service-account-realm-roles`, secret shared with the workload via ESO | It must exist on every rebootstrap without you. The workload and Keycloak read one secret. Follow [ADDING-A-PRODUCT.md](ADDING-A-PRODUCT.md) and [AUTH.md §9](AUTH.md#9-adding-a-product--auth-checklist). Example: `spark` ([keycloak-client.yaml](environments/kind/spark/manifests/keycloak-client.yaml)) |
+| An in-cluster workload (anything Argo CD deploys) | **Git**: `KeycloakOIDCClient` in the product's `manifests/keycloak-client.yaml`, `loginFlows: [SERVICE_ACCOUNT]`, `serviceAccountRoles`, secret shared with the workload via ESO | It must exist on every rebootstrap without you. The workload and Keycloak read one secret. Follow [ADDING-A-PRODUCT.md](ADDING-A-PRODUCT.md) and [AUTH.md §9](AUTH.md#9-adding-a-product--auth-checklist). Example: `spark` ([keycloak-client.yaml](environments/kind/spark/manifests/keycloak-client.yaml)) |
 | A laptop tool, notebook, CI job or external agent | **local script** `m2m_client` | Personal, not shared, recreated by re-running the script |
 
 Avoid `DIRECT_GRANT` (username/password to token) for new clients. People on a
@@ -564,7 +564,7 @@ environment (`environments/<env>/<product>/manifests/`):
 | 4a | `AgentgatewayPolicy` `traffic.authorization` → Keycloak route | product namespace | who may reach the server: a realm role in `jwt.groups`. Authentication comes from the Gateway-wide `keycloak-jwt` policy |
 | 4b | `AgentgatewayPolicy` `traffic.jwtAuthentication` + `traffic.authorization` → actor route | product namespace | replaces Keycloak with Substrate's issuer (`https://idp.ate-system.svc`, JWKS through an `AgentgatewayBackend` to `idp.ate-system.svc` trusting `substrate-ca-bundle`), audience = the server's name, CEL `jwt.sub.startsWith('actor/<namespace>/')` |
 | 5 | `AgentgatewayPolicy` `backend.mcp.authorization` → the `AgentgatewayBackend` | product namespace | **which tools** each identity may list and call (§7.4) |
-| 6 | Realm role(s) + `microprofile-jwt` scope mapping (+ group) | every env's `realm-import.yaml` | the roles steps 4a and 5 check. Apply to live realms with `sync-keycloak-realm.sh` |
+| 6 | Realm role(s) + `microprofile-jwt` scope mapping (+ group) | every env's `realm-import.yaml` | the roles steps 4a and 5 check. |
 | 7 | `RemoteMCPServer` (`url: …/mcp/actors/<name>`, `actorJwt.audiences: [<name>]`) | `kagent` namespace (or the agent's namespace) | the agent-facing server. The audience must equal step 4b's |
 | 8 | `Agent` `spec.template.inline.tools[].mcp` (`server` + `tools` list) | same namespace | which tools the model is offered (layer 1). Keep it a subset of step 5 |
 | 9 | Data-store mapping (e.g. OpenSearch `roles_mapping.yml`) | product tier | maps the realm role and/or `actor/<namespace>/*` to least-privilege data roles |

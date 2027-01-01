@@ -240,7 +240,7 @@ An application's workflow can wait for a person before it acts
 **A tenant** asks for one in its document, and the platform makes all of it:
 [TENANTS.md](../../infrastructure/TENANTS.md#an-approval-gate). All gates of tenants have the same approvers: the realm role
 `approval-gate-approver` (group `approval-gate-approvers`), with the account `argo-workflows-sso-approver` in `manifests/sso.yaml`. It has rights only
-in the gates. An existing realm gets the role with `scripts/bootstrap/sync-keycloak-realm.sh <env>`.
+in the gates.
 
 **The example `08-approval-gate`** isn't a tenant yet (E.9). On kind,
 [`manifests/approval-gates.yaml`](../../infrastructure/environments/kind/argo-workflows/manifests/approval-gates.yaml)

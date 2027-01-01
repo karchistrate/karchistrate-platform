@@ -13,7 +13,7 @@
 #   agentregistry-cli  PUBLIC, DEVICE flow — `arctl` users obtain a token with
 #                      scripts/agentregistry/agentregistry-token.sh
 #                      https://iam.${settings.domain}/realms/platform.
-#                      scripts/bootstrap/sync-keycloak-realm.sh dev enables
+#                      keycloak-realm-reconciler enables
 #                      the device grant (the operator ignores DEVICE).
 #
 # AUTHZ: realm roles agentregistry-user (read) / agentregistry-publisher

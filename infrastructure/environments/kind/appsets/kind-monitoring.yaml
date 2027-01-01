@@ -37,7 +37,7 @@
 # requires a kind (re)create).
 # Local secrets: scripts/bootstrap/deploy-monitoring.sh (auto-run by
 # scripts/bootstrap/seed-secrets.sh). Realm roles/groups reach an
-# EXISTING realm via scripts/bootstrap/sync-keycloak-realm.sh kind.
+# EXISTING realm via keycloak-realm-reconciler (docs/adr/0015).
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet

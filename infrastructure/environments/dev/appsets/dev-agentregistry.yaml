@@ -50,7 +50,7 @@
 # Secrets: AWS Secrets Manager entry karchistrate-dev/agentregistry
 # (oidc-client-secret, cookie-secret) via the shared ClusterSecretStore.
 # Realm roles/groups and the CLI client's device grant reach an EXISTING realm
-# via scripts/bootstrap/sync-keycloak-realm.sh dev.
+# via keycloak-realm-reconciler (docs/adr/0015).
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet

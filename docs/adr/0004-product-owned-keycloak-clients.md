@@ -22,16 +22,15 @@ Each product **owns its client registration**:
 * Client secrets match the need. If an in-cluster consumer (e.g. oauth2-proxy) shares the secret, source it once
   through ESO. If there is no second consumer, use a namespace-local dev Secret on kind. Never put a real secret
   inline in Git.
-* What the CR can't express (realm roles for service accounts, group/scope mappings on existing realms) is applied
-  idempotently by `scripts/bootstrap/sync-keycloak-realm.sh`, driven by `realm-import.yaml` and the
-  `platform.karchistrate.dev/service-account-realm-roles` annotation.
+* The CR also has the realm roles of the client's service account (`serviceAccountRoles`). What it can't express (the
+  device grant, roles, groups and scope mappings in an existing realm) is added by `keycloak-realm-reconciler`
+  ([ADR 0015](0015-keycloak-realm-reconciler.md), since step 1.4a. Before, a script did it, also for the roles).
 
 ## Consequences
 * Toggling or removing a product adds or removes its client with zero edits to the Keycloak tier.
 * `KeycloakOIDCClient` has no protocol-mapper field. Products that authorize on groups request the built-in
   `microprofile-jwt` scope (realm roles in `groups`), and their roles and groups go in the realm import.
-* `KeycloakRealmImport` only creates realms, so changes to an existing realm need `sync-keycloak-realm.sh`. It runs
-  automatically with `--if-ready` from `seed-secrets.sh`.
+* `KeycloakRealmImport` only creates realms, so a change reaches an existing realm through the reconciler, and only if it adds something.
 * Each PR that adds or changes a client must also update
   [platforms/keycloak/README.md](../../platforms/keycloak/README.md) and [AUTH.md](../../infrastructure/AUTH.md), so
   the identity tier keeps a full record of who depends on the realm.

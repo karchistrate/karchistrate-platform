@@ -278,9 +278,6 @@ Namespace may belong to an earlier tier that renders into it too (that one: Kafk
       --conf spark.sql.catalog.lakehouse.scope=PRINCIPAL_ROLE:ALL \
       /opt/spark/platform/jobs/lakehouse_smoke.py          # prints LAKEHOUSE SMOKE OK
   ```
-- **Realm**: after the first sync of the clients run
-  `scripts/bootstrap/sync-keycloak-realm.sh <env>` (grants `spark` its Polaris
-  role, enables the `spark-connect` device grant).
 - **kind recreate** keeps the lakehouse (it is in RustFS, which is never
   wiped) and restores `polaris-db` from its backup, so catalog and data stay
   consistent. With `CNPG_RESTORE=0` the catalog starts empty and the old
@@ -341,11 +338,9 @@ scripts/spark/check-token-renewal.sh     long-running commits past the token's l
 # 1. Push the branch (CI: build-images.yml builds `spark`; mirror-images.yml mirrors the rest).
 # 2. Recreate kind — new shared lakehouse + polaris-db mounts (kind/kind-config.yaml):
 kind/scripts/deploy-kind-argocd.sh
-# 3. Bootstrap (seeds the spark/polaris vaults, runs the realm sync):
+# 3. Bootstrap (seeds the spark/polaris vaults):
 scripts/bootstrap/deploy-argo-cd.sh kind
-# 4. Once the Keycloak clients exist (first time):
-scripts/bootstrap/sync-keycloak-realm.sh kind
-# 5. Smoke:
+# 4. Smoke:
 argo submit -n argo-workflows-system --from workflowtemplate/spark-platform-smoke --watch
 # Browse https://spark.kind.karchistrate.test (platform-admin is in lakehouse-admins on kind).
 ```

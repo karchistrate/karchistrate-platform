@@ -142,7 +142,7 @@ These are options of your machine, not settings of the platform, so they are env
   no connection to `ghcr.io`, or your own `registry` without the images or without credentials. Evictions or `OOMKilled` mean Docker needs more memory, or fewer products.
 * **An app stays OutOfSync/Missing** (a RollingSync step finished without syncing it and left auto-sync off): the
   quick start syncs such apps once progress stalls for 5 min; otherwise sync it once in the Argo CD UI.
-* **Signing in to an app fails right after the bootstrap.** Re-run `scripts/bootstrap/sync-keycloak-realm.sh kind`.
+* **Signing in to an app fails right after the bootstrap.** `kubectl -n keycloak logs deploy/keycloak-realm-reconciler` names what Keycloak's realm still lacks.
 * **Agents don't answer.** The default model is Claude: export `ANTHROPIC_API_KEY` and run `scripts/bootstrap/deploy-kagent.sh kind`. It says which
   keys are missing, and what doesn't work without them. To use OpenAI instead, see [Your own values](#your-own-values).
 * **Argo CD is down.** Use the break-glass `admin` account; the script prints how to read its password.

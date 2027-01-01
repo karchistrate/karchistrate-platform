@@ -20,7 +20,7 @@
 #                      scripts/agentregistry/agentregistry-token.sh and pass it
 #                      as ARCTL_API_TOKEN. oauth2-proxy accepts it as a bearer
 #                      token (azp = agentregistry-cli) and agentgateway checks
-#                      it again. scripts/bootstrap/sync-keycloak-realm.sh
+#                      it again. keycloak-realm-reconciler
 #                      enables the device grant (the operator ignores DEVICE).
 #
 # AUTHZ (realm roles in the `groups` claim of the built-in microprofile-jwt

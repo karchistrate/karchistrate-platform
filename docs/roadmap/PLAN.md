@@ -278,8 +278,8 @@ merge it) and a run of `deploy-argo-cd.sh`. Everything inside a grant is self-se
 
 **Platform refactors this requires (Phase 1).** Several platform integrations are currently imperative or keyed by
 namespace lists. They block tenant self-service:
-* Keycloak service-account roles and the device grant run through `sync-keycloak-realm.sh`. Fix: run
-  keycloak-config-cli as a PostSync step, which is already in the AUTH.md backlog.
+* Keycloak service-account roles and the device grant run through `sync-keycloak-realm.sh`. **Done in 1.4a,** with a small reconciler
+  instead of keycloak-config-cli ([ADR 0015](../adr/0015-keycloak-realm-reconciler.md)).
 * The Jaeger OTLP allow-list, gateway `allowedRoutes`, and the RustFS web-identity ConfigMap and `iam.yaml` are
   per-namespace lists. Fix: label/selector-driven, generated from tenant grants.
 * OpenSearch roles live in the central securityconfig. Fix: generate one role per tenant index pattern.
@@ -806,7 +806,7 @@ one and rendering dev in CI continuously. A short **proof of concept (1.0d)** th
 * Placeholders: `*.dev.example.com`, account ID `111122223333`, bucket names.
 * The AWS SM secrets are a manual table (no seeding script). **Done in 1.0d3** for `products: [kagent]`.
 * **dev/prod CNPG databases have no backups configured yet.** This matters for §1.15.
-* `sync-keycloak-realm.sh` must be run by hand (fixed generally by Step 1.4a).
+* `sync-keycloak-realm.sh` must be run by hand. **Done in 1.4a,** not yet tried on EKS.
 * Kubernetes ≥ 1.37 is required on EKS (Substrate's floor).
 
 **How each thing this plan adds maps to EKS:**
@@ -2837,6 +2837,8 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * Run keycloak-config-cli as a PostSync step (AUTH.md backlog), or a tiny reconciler, so tenant service-account roles
   and the device grant need no script. Set `no-delete` for product-owned clients.
 * Also for a tenant (1.1): realm roles and groups of its own (not for approvers: 1.3b has one role for all gates), and the secret of its client, which has to be in the namespace `keycloak`.
+* *Result:* a small reconciler, not keycloak-config-cli (owner). The operator grants the service accounts' roles itself: that the field is read-only was wrong. A tenant's roles, groups
+  and client secrets are in its document. See [handoffs/1.4a.md](handoffs/1.4a.md), [ADR 0015](../adr/0015-keycloak-realm-reconciler.md) and [TENANTS.md](../../infrastructure/TENANTS.md#keycloak-for-a-tenant).
 
 **1.4b Selector-driven platform allow-lists** · M · E · deps: 1.1
 * Move the Jaeger OTLP NetworkPolicy, gateway `allowedRoutes`, RustFS web-identity opt-in and `iam.yaml` grants,

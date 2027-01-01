@@ -44,9 +44,7 @@
 # executors) and spark/spark-history-server, the SPOT `spark` node group
 # (workload=spark, taint dedicated=spark) for executors, ECR repos. Secrets:
 # AWS SM entry karchistrate-dev/spark (keys in manifests/external-secrets.yaml) —
-# there is NO local seeder on EKS. After the first sync of the
-# Keycloak clients run scripts/bootstrap/sync-keycloak-realm.sh dev once
-# (grants the `spark` service account polaris-lakehouse-writer).
+# there is NO local seeder on EKS.
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet

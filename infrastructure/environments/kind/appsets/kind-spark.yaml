@@ -44,9 +44,7 @@
 # (spark/spark, spark/spark-history-server; no keys) + Polaris-vended
 # credentials for Iceberg.
 # Local secrets: scripts/bootstrap/deploy-spark.sh (auto-run by
-# scripts/bootstrap/seed-secrets.sh). After the first sync of the
-# Keycloak clients run scripts/bootstrap/sync-keycloak-realm.sh kind once
-# (grants the `spark` service account polaris-lakehouse-writer).
+# scripts/bootstrap/seed-secrets.sh).
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet

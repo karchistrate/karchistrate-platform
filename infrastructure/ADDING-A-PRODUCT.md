@@ -454,8 +454,7 @@ built image end to end (local Polaris container) before publishing.
 - Argo CD never applies `helm.sh/hook: test` resources (hook with no phase) —
   upstream chart test pods (e.g. `bitnamisecure/kubectl`) need no mirroring.
 - The Keycloak operator ignores `loginFlows: [DEVICE]` →
-  `sync-keycloak-realm.sh` enables the device grant (as it does for
-  service-account roles).
+  `keycloak-realm-reconciler` enables the device grant.
 - Argo Workflows `archiveLogs` requires an artifact repository. kind archives
   to the shared RustFS (bucket `argo-workflows-artifacts`); dev/prod archive to
   S3.
@@ -1073,24 +1072,18 @@ product's own manifests**, delivered by the product's ApplicationSet into the
   **realm roles** — and add a realm role (granted via a group) to the realm
   import. Do **not** override the realm's default client scopes to add a
   `groups` scope (that drops `profile`/`email`). `KeycloakRealmImport` only
-  creates realms, so for an existing realm run
-  `scripts/bootstrap/sync-keycloak-realm.sh <env>`. It reconciles roles, groups,
-  scope mappings and kind users from `realm-import.yaml`, idempotently, and runs
-  automatically with `--if-ready` from `seed-secrets.sh`. Example:
+  creates realms; `keycloak-realm-reconciler` brings new roles, groups and scope
+  mappings of `realm-import.yaml` into an existing one within a minute. Example:
   Argo Workflows (`argo-workflows-admin` role, `argo-workflows-admins` group,
   `customGroupClaimName: groups`). On kind, add the product's admin group to
   the seeded `platform-admin` user's `groups`, and add the group to the access
   map in [IDENTITIES.md §3](IDENTITIES.md#3-human-sso-which-group-grants-what).
 - **Service-account (M2M) clients.** `loginFlows: [SERVICE_ACCOUNT]` enables the
-  client's service account, but Keycloak 26.7's client admin API v2 (used by the
-  operator) treats `spec.client.serviceAccountRoles` as **read-only**, so its
-  realm roles can't be set through the CR. List them in the annotation
-  `platform.karchistrate.dev/service-account-realm-roles: "role-a, role-b"` on the
-  product-owned `KeycloakOIDCClient`, and run
-  `scripts/bootstrap/sync-keycloak-realm.sh <env>` once the client exists, and again
-  after every change to it, because an update removes the roles (also
-  on fresh clusters): it grants the roles idempotently. Example: kagent → `opensearch-rag-reader`
-  ([kagent/manifests/keycloak-client.yaml](environments/kind/kagent/manifests/keycloak-client.yaml)).
+  client's service account. List its realm roles in
+  `spec.client.serviceAccountRoles`: the operator grants exactly these, also if the
+  role comes later, and takes away every other one when the client changes. So never
+  grant one by hand. Example: [spark](environments/kind/spark/manifests/keycloak-client.yaml)
+  (`polaris-lakehouse-writer`).
 - **Keep [platforms/keycloak/README.md](../platforms/keycloak/README.md) current.**
   It is the identity tier's record of every product that depends on the realm.
   Whenever a product adds or changes a `KeycloakOIDCClient`, realm roles,
@@ -1098,8 +1091,7 @@ product's own manifests**, delivered by the product's ApplicationSet into the
   - add or update the product's "`<Product>` SSO (product-owned client)"
     section: client name and flow, how the secret is sourced, roles and groups
     with what each grants, and kind seed users;
-  - keep "Updating an existing realm" accurate (it is driven by
-    `scripts/bootstrap/sync-keycloak-realm.sh` from `realm-import.yaml`);
+  - keep "Updating an existing realm" accurate;
   - mirror the change in [AUTH.md](AUTH.md) (summary table row + pattern section).
 - **Two-namespace secret.** When the consumer reads the client secret from its
   **own** namespace (e.g. argo-server's `argo-server-sso`), ship one secret per
@@ -1456,9 +1448,8 @@ Script folders (by purpose):
   items only (generated passwords, the API keys of the models) — namespaces + RBAC are GitOps
   prereqs and registry auth is node-level, so there are no pull-secret seeders.
   `deploy-kind.sh` runs `deploy-argo-cd.sh` after the cluster.
-  `sync-keycloak-realm.sh <env>` reconciles realm roles/groups/scope mappings (and
-  kind test users) from `realm-import.yaml` into an EXISTING realm; it is auto-run
-  with `--if-ready` by `seed-secrets.sh`.
+  `sync-keycloak-realm.sh <env> --account` gives `keycloak-realm-reconciler` its account
+  in a realm from before step 1.4a; `seed-secrets.sh` runs it.
 - `scripts/manual/` — **imperative, Argo CD-independent installers** (`helm
   install` the whole product) — the local alternative to GitOps.
 - `kind/scripts/` — kind cluster lifecycle (`deploy-kind.sh`, `deploy-kgateway.sh`);
@@ -1602,8 +1593,7 @@ ApplicationSet path (primary):
 - [ ] REST-only configuration shipped as an idempotent Sync-hook config Job
 - [ ] auth wired: product-owned `KeycloakOIDCClient` + realm roles/groups in every
       env's `realm-import.yaml`; [platforms/keycloak/README.md](../platforms/keycloak/README.md)
-      product SSO section + [AUTH.md](AUTH.md) updated; existing realms synced
-      (`scripts/bootstrap/sync-keycloak-realm.sh <env>`)
+      product SSO section + [AUTH.md](AUTH.md) updated
 - [ ] host kernel prerequisites (sysctls) added to the kind/EKS node setup
 - [ ] `<component>-values.yaml` per env; image string matches the mirror + tag
 - [ ] `manifests/prereq/` bundle (namespaces `-3` + `argocd-rbac.yaml` `-2`) created

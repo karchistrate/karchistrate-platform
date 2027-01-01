@@ -114,7 +114,7 @@ version with the fix (26.11, 26.12, or a later 26.8 patch).
 ## 2. Operations
 
 - **Add an engine / team**: Keycloak client (SERVICE_ACCOUNT) + realm role grant
-  (`platform.karchistrate.dev/service-account-realm-roles`), then a principal named
+  (`spec.client.serviceAccountRoles`), then a principal named
   `service-account-<clientId>` with its principal roles in `polaris.json`.
 - **Add a human admin/reader**: principal named after their Keycloak username +
   membership in `lakehouse-admins` / `spark-users`.

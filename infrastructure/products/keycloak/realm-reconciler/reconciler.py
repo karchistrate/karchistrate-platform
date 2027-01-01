@@ -82,7 +82,7 @@ class Keycloak:
             if error.code not in (400, 401):
                 raise
             raise Failed(f"Keycloak doesn't know the client {client} with this secret. A realm from before this client was in its "
-                         "import gets it once with scripts/bootstrap/sync-keycloak-realm.sh <environment>") from error
+                         "import gets it once with scripts/bootstrap/sync-keycloak-realm.sh <environment> --account") from error
         self.url, self.token = f"{url}/admin/realms/{realm}", answer["access_token"]
 
     def call(self, method, path, body=None):
