@@ -212,8 +212,8 @@ data_job() {
   name="$(jq -r .metadata.name <<<"$job")-$action" namespace="$(jq -r .metadata.namespace <<<"$job")"
   kubectl -n "$namespace" delete job "$name" --ignore-not-found >/dev/null || return 1
   # Without the label of the grant: it isn't one of those jobs itself. And without passwords, which may be gone already.
-  jq --arg name "$name" --arg action "$action" --arg label "$TENANT_LABEL" '{apiVersion, kind,
-      metadata: {name: $name, namespace: .metadata.namespace, labels: {($label): .metadata.labels[$label]}},
+  jq --arg name "$name" --arg action "$action" --arg key "$TENANT_LABEL" '{apiVersion, kind,
+      metadata: {name: $name, namespace: .metadata.namespace, labels: {($key): .metadata.labels[$key]}},
       spec: {backoffLimit: 2, ttlSecondsAfterFinished: 600, template: (.spec.template
         | .metadata = {labels: (.metadata.labels | with_entries(select(.key | test("controller-uid|job-name") | not)))}
         | .spec.volumes |= map(if .name | IN("passwords", "lake", "user") then {name, emptyDir: {}} else . end)
