@@ -130,9 +130,10 @@ spec:
                   - opensearch
                   - spark
                   - clickhouse
-                  # Application namespaces (ADR 0010): bucket + policies are
-                  # the application's (workloads _lib/rustfs.sh), not grants.txt.
-                  - ex-11-kafka-markets
+        # Namespaces of tenants and applications (ADR 0010). Only the platform sets this label.
+        - namespaceSelector:
+            matchLabels:
+              access.platform.karchistrate.dev/buckets: "true"
       ports:
         - protocol: TCP
           port: 9000

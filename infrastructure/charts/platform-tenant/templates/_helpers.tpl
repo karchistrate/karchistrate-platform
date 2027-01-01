@@ -28,6 +28,31 @@ No deletecollection, and no bind or escalate on Roles: the tenant can't hand out
 {{- end }}
 
 {{- /*
+The shared services that a namespace may connect to, as JSON: its `access`, and what the document says elsewhere. Each
+becomes the label access.platform.karchistrate.dev/<service>, which the network policies of the products select.
+  kafka    also with runs: [kafkaConnect]
+  buckets  the namespaces that a bucket names (on EKS that is S3, and nothing reads the label)
+Nothing for a gate, and nothing for agents, whose connections come from Substrate's namespace.
+  include "tenant.access" (dict "root" $ "namespace" <entry of a namespace>)
+*/ -}}
+{{- define "tenant.access" -}}
+{{- $grants := .root.Values.tenant.spec.grants }}
+{{- $name := .namespace.name }}
+{{- $runs := .namespace.runs | default list }}
+{{- $access := list }}
+{{- if not (or .namespace.gate (has "agents" $runs)) }}
+{{-   $access = .namespace.access | default list }}
+{{-   if and (has "kafkaConnect" $runs) $grants.kafka }}{{ $access = append $access "kafka" }}{{ end }}
+{{-   range $grants.buckets }}
+{{-     range concat (.readWrite | default list) (.read | default list) }}
+{{-       if eq (splitList "/" . | first) $name }}{{ $access = append $access "buckets" }}{{ end }}
+{{-     end }}
+{{-   end }}
+{{- end }}
+{{- $access | uniq | sortAlpha | toJson }}
+{{- end }}
+
+{{- /*
 keep: annotations of a namespace and its limits. Taken out of the document it stays, and isn't an error: Argo CD shows
 it, deploy-argo-cd.sh names it. The tenant's rights don't stay: Roles are pruned.
 */ -}}

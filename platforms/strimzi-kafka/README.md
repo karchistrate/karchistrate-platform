@@ -78,14 +78,21 @@ listeners:
 | Listener | Port | Who | Auth |
 | --- | --- | --- | --- |
 | `oauth` (cluster-ip, advertised `*.kind.karchistrate.test` SNI hosts) | `:9095` | external clients via kgateway only | SASL/OAUTHBEARER (Keycloak token) |
-| `internal` (type internal) | `:9096` | in-cluster clients listed in `networkPolicyPeers` (today: OpenSearch Data Prepper; Spark drivers/executors in `spark`) | SASL/OAUTHBEARER **or OAuth-over-PLAIN**: PLAIN-only clients send their Keycloak clientId/secret and the broker runs the client-credentials grant (issuer check off for PLAIN only — the broker fetches the token itself from in-cluster Keycloak) |
+| `internal` (type internal) | `:9096` | in-cluster clients in `networkPolicyPeers`: OpenSearch Data Prepper, Spark drivers/executors in `spark`, the ClickHouse servers, and every pod of a namespace with the label `access.platform.karchistrate.dev/kafka: "true"` | SASL/OAUTHBEARER **or OAuth-over-PLAIN**: PLAIN-only clients send their Keycloak clientId/secret and the broker runs the client-credentials grant (issuer check off for PLAIN only — the broker fetches the token itself from in-cluster Keycloak) |
 
 Either way the principal is the token's `azp` and authorization is the
 KafkaUser ACLs. Brokers, controllers and Strimzi operators use Strimzi's
-internal mTLS listeners (`:9090`/`:9091`). New in-cluster consumers: add their
-pods to the `internal` listener's `networkPolicyPeers`, a KafkaUser named after
-their Keycloak client, and (for TLS trust) read access to `kafka-cluster-ca-cert`
-in `kafka-ca-readers.yaml`. The `rag-documents` topic is the OpenSearch RAG
+internal mTLS listeners (`:9090`/`:9091`). A new in-cluster consumer needs a
+KafkaUser named after its Keycloak client, and:
+
+* **an application or a tenant:** the label `access.platform.karchistrate.dev/kafka: "true"` on its namespace (a tenant
+  has it from `access: [kafka]` in its document, [TENANTS.md](../../infrastructure/TENANTS.md#shared-services)). It opens
+  the listener and brings the cluster CA as ConfigMap `kafka-ca-bundle`, key `ca.crt`
+  ([trust-bundle.yaml](../../infrastructure/environments/kind/kafka/manifests/trust-bundle.yaml)).
+* **a product of the platform:** its pods in the `internal` listener's `networkPolicyPeers`, and read access to
+  `kafka-cluster-ca-cert` in `kafka-ca-readers.yaml`, for a client that needs the PKCS#12 file or a Secret.
+
+The `rag-documents` topic is the OpenSearch RAG
 ingestion bus (see [platforms/opensearch/README.md](../opensearch/README.md)).
 KafkaUser `spark` (Keycloak client `spark`, spark tier) streams into the
 lakehouse: Read `app-events`, Read/Write topics prefixed `spark.` (convention
@@ -155,7 +162,10 @@ The first one is the Kafka lab (workloads `examples/11-kafka-markets`, `manifest
    renders three RoleBindings into it, and on a fresh cluster this tier would wait for ever. If it
    already exists in another tier, read ADR 0010, "Consequences", **before** you move it: Argo CD
    can delete it.
-3. The listener peer and the CA reader, as for any other client (ADR 0010, decision 2).
+3. The label `access.platform.karchistrate.dev/kafka: "true"` on it, and the CA as a **Secret**, which is all that `KafkaConnect` takes:
+   an entry in `kafka-ca-readers.yaml`.
+
+A tenant gets all of this from `runs: [kafkaConnect]` in its document. Its Secret is `kafka-ca-bundle`.
 
 **The application's part:** `KafkaConnect` and `KafkaConnector` resources, a Keycloak client with a
 `KafkaUser`, and an image with its plugins, built from the same Strimzi Kafka image as the brokers.

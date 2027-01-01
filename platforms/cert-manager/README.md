@@ -83,6 +83,9 @@ spec:
   workload on `Ready` (Argo CD built-in health).
 - Clients: label the namespace `platform.karchistrate.dev/trust-bundle: "true"` and mount
   ConfigMap `platform-ca-bundle`.
+- Kafka's brokers have their own CA, from Strimzi. Its bundle is `kafka-ca-bundle`, for namespaces with the label
+  `access.platform.karchistrate.dev/kafka: "true"` ([platforms/strimzi-kafka](../strimzi-kafka/README.md)). trust-manager writes only
+  ConfigMaps in dev and prod: for Secrets it would have to read all Secrets of the cluster.
 - Java/OpenSearch need **PKCS#8** keys (`encoding: PKCS8`).
 - A consumer names `cert-manager` in its ApplicationSet's `requires` (cross-tier prerequisite).
 

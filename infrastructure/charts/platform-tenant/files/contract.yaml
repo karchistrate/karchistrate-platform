@@ -1,4 +1,4 @@
 # The version of the contract with the tenants (docs/adr/0014, point 12): the schema of their document, the kinds and
 # names that they rely on, the rights of their account, and the policies. Its Git tag is contract-<version>.
 # Something new and optional: the next number. Something that was right is refused: a new apiVersion.
-version: v1alpha1.2
+version: v1alpha1.3

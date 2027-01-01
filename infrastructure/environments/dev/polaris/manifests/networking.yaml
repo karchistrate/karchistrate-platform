@@ -14,6 +14,7 @@
 # NETWORK POLICY: default-deny ingress for the namespace, then:
 #   - polaris :8181  <- spark (jobs, Spark Connect), clickhouse (servers),
 #                       polaris (config Job), kgateway-system (edge route)
+#                       and namespaces with the label access.platform.karchistrate.dev/polaris
 #   - polaris :8182  <- monitoring + the VPC CIDR 10.20.0.0/16 (the agentless
 #                       AMP scraper's ENIs; pod annotations opt in)
 #   - polaris-db :5432 <- polaris server + bootstrap Job, CNPG peers,
@@ -111,6 +112,10 @@ spec:
                   - clickhouse
                   - polaris
                   - kgateway-system
+        # Namespaces of tenants and applications (ADR 0010). Only the platform sets this label.
+        - namespaceSelector:
+            matchLabels:
+              access.platform.karchistrate.dev/polaris: "true"
       ports:
         - protocol: TCP
           port: 8181

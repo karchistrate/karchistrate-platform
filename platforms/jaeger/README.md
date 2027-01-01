@@ -240,7 +240,8 @@ so `chart-patches/jaeger/0001-release-scoped-configmaps.patch` makes them
 per release (otherwise collector and query overwrite each other's config).
 
 **Data-plane ownership: central.** One platform tracing backend. Producers do
-not run anything; they get onboarded by namespace (collector allow-list) and
+not run anything; they get onboarded by namespace (products in the collector's
+allow-list, applications and tenants by the label `access.platform.karchistrate.dev/traces`) and
 export to the shared endpoint. Teams needing isolation would get Jaeger
 multi-tenancy (tenant header, §10) before a second Jaeger.
 
@@ -369,7 +370,7 @@ NetworkPolicy in every env (`manifests/networking.yaml`).
 | --- | --- | --- |
 | collector/query CrashLoop: `failed to resolve backend version` | OpenSearch unreachable or TLS/identity not ready | check the opensearch tier is Healthy and the Certificates are Ready; Argo CD retries |
 | logs `no permissions for [...] and User [name=jaeger-...]` | role missing an action (e.g. after an upgrade) | add the action to `platform_jaeger_write/_read` in the opensearch securityconfig (all envs) |
-| no spans from a producer | NetworkPolicy allow-list, or the producer has no endpoint | add the namespace; check the producer's OTLP env/config |
+| no spans from a producer | NetworkPolicy allow-list, or the producer has no endpoint | add the namespace of a product to the list, or the label `access.platform.karchistrate.dev/traces: "true"` to that of an application; check the producer's OTLP env/config |
 | controller spans present, agent spans missing | the agent's runtime was compiled before telemetry was enabled | roll the agent (a new runtime revision picks up `runtimeDefaults.telemetry`) |
 | Monitor tab empty | monitoring tier absent, or no traffic yet (metrics flush every 15s) | check `traces_span_metrics_calls_total` in Prometheus |
 | 403 after Keycloak login | user lacks `jaeger-viewer` | add to `jaeger-users`, sign in again |

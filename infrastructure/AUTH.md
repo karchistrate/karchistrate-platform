@@ -734,7 +734,7 @@ sequenceDiagram
 | AuthZ | `authorization.type: simple`; `KafkaUser kafka-app` ACL-only (no `authentication` block → no Strimzi credential) — Read/Write/Describe `app-events`, Read/Describe group prefix `app-` | [kafka-user.yaml](environments/kind/kafka/manifests/cluster/kafka-user.yaml) |
 | Client | `kafka-app` (SERVICE_ACCOUNT, DIRECT_GRANT) | [kind/kafka/manifests/keycloak-client.yaml](environments/kind/kafka/manifests/keycloak-client.yaml) |
 | Edge | `TLSRoute` per bootstrap/broker SNI, passthrough; listener `networkPolicyPeers` admit only `kgateway-system` | [kafka-kgateway.yaml](environments/kind/kafka/manifests/cluster/kafka-kgateway.yaml) |
-| Internal listeners | `internal` :9096 (`type: internal`, TLS) for in-cluster clients: OAUTHBEARER + **OAuth-over-PLAIN** (`JaasServerOauthOverPlainValidatorCallbackHandler`) for PLAIN-only clients such as Data Prepper; `networkPolicyPeers` list each client's pods. The old unauthenticated `plain` :9092 / `tls` :9093 stay removed; brokers, controllers and Strimzi operators use Strimzi's mTLS listeners :9090/:9091 | kafka-cluster.yaml |
+| Internal listeners | `internal` :9096 (`type: internal`, TLS) for in-cluster clients: OAUTHBEARER + **OAuth-over-PLAIN** (`JaasServerOauthOverPlainValidatorCallbackHandler`) for PLAIN-only clients such as Data Prepper; `networkPolicyPeers` list each client's pods, and namespaces with the label `access.platform.karchistrate.dev/kafka`. The old unauthenticated `plain` :9092 / `tls` :9093 stay removed; brokers, controllers and Strimzi operators use Strimzi's mTLS listeners :9090/:9091 | kafka-cluster.yaml |
 | Smoke test | Client credentials → produce/consume 3 messages through kgateway (`GATEWAY_IP=` for a remote kind host) | [kind/kafka/oauth-smoke-test.sh](environments/kind/kafka/oauth-smoke-test.sh) |
 
 ### 4.2 agentgateway East/West — JWT on every request
@@ -1007,7 +1007,8 @@ stored in Git or a vault.
 - **OTLP ingest has no authentication.** OTLP exporters in kgateway (Envoy),
   agentgateway, substrate and kagent cannot present a platform identity, so
   the control is network-level: `jaeger-collector` admits :4317/:4318 only from
-  the producer namespaces listed in its NetworkPolicy, and the collector is
+  the producer namespaces listed in its NetworkPolicy and those with the label
+  `access.platform.karchistrate.dev/traces` (§5.5), and the collector is
   never published at the edge. A compromised pod in an allowed namespace could
   inject or flood spans (contained by the collector's `memory_limiter` and the
   `JaegerCollectorRefusingSpans` alert). kagent agents reach the collector
@@ -1183,17 +1184,21 @@ endpoint is sensitive, a NetworkPolicy limits who can connect:
 | `default-deny-ingress` + `opensearch-nodes` (`opensearch`) | OpenSearch :9200 / :9300 | :9200 from `opensearch`, `opensearch-system`, `agentgateway`, `jaeger`; :9300 from OpenSearch pods only |
 | `opensearch-dashboards` (`opensearch`) | Dashboards :5601 | `kgateway-system` only |
 | `opensearch-mcp-server` (`opensearch`) | MCP server :9900 | `agentgateway` only |
-| `kafka-network-policy-kafka` (Strimzi-generated, `kafka`) | Kafka brokers | :9090/:9091 Strimzi components only; :9095 `kgateway-system` only; :9096 Data Prepper pods in `opensearch` Spark driver/executor pods in `spark` and the server pods in `clickhouse` (`networkPolicyPeers`) |
+| `kafka-network-policy-kafka` (Strimzi-generated, `kafka`) | Kafka brokers | :9090/:9091 Strimzi components only; :9095 `kgateway-system` only; :9096 Data Prepper pods in `opensearch`, Spark driver/executor pods in `spark`, the server pods in `clickhouse`, and namespaces with access `kafka` (`networkPolicyPeers`) |
 | `default-deny-ingress` + `spark-workloads` (`spark`) | Spark drivers/executors | each other (any port); driver :4040 from `monitoring` (+ VPC CIDR on EKS for AMP) |
 | `spark-history-server` / `spark-history-oauth2-proxy` (`spark`) | History Server :18080 / proxy :4180 | proxy only / `kgateway-system` only |
 | `spark-connect` (`spark`) | Spark Connect :15002 | `kgateway-system` only (the JWT enforcement point) |
 | `spark-kubernetes-operator` (chart, `spark-system`) | operator probes :19091 / metrics :19090 | kubelet / `monitoring` (+ VPC CIDR on EKS) |
-| `default-deny-ingress` + `polaris-server` + `polaris-db` (`polaris`) | Polaris :8181 / :8182, DB :5432 | :8181 from `spark`, `polaris`, `kgateway-system`; :8182 from `monitoring`; DB as §5.2 |
-| `default-deny-ingress` + `clickhouse-clients` + `clickhouse-servers` + `clickhouse-keepers` (`clickhouse`) | ClickHouse :8443 / :9440, internal ports, Keeper | clients: listed namespaces, `kgateway-system`, Grafana's pods, labelled platform Jobs; :9001/:9009 the servers; :9001/:9002 and Keeper :2281/:9123 the operator's pods in `clickhouse-system`; metrics from Prometheus pods. Replaces the operator's own policies, which admit its label from any namespace |
+| `default-deny-ingress` + `polaris-server` + `polaris-db` (`polaris`) | Polaris :8181 / :8182, DB :5432 | :8181 from `spark`, `clickhouse`, `polaris`, `kgateway-system`, and namespaces with access `polaris`; :8182 from `monitoring`; DB as §5.2 |
+| `default-deny-ingress` + `clickhouse-clients` + `clickhouse-servers` + `clickhouse-keepers` (`clickhouse`) | ClickHouse :8443 / :9440, internal ports, Keeper | clients: namespaces with access `clickhouse`, `kgateway-system`, Grafana's pods, labelled platform Jobs; :9001/:9009 the servers; :9001/:9002 and Keeper :2281/:9123 the operator's pods in `clickhouse-system`; metrics from Prometheus pods. Replaces the operator's own policies, which admit its label from any namespace |
 | `default-deny-ingress` + `monitoring-intra-namespace` + `grafana` + `grafana-db` (`monitoring`) | Prometheus, Alertmanager, Grafana :3000, DB :5432 | every non-DB pod from `monitoring`; Grafana :3000 also from `kgateway-system`; DB from Grafana, CNPG peers, `cnpg-system` |
 | `prometheus-from-jaeger-query` (`monitoring`, shipped by the jaeger tier) | Prometheus :9090 | jaeger-query pods only (Monitor tab) |
-| `default-deny-ingress` + `jaeger-collector` + `jaeger-query` + `jaeger-oauth2-proxy` (`jaeger`) | OTLP :4317/:4318, UI :16686, proxy :4180, metrics :8888/:8889 | OTLP from `kagent-system`, `kagent`, `ate-system`, `agentgateway`, `kgateway-system`; UI from the proxy only; proxy from `kgateway-system`; metrics from `monitoring` |
+| `default-deny-ingress` + `jaeger-collector` + `jaeger-query` + `jaeger-oauth2-proxy` (`jaeger`) | OTLP :4317/:4318, UI :16686, proxy :4180, metrics :8888/:8889 | OTLP from `kagent-system`, `kagent`, `ate-system`, `agentgateway`, `kgateway-system`, and namespaces with access `traces`; UI from the proxy only; proxy from `kgateway-system`; metrics from `monitoring` |
 | `default-deny-ingress` + `agentregistry-server` + `agentregistry-oauth2-proxy` + `agentregistry-db` (`agentregistry`) | Server :8080 (UI, API, metrics) / :31313 (MCP), proxy :4180, DB :5432 | :8080 from the proxy, `agentgateway` and Prometheus pods in `monitoring`; :31313 from `agentgateway` only; proxy from `kgateway-system`; DB as §5.2. The server has no auth, so these policies are what make the gateways mandatory |
+
+"Access" is the label `access.platform.karchistrate.dev/<service>: "true"` on a namespace. Only the platform sets it: for a tenant from `access` in its
+document ([TENANTS.md](TENANTS.md#shared-services)), for an application where its namespace is created
+([ADR 0010](../docs/adr/0010-data-plane-grants-for-application-namespaces.md)). On kind, `rustfs-ingress` has the same for the S3 API: `buckets`.
 
 Enforcement: kind's kindnet enforces NetworkPolicy; on EKS the VPC CNI needs
 `enableNetworkPolicy` ([terraform/modules/eks-addons/main.tf](terraform/modules/eks-addons/main.tf)).

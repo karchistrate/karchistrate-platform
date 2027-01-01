@@ -102,6 +102,8 @@ TENANT_REPO_CREDENTIAL_<TENANT>=<read-only token> \
   and Substrate, `kafkaConnect` for Strimzi, `spark` for Spark's operator
   ([`environments/templates/_tenants.tpl`](../environments/templates/_tenants.tpl)). The operators restart for it, and the running
   workloads don't.
+- **`access` in the document** becomes labels on the namespace, `access.platform.karchistrate.dev/<service>`, which open the network to Kafka, Polaris,
+  ClickHouse or Jaeger and bring Kafka's CA ([TENANTS.md](../TENANTS.md#shared-services)). No operator restarts for it.
 - **A namespace with agents gets a `WorkerPool` named `agents`** with the environment's own worker image. The Harness of an agent
   refers to it: `spec.substrate.workerPoolRef.name: agents`. A tenant can't write one, and no network rules there either.
 - The script and `--check` end with what is worth knowing: a grant whose product isn't deployed, a repo that can't be read, and a

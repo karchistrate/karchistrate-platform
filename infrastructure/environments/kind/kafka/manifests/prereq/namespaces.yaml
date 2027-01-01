@@ -44,6 +44,11 @@ metadata:
     platform.karchistrate.dev/app-namespace: "true"
     # platform-ca-bundle (RustFS S3 CA, ClickHouse) from trust-manager.
     platform.karchistrate.dev/trust-bundle: "true"
+    # The shared services that admit its pods (ADR 0010).
+    access.platform.karchistrate.dev/buckets: "true"
+    access.platform.karchistrate.dev/clickhouse: "true"
+    access.platform.karchistrate.dev/kafka: "true"
+    access.platform.karchistrate.dev/polaris: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
     # Everything of the application is inside: no change in Git may delete it.

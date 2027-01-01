@@ -12,7 +12,7 @@ spec:
       prefixes: [acme-]
       quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
       names:
-        - {name: acme-shop}
+        - {name: acme-shop, access: [clickhouse, kafka, polaris, traces]}
         - {name: acme-bot, runs: [agents]}
         - {name: acme-lake, runs: [kafkaConnect, spark]}
         - {name: acme-gate, gate: {template: publish-notice, parameters: [{name: title, maxLength: 80}, {name: text, maxLength: 500}]}}

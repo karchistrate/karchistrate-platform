@@ -125,6 +125,8 @@ metadata:
   labels:
     kubernetes.io/metadata.name: ex-07-ambient-agent
     platform.karchistrate.dev/agent-namespace: "true"
+    # For its event bus, which reads a topic (ADR 0010). Its Agent doesn't connect from here.
+    access.platform.karchistrate.dev/kafka: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 ---

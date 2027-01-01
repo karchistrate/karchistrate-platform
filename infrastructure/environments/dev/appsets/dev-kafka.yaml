@@ -2,7 +2,7 @@
 # ApplicationSet — kafka tier (dev). EXPLICIT / static (no Helm generation).
 #
 # One list element per component; the RollingSync strategy rolls them out in
-# sync-wave steps (prereq -> operator + keycloak client -> cluster).
+# sync-wave steps (prereq -> operator + keycloak client -> cluster -> trust bundle).
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
@@ -14,7 +14,7 @@ metadata:
     # <env>-applicationsets app creates this ApplicationSet only after every
     # lower wave's rollout finished. Wave 3, as on kind, where it needs monitoring too.
     argocd.argoproj.io/sync-wave: "3"
-    platform.karchistrate.dev/requires: "keycloak,shared-infra"
+    platform.karchistrate.dev/requires: "cert-manager,keycloak,shared-infra"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: dev
@@ -29,6 +29,7 @@ spec:
         - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w-2"] }]
         - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w0"] }]
         - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w1"] }]
+        - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w2"] }]
   generators:
     - list:
         elements:
@@ -57,6 +58,13 @@ spec:
             wave: "1"
             type: path
             path: infrastructure/environments/dev/kafka/manifests/cluster
+          # Kafka's CA for the namespaces with access to Kafka. After the cluster, which makes the CA.
+          - name: dev-kafka-trust-bundle
+            namespace: cert-manager
+            wave: "2"
+            type: path
+            path: infrastructure/environments/dev/kafka/manifests
+            directoryInclude: trust-bundle.yaml
   template:
     metadata:
       name: dev-kafka-placeholder

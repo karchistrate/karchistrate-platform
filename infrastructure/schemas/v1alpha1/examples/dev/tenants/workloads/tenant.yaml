@@ -18,6 +18,7 @@ spec:
       prefixes: [wl-]
       names:
         - name: wl-ledger           # apps/ledger
+          access: [kafka]           # the shared services that its pods may connect to
         - name: wl-platform-mcp     # mcp/platform-mcp
         - name: wl-sdlc-coder       # agents/sdlc-coder
           runs: [agents]

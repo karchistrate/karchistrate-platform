@@ -1669,6 +1669,7 @@ client. The scheduled half needs a different security decision, because kagent c
 * Move the MCP servers of 02, 03, 05 and 07 out of the agents' namespaces (the one of 08 is in its gate since E.8), and take the `WorkerPool`s from the platform (ADR 0014, point 11).
 * `08-approval-gate` asks for its gate with `gate:` in the document (1.3b): new names of its requests (`publish-notice-…`), the annotation `platform.karchistrate.dev/requested-by`, and the group
   `approval-gate-approvers`. Then delete `argo-workflows/manifests/approval-gates.yaml` and its Application.
+* 07 and 11 take Kafka's CA from the trust bundle of 1.4b (`access: [kafka]`), and `kafka-ca-readers.yaml` loses their entries. 07 needs a second namespace for its event bus, which reads the topic: a tenant's namespace with agents has no access and no other pods.
 * ADR 0014 lists what 01, 08 and 11 use that no grant covers yet, and the step that solves it. Creating throwaway users in Keycloak stays with the test scripts.
 * Replace the imperative platform-namespace prereqs with grant-checked claims.
 * Take domains, registry and names from the central settings (1.0b) in manifests and scripts, not from literals.
@@ -2842,11 +2843,12 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 
 **1.4b Shared services for tenants: network access and Kafka's CA** · M · R · deps: 1.1 · split off from the data grants (1.4c) by the owner, 2027-01-01
 * **Decided (owner, 2027-01-01):** access by a label that only the platform sets on a namespace, not by generated lists; Kafka's CA as a trust bundle; smaller Roles for External Secrets.
-  [OPERATORS-MANUAL.md, section H](../OPERATORS-MANUAL.md#h-the-network-planned-step-14b-agreed) explains why.
+  [OPERATORS-MANUAL.md, section H](../OPERATORS-MANUAL.md#h-the-network) explains why.
 * Move to labels that the tenant chart sets: the Jaeger OTLP NetworkPolicy, Kafka's `networkPolicyPeers`, the network policies of RustFS, Polaris and ClickHouse, and the trust-bundle labels. Look at the gateways' `allowedRoutes: All` too:
   the policies already limit a tenant's hostnames, so say whether a label adds anything.
 * **Prometheus has no sign-in,** so a label for a whole namespace would show a tenant everybody's metrics. It keeps its one named pod, or gets something better.
-* **To agree with the owner before building:** which namespaces of a tenant get a label. Proposal: an optional list for each namespace in the document, so that only what needs Kafka can reach Kafka. An approval gate gets none.
+* **Agreed with the owner (2027-01-01):** an optional list `access` for each namespace in the document, with `clickhouse`, `kafka`, `polaris` and `traces`, so that only what needs Kafka can reach Kafka. `runs: [kafkaConnect]` brings the access to Kafka,
+  and a bucket the access to buckets. An approval gate and a namespace with agents get none: agents connect from Substrate's namespace, so a label on their own would do nothing.
 * Kafka's CA (only the public certificate) as a ConfigMap in the namespaces with access to Kafka.
 * Narrow every Role for External Secrets that may `list` or `watch` all Secrets of its namespace, in kind, dev and prod: 2.8 needs only `get` on the named ones (tried in 1.4a).
 * Example 11 and the other application namespaces of ADR 0010 have to work as before. Amend that ADR: it had refused labels, because an application could have set them itself.
@@ -2864,6 +2866,9 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
     namespace. 1.4b generates those three entries from tenant grants and can take upstream label-selector watching
     if kagent adds it.
   * *State on 2027-01-01:* since 1.2b, `runs` in the document fills the lists of kagent, Substrate, Strimzi and Spark, and each agent namespace gets a `WorkerPool`. Only look whether kagent can watch by label now.
+    It can't: 1.1.1 and its `main` have only the list `watchNamespaces`.
+* *Result:* done, and verified on the Mac (2027-01-01): see [handoffs/1.4b.md](handoffs/1.4b.md), [TENANTS.md](../../infrastructure/TENANTS.md#shared-services) and the amendment of
+  [ADR 0010](../adr/0010-data-plane-grants-for-application-namespaces.md). The gateways keep `allowedRoutes: All`: the policies check every route of a tenant, and a label would add nothing.
 
 **1.4c Data grants and secrets for tenants** · L · R (**xhigh**: its fields are hard to change later, and it writes rights into four products) · deps: 1.4b
 * **Decided (owner, 2027-01-01),** explained in OPERATORS-MANUAL.md, sections [F](../OPERATORS-MANUAL.md#f-what-somebody-may-do-inside-a-product) and
@@ -2877,7 +2882,7 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * **People of a tenant** in Polaris and ClickHouse, with Keycloak's groups and without local passwords. Polaris 1.8 needs a principal for each person; 1.9 is said to do without, but only with an external authorizer (OPA or Ranger; from a blog, not checked). In Grafana everybody
   reads through one ClickHouse user. ClickHouse's open-source version can't check tokens: see whether ClickHouse/ClickHouse#140370 is merged. Proposal until then: a data source in Grafana for each tenant, with a user that reads only its databases.
 * **Secrets:** a store for each tenant (kind: a namespace for its values; EKS: a path in Secrets Manager), each secret only in the namespaces that the document lists, and `conditions` on `aws-secrets-manager` **before any tenant is on EKS**.
-  `clean-tenant.sh` and the snapshot of the local vaults know about it. Then `ExternalSecret` or what replaces it in `kinds.yaml` (its comment says 1.4b).
+  `clean-tenant.sh` and the snapshot of the local vaults know about it. Then `ExternalSecret` or what replaces it in `kinds.yaml`.
 * **No person in the public repo:** `15-people.sql` of ClickHouse has a personal SQL user in all three environments, so every installation gets it. People belong to the operator: into the settings or a script.
 
 **1.5 CNPG backups GitOps-native for any DB** · L · R · deps: 1.1
@@ -3316,6 +3321,7 @@ redaction.
   14. Reference: scripts, variables, ports and hostnames, links, glossary
 * **The file exists as a placeholder since 2027-01-01 (owner),** [OPERATORS-MANUAL.md](../OPERATORS-MANUAL.md), with the material that is known already: who decides what, Keycloak from Git, a tenant's own clients, people, rights inside the
   products, secrets, the network and private tenants. It says which chapter each part belongs to. A step that changes one of these things updates it. **The manual itself isn't started before its time:** whoever writes it works the material into the chapters.
+* **Chapter 2 also explains how labels are used throughout the platform** (owner, 2027-01-01): which ones only describe and which ones decide something, who sets each one and what reads it. Section J of the file is the placeholder, with a first list.
 * **Pictures:** Mermaid for the architecture, the way of a request, of a sign-in, of a secret and of a change from Git to the cluster, and for the decisions in chapter 12. Screenshots come from an
   installation with the defaults and test users, so that nothing private is in them.
 * **How it is written:** each task has the same form: what it is for, before you start, the steps, how to see that it worked, and how to go back. Plain English and short sentences, for people whose
@@ -3639,7 +3645,7 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 1.3b | done (2026-12-31) | merged as #43; verified on the Mac in 1.3c. A tenant asks for an approval gate with `gate` in its document: the namespace, three policies for every caller, a limit on requests, and one approver account for all gates. New: no answer is a rejection by policy, and a step can't report an approval. Proven on throwaway kind clusters with Argo CD, Keycloak and Argo Workflows: approve, reject, no answer and a forged decision; on the Mac only no answer; not on EKS. Example 08 is unchanged until E.9. See [handoffs/1.3b.md](handoffs/1.3b.md). Next: 1.3c |
 | 1.3c | done (2026-12-31) | branch `se3/1.3c-verify`, only docs: nothing failed. One deployment on the Mac, 163 applications Synced and Healthy, no pod replaced. `tenancy-test.sh run` with all products: 84 checks, 0 failed, nothing left over. `verify-all.sh --quick` with Claude as the default model: 14 suites, all passed. Not proven: a tenant's Spark job, connector and Kafka user at work. The tag `contract-v1alpha1.1` is on 7a95a62, the tested commit. See [handoffs/1.3c.md](handoffs/1.3c.md). Next: 1.4a |
 | 1.4a | done (2026-12-31) | merged as #48. A tenant's realm roles, groups and client secrets come from its document, and no script runs by hand on a new installation: Keycloak's operator grants the service accounts' roles, and a small reconciler adds the rest (ADR 0015). The contract is `v1alpha1.2`. On the Mac: 164 applications Synced and Healthy, `tenancy-test.sh run` 95 checks, 0 failed, `verify-all.sh --quick` 14 suites, all passed. Not on EKS, where it is only rendered. See [handoffs/1.4a.md](handoffs/1.4a.md). Next: 1.4b, after the owner has answered the questions there |
-| 1.4b | not started | split on 2027-01-01 (owner): network access and Kafka's CA here, data grants and secrets in 1.4c. Decided and ready to build; one detail to agree first |
+| 1.4b | done (2027-01-01) | branch `se3/1.4b-tenant-network-access`, #50. A label that only the platform sets opens Kafka, buckets, Polaris, ClickHouse and Jaeger for a namespace. A tenant's document asks for it with `access`, and Kafka's CA comes with it. Roles for External Secrets have only `get` on named Secrets. The contract is `v1alpha1.3`. On the Mac, commit `508b12c`: 165 applications Synced and Healthy, no pod replaced, `tenancy-test.sh run` with all products 110 checks, 0 failed, none skipped, `verify-all.sh --quick` 14 suites, all passed, with examples 07 and 11. Not proven: how long a running example has no connection during the rollout, and EKS. See [handoffs/1.4b.md](handoffs/1.4b.md). Next: the tag `contract-v1alpha1.3` after the merge, then 1.4c |
 | 1.4c – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
