@@ -203,7 +203,7 @@ scripts any more — each product ships a `manifests/prereq/` bundle
 `cluster-rbac.yaml` lets the controller lay down those namespaced grants itself.
 
 What remains genuinely out-of-band are the true secrets: on kind, the local vaults that
-`scripts/bootstrap/deploy-<product>.sh` seeds with generated passwords, and kagent's `OPENAI_API_KEY`.
+`scripts/bootstrap/deploy-<product>.sh` seeds with generated passwords, and the API keys of the models, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`.
 
 ## Registry auth is node-level (no imagePullSecrets)
 

@@ -7,11 +7,14 @@
 # kagent ApplicationSet. deploy-argo-cd.sh already auto-seeds this secret, so run
 # this only to (re)seed it standalone: it WAITS for the Argo CD prereq wave to
 # create the namespace, then seeds the TRUE secret Argo CD can't put in git — the
-# OPENAI_API_KEY + OIDC secrets + kagent DB login passwords (kagent-local-vault,
-# read by ExternalSecrets).
+# API keys of the models + OIDC secrets + kagent DB login passwords
+# (kagent-local-vault, read by ExternalSecrets).
 #
 # Usage:
-#   scripts/bootstrap/deploy-kagent.sh [environment]  # kind default
+#   [ANTHROPIC_API_KEY=...] [OPENAI_API_KEY=...] scripts/bootstrap/deploy-kagent.sh [environment]  # kind default
+#
+# Each key is optional, and one that isn't exported stays as it is in the cluster. Export it and run this again to add or
+# replace it: the agents use it after a few seconds. The cluster is the one of KUBECONFIG, or kind's without it.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -26,55 +29,49 @@ if [[ "$ENVIRONMENT" != "kind" ]]; then
   exit 0
 fi
 
-command -v kubectl >/dev/null 2>&1 || { echo "Error: kubectl is required."; exit 1; }
 command -v yq >/dev/null 2>&1 || { echo "Error: yq is required."; exit 1; }
-command -v openssl >/dev/null 2>&1 || { echo "Error: openssl is required."; exit 1; }
 [[ -f "$REGISTRY_FILE" ]] || { echo "Error: required file missing: $REGISTRY_FILE"; exit 1; }
-
-PREFERRED_KUBECONFIG="$HOME/.kube/config_kind"
-FALLBACK_KUBECONFIG="$HOME/.kube/config"
-if [[ -f "$PREFERRED_KUBECONFIG" ]] && kubectl --kubeconfig "$PREFERRED_KUBECONFIG" config current-context >/dev/null 2>&1; then
-  export KUBECONFIG="$PREFERRED_KUBECONFIG"
-elif [[ -f "$FALLBACK_KUBECONFIG" ]] && kubectl --kubeconfig "$FALLBACK_KUBECONFIG" config current-context >/dev/null 2>&1; then
-  export KUBECONFIG="$FALLBACK_KUBECONFIG"
-else
-  echo "Error: no valid kubeconfig with a current context was found."; exit 1
-fi
-
-kubectl cluster-info >/dev/null 2>&1 || { echo "Error: cluster unreachable (KUBECONFIG=$KUBECONFIG)"; exit 1; }
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+source "$REPO_ROOT/scripts/lib/settings.sh"
+# shellcheck source=SCRIPTDIR/../lib/model-keys.sh
+source "$REPO_ROOT/scripts/lib/model-keys.sh"
+# shellcheck source=SCRIPTDIR/seed-namespace.sh
+source "$SCRIPT_DIR/seed-namespace.sh"
+use_seed_cluster
 
 # The namespace is a GitOps prereq (kagent ApplicationSet, sync-wave "-3"), NOT
 # created here. Wait for Argo CD to create it before seeding the vault Secret.
 # Wait for the namespace, then restore its saved local vaults (seed-namespace.sh).
-# shellcheck source=scripts/bootstrap/seed-namespace.sh
-source "$(dirname "${BASH_SOURCE[0]}")/seed-namespace.sh"
 wait_for_seed_namespace "$NAMESPACE" kagent "$ENVIRONMENT"
 
 # kagent-local-vault is the local mock "vault" ESO reads; it holds the true
 # out-of-band secrets Argo CD can't put in Git. Ensure it exists, then seed keys
 # idempotently (merge, never clobber).
-kubectl -n "$NAMESPACE" get secret kagent-local-vault >/dev/null 2>&1 \
-  || kubectl -n "$NAMESPACE" create secret generic kagent-local-vault >/dev/null
+ensure_vault "$NAMESPACE" kagent-local-vault
 
 # Generate the OIDC client/cookie secrets ONCE and keep them on re-run, so the
 # kagent KeycloakOIDCClient and oauth2-proxy always resolve to matching values.
-seed_if_absent() {
-  grep -q . <<<"$(kubectl -n "$NAMESPACE" get secret kagent-local-vault -o "jsonpath={.data.$1}" 2>/dev/null)" \
-    || kubectl -n "$NAMESPACE" patch secret kagent-local-vault --type merge -p "{\"stringData\":{\"$1\":\"$2\"}}" >/dev/null
-}
+seed_if_absent() { seed_vault_key "$NAMESPACE" kagent-local-vault "$1" "$2"; }
 
-if [[ -n "${OPENAI_API_KEY:-}" ]]; then
-  echo "==> Seeding OPENAI_API_KEY in kagent-local-vault..."
-  kubectl -n "$NAMESPACE" patch secret kagent-local-vault --type merge \
-    -p "{\"stringData\":{\"OPENAI_API_KEY\":\"$OPENAI_API_KEY\"}}" >/dev/null
-else
-  # A placeholder keeps the OpenAI ExternalSecrets (kagent, agentgateway LLM
-  # egress) syncing, so the kagent tier still starts; OpenAI calls fail until a
-  # real key is seeded. seed_if_absent never replaces a key restored from a
-  # saved local vault.
-  echo "==> OPENAI_API_KEY is not set; seeding a placeholder (OpenAI models stay unavailable until you"
-  echo "    export OPENAI_API_KEY and re-run this script)."
-  seed_if_absent OPENAI_API_KEY "unset-export-OPENAI_API_KEY-and-rerun-deploy-kagent"
+PLACEHOLDER="unset-export-OPENAI_API_KEY-and-rerun-deploy-kagent"
+for key in ANTHROPIC_API_KEY OPENAI_API_KEY; do
+  [[ -n "${!key:-}" ]] || continue
+  echo "==> Seeding $key in kagent-local-vault..."
+  replace_vault_key "$NAMESPACE" kagent-local-vault "$key" "${!key}"
+done
+# A placeholder keeps the OpenAI ExternalSecrets (kagent, agentgateway LLM
+# egress) syncing, so the kagent tier still starts. It never replaces a key that is there
+# or was restored from a saved local vault. The ExternalSecret of the Claude key needs none.
+seed_if_absent OPENAI_API_KEY "$PLACEHOLDER"
+missing=()
+for key in ANTHROPIC_API_KEY OPENAI_API_KEY; do
+  case "$(kubectl -n "$NAMESPACE" get secret kagent-local-vault -o "jsonpath={.data.$key}" | base64 -d)" in
+    "" | "$PLACEHOLDER") missing+=("$key") ;;
+  esac
+done
+if [[ ${#missing[@]} -gt 0 ]]; then
+  without_model_keys "${missing[@]}"
+  echo "  To add a key: export it and run this script again."
 fi
 
 echo "==> Ensuring kagent OIDC client/cookie secrets (generated once)..."
@@ -90,6 +87,11 @@ seed_if_absent kagent-oidc-cookie-secret "$(openssl rand -hex 16)"
 echo "==> Ensuring kagent database login passwords (generated once)..."
 seed_if_absent kagent-db-owner-password "$(openssl rand -hex 32)"
 seed_if_absent kagent-db-readwrite-password "$(openssl rand -hex 32)"
+
+# The ExternalSecrets read the vault every 15 minutes. Now, if they are there already:
+for secret in kagent-anthropic kagent-openai; do
+  kubectl -n "$NAMESPACE" annotate externalsecret "$secret" force-sync="$(date +%s)" --overwrite >/dev/null 2>&1 || true
+done
 
 echo "Done. kagent-local-vault seeded; Argo CD manages kagent (namespace/RBAC are GitOps prereqs; image pull auth is node-level)."
 echo "Install/observe: scripts/bootstrap/deploy-argo-cd.sh $ENVIRONMENT"

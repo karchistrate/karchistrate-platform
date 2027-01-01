@@ -10,7 +10,7 @@
 # Env:
 #   SETTINGS_FILE, BOOTSTRAP_VALUES_EXTRA  as for deploy-argo-cd.sh: they decide
 #                    which products are active.
-#   OPENAI_API_KEY   for the kagent seeder (scripts/bootstrap/deploy-kagent.sh).
+#   ANTHROPIC_API_KEY, OPENAI_API_KEY   for the kagent seeder (scripts/bootstrap/deploy-kagent.sh); each is optional.
 #   KIND_PUBLIC_TLS, CLOUDFLARE_API_TOKEN  for the cert-manager seeder (kind): public
 #                    gateway certificate (scripts/bootstrap/deploy-cert-manager.sh).
 #   SEED_NAMESPACE_TIMEOUT  seconds each seeder waits for its namespace

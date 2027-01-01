@@ -13,8 +13,8 @@ Quick reference:
   oauth2-proxy, kagent-tools, CNPG `kagent-db` + the `kagent-db-setup` hook Job.
 - `kagent`: Harness `kagent`, WorkerPool `kagent-default` (worker pods),
   ModelConfig, RemoteMCPServers, prompts, tier-owned Agents.
-- Seed the local vault (OpenAI key, OIDC client/cookie secrets, DB login
-  passwords): `OPENAI_API_KEY=... scripts/bootstrap/deploy-kagent.sh kind`
+- Seed the local vault (the models' API keys, OIDC client/cookie secrets, DB login
+  passwords): `ANTHROPIC_API_KEY=... OPENAI_API_KEY=... scripts/bootstrap/deploy-kagent.sh kind`
   (run automatically by `scripts/bootstrap/seed-secrets.sh`).
 - UI: `https://kagent.kind.karchistrate.test` (the default domain).
 

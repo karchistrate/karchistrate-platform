@@ -21,7 +21,8 @@
 #                       repository (QUICKSTART.md). A file that is named but missing is an error
 #   ARGOCD_REPO_TOKEN   read token, only for a private fork
 #   GHCR_USER/GHCR_TOKEN  read credentials, only for private images
-#   OPENAI_API_KEY      optional: enables kagent's OpenAI models
+#   ANTHROPIC_API_KEY   optional: Claude, the default model of the agents
+#   OPENAI_API_KEY      optional: OpenAI, for agents that choose it, OpenSearch's RAG and agentgateway's LLM route
 #   ARGOCD_TARGET_REVISION  deploy a pushed branch instead of main
 #   QUICKSTART_WAIT     seconds to wait for all apps to be Healthy [3600]
 #   QUICKSTART_FORCE=1  skip the Docker memory check
@@ -33,6 +34,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # shellcheck source=SCRIPTDIR/lib-hosts.sh
 source "$SCRIPT_DIR/lib-hosts.sh"
+# shellcheck source=SCRIPTDIR/../../scripts/lib/model-keys.sh
+source "$REPO_ROOT/scripts/lib/model-keys.sh"
 
 CLUSTER_NAME="$(setting namePrefix)"
 KIND_KUBECONFIG="$HOME/.kube/config_kind"
@@ -45,7 +48,7 @@ LOCAL_MOUNT="$REPO_ROOT/local_mount"
 LOGIN_USER="platform-admin"
 
 die() { echo "Error: $*" >&2; exit 1; }
-usage() { sed -n '3,28p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '3,29p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 # --- Products ----------------------------------------------------------------
 # One ApplicationSet each (infrastructure/environments/kind/appsets/), which also says what it needs.
@@ -213,7 +216,12 @@ check_tokens() {
         fi
     fi
     [[ -n "${GHCR_TOKEN:-}${GITHUB_TOKEN:-}" ]] || echo "No GHCR_TOKEN: images are pulled anonymously. They are public."
-    [[ -n "${OPENAI_API_KEY:-}" ]] || echo "No OPENAI_API_KEY: kagent's OpenAI models stay unavailable (seed later: scripts/bootstrap/deploy-kagent.sh)."
+    local key missing=()
+    for key in ANTHROPIC_API_KEY OPENAI_API_KEY; do [[ -n "${!key:-}" ]] || missing+=("$key"); done
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        without_model_keys "${missing[@]}" || exit 1
+        echo "  To add a key later: export it and run scripts/bootstrap/deploy-kagent.sh."
+    fi
     [[ "${KIND_PUBLIC_TLS:-0}" != 1 ]] || echo "KIND_PUBLIC_TLS=1: the gateway gets a Let's Encrypt certificate, and *.$KIND_DOMAIN a DNS record in Cloudflare."
 }
 

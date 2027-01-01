@@ -201,9 +201,10 @@ def external_secrets(objects):
             if item["kind"] != "ExternalSecret":
                 continue
             refs = [entry["remoteRef"] for entry in item["spec"].get("data") or [] if "remoteRef" in entry]
+            refs += [entry["extract"] for entry in item["spec"].get("dataFrom") or [] if "extract" in entry]
             missing = sorted({key for ref in refs for key in defaults if key not in ref})
             if missing:
-                print(f"  DEFAULTS {item['_app']} ExternalSecret/{item['metadata']['name']}: each remoteRef needs "
+                print(f"  DEFAULTS {item['_app']} ExternalSecret/{item['metadata']['name']}: each remoteRef and extract needs "
                       + ", ".join(f"{key}: {defaults[key]}" for key in missing))
                 bad += 1
     return bad

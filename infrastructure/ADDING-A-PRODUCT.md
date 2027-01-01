@@ -1453,7 +1453,7 @@ Script folders (by purpose):
   `<env>-applicationsets`), then runs `seed-secrets.sh`, which only seeds what
   Git doesn't have. It can also run on its own.
   `deploy-{kafka,kagent,opensearch}.sh` are slim **secret-seeders** for TRUE out-of-band
-  items only (generated passwords, the OPENAI vault key) — namespaces + RBAC are GitOps
+  items only (generated passwords, the API keys of the models) — namespaces + RBAC are GitOps
   prereqs and registry auth is node-level, so there are no pull-secret seeders.
   `deploy-kind.sh` runs `deploy-argo-cd.sh` after the cluster.
   `sync-keycloak-realm.sh <env>` reconciles realm roles/groups/scope mappings (and

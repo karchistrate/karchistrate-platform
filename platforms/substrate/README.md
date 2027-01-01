@@ -297,7 +297,7 @@ Substrate's own policies are authoritative. This platform never widens them:
   | Grant | Why | Agents |
   | --- | --- | --- |
   | kagent controller (runtime API) | runtime control plane, kagent-runtime Actor JWT | every agent (built in) |
-  | `https://api.openai.com:443` | its `ModelConfig` (API key injected by the gateway) | every agent on `default-model-config` |
+  | `https://api.anthropic.com:443`, or `https://api.openai.com:443` | its `ModelConfig` (API key injected by the gateway) | every agent, for the provider of its `ModelConfig` |
   | `http://agentgateway.agentgateway.svc.cluster.local:8080` | its `RemoteMCPServer`s (Actor JWT injected) | `opensearch-rag-agent` |
 
   Each rule is an exact scheme, host and port: no wildcards, no other ports,

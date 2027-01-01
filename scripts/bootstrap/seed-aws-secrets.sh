@@ -12,7 +12,8 @@
 #   * A key that exists is never changed. Run it again after adding a product.
 #   * Passwords and client secrets are generated. No value is printed, written to a file, or put on a command
 #     line, where other processes could see it.
-#   * Your OpenAI API key is asked for. What you type isn't shown.
+#   * Your API keys of OpenAI and Claude are asked for. What you type isn't shown. The Claude key is optional if the
+#     setting models.default is openai. OpenAI's is always needed: OpenSearch and agentgateway use it too.
 #
 # It needs no cluster. AWS charges $0.40 a month for each secret, one per product (list price). They stay after
 # scripts/aws/down.sh; down.sh --delete-secrets deletes them.
@@ -38,7 +39,8 @@ kind_of() {
     keycloak/db-superuser-username) echo "fixed postgres" ;;
     keycloak/admin-username) echo "fixed admin" ;;
     keycloak/operator-client-id) echo "fixed keycloak-operator" ;;
-    kagent/OPENAI_API_KEY) echo openai ;;
+    kagent/OPENAI_API_KEY) echo "ask OpenAI" ;;
+    kagent/ANTHROPIC_API_KEY) echo "ask Claude" ;;
     */*cookie-secret) echo "random 16" ;; # oauth2-proxy takes 16, 24 or 32 characters
     keycloak/db-password | keycloak/db-superuser-password | keycloak/admin-password | keycloak/operator-client-secret | \
       keycloak/argocd-oidc-client-secret | kagent/oidc-client-secret | agentgateway/client-secret | \
@@ -46,22 +48,27 @@ kind_of() {
   esac
 }
 
-# ask_openai_key: sets VALUE. Not from the environment, so that no key gets used by accident.
-ask_openai_key() {
-  local code
+# ask_key <OpenAI|Claude>: sets VALUE. Not from the environment, so that no key gets used by accident.
+ask_key() {
+  local code url header
+  case "$1" in
+    OpenAI) url=https://api.openai.com/v1/models header="Authorization: Bearer %s" ;;
+    Claude) url=https://api.anthropic.com/v1/models header="x-api-key: %s" ;;
+  esac
   VALUE=""
   { exec 3<>/dev/tty; } 2>/dev/null || return 1
   while :; do
-    read -rs -u 3 -p "Your OpenAI API key (not shown): " VALUE; echo >&3
+    read -rs -u 3 -p "Your $1 API key (not shown): " VALUE; echo >&3
     VALUE="${VALUE//[[:space:]]/}"
     [[ -n "$VALUE" ]] || { exec 3>&-; return 1; }
     # Listing the models is free.
-    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -H @<(printf 'Authorization: Bearer %s' "$VALUE") \
-      https://api.openai.com/v1/models)" || code=000
+    # shellcheck disable=SC2059
+    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -H @<(printf "$header" "$VALUE") \
+      -H "anthropic-version: 2023-06-01" "$url")" || code=000
     case "$code" in
-      200) echo "OpenAI accepts it." >&3; break ;;
-      401) echo "OpenAI doesn't accept this key. Try again, or press Enter to stop." >&3 ;;
-      *) echo "Couldn't check it with OpenAI (HTTP $code). It is stored as you typed it." >&3; break ;;
+      200) echo "$1 accepts it." >&3; break ;;
+      401) echo "$1 doesn't accept this key. Try again, or press Enter to stop." >&3 ;;
+      *) echo "Couldn't check it with $1 (HTTP $code). It is stored as you typed it." >&3; break ;;
     esac
   done
   exec 3>&-
@@ -75,6 +82,12 @@ fi
 "$ROOT/scripts/staging/render-apps.sh" "$ENVIRONMENT" "$TMP/render" "$TMP/issuer.json" >/dev/null
 NEEDED="$(cat "$TMP"/render/manifests/*.json | jq -r 'select(.kind == "ExternalSecret" and .spec.secretStoreRef.name == "aws-secrets-manager")
   | .spec.data[]?.remoteRef | "\(.key) \(.property)"' | sort -u)"
+# These keep an ExternalSecret healthy when they are missing. So only the setting says whether one is needed.
+OPTIONAL="$(cat "$TMP"/render/manifests/*.json | jq -r 'select(.kind == "ExternalSecret")
+  | (.metadata.annotations["platform.karchistrate.dev/optional-keys"] // empty) as $keys | .spec.dataFrom[0].extract.key as $secret
+  | $keys | split(",")[] | "\($secret) \(.)"' | sort -u)"
+NEEDED="$(printf '%s\n' "$NEEDED" "$OPTIONAL" | grep . | sort -u || true)"
+[[ "$(setting models.default)" != anthropic ]] || OPTIONAL=""
 [[ -n "$NEEDED" ]] || die "no product reads a secret. Are there products in $SETTINGS_FILE?"
 unknown=""
 while read -r secret key; do
@@ -98,12 +111,17 @@ for secret in $(cut -d' ' -f1 <<<"$NEEDED" | uniq); do
   changed=""
   for key in $(awk -v s="$secret" '$1 == s { print $2 }' <<<"$NEEDED"); do
     if jq -e --arg key "$key" '(.[$key] // "") != ""' >/dev/null <<<"$document"; then echo "  kept       $key"; continue; fi
+    if grep -qxF "$secret $key" <<<"$OPTIONAL"; then optional=1; else optional=""; fi
+    if [[ -n "$CHECK" && -n "$optional" ]]; then echo "  not set    $key (optional)"; continue; fi
     if [[ -n "$CHECK" ]]; then echo "  MISSING    $key"; MISSING=1; continue; fi
+    [[ -z "$optional" ]] || echo "  $key is optional. Press Enter to leave it out."
     read -r kind argument <<<"$(kind_of "${secret#"$NAME/"}/$key")"
     case "$kind" in
       fixed) VALUE="$argument" ;;
       random) VALUE="$(openssl rand -hex "$argument")" ;;
-      openai) ask_openai_key || { echo "  MISSING    $key: run this script in a terminal and type it there"; MISSING=1; continue; } ;;
+      ask) ask_key "$argument" || {
+        if [[ -n "$optional" ]]; then echo "  not set    $key (optional)"; continue; fi
+        echo "  MISSING    $key: run this script in a terminal and type it there"; MISSING=1; continue; } ;;
     esac
     document="$(jq -c --arg key "$key" --rawfile value <(printf '%s' "$VALUE") '.[$key] = $value' <<<"$document")"
     VALUE="" changed=1

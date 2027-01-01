@@ -36,6 +36,9 @@ echo '{domain: lab.example.test}' >"$TMP/level.yaml"
 echo '# nothing yet' >"$TMP/empty.yaml"
 echo '{applicationSets: {products: [kagent]}}' >"$TMP/list.yaml"
 echo '{applicationSets: {products: [kafka, polaris]}}' >"$TMP/list2.yaml"
+echo '{global: {settings: {models: {default: openai}}}}' >"$TMP/openai.yaml"
+echo '{global: {settings: {models: {openia: gpt-5.5}}}}' >"$TMP/unknown-model.yaml"
+echo '{applicationSets: {product: [kagent]}}' >"$TMP/unknown-list.yaml"
 yq '.global.settings.domain = "full.example.test"' <<<"$defaults" >"$TMP/complete.yaml"
 
 others() { kind "$TMP/domain.yaml" settings | without_domain; }
@@ -47,11 +50,19 @@ expect "a complete file works" "$(json "$TMP/complete.yaml")" all "$TMP/complete
 expect "a file with only comments changes nothing" "$(json <<<"$defaults")" all "$TMP/empty.yaml"
 refuses "an unknown setting" "global.settings.domian" kind "$TMP/unknown.yaml" setting domain
 refuses "a setting on the wrong level" "doesn't exist: domain" kind "$TMP/level.yaml" setting domain
+refuses "an unknown setting below models" "global.settings.models.openia" kind "$TMP/unknown-model.yaml" setting domain
+refuses "an unknown key of applicationSets" "applicationSets.product" kind "$TMP/unknown-list.yaml" setting domain
 refuses "a file that isn't there" "there is no file" kind "$TMP/missing.yaml" setting domain
 refuses "dev takes no missing setting from its template" "no global.settings.namePrefix" dev "$TMP/domain.yaml" setting namePrefix
 refuses "dev without the AWS account" "no global.settings.aws.accountId" dev "$TMP/domain.yaml" setting aws.accountId
 expect "dev takes what its file has" lab.example.test dev "$TMP/domain.yaml" setting domain
 refuses "dev with a file that isn't there" "there is no file" dev "$TMP/missing.yaml" setting domain
+
+models="$ROOT/infrastructure/environments/values.yaml"
+expect "a file without models has the public defaults" "$(yq .settings.models.default "$models")" kind "$TMP/domain.yaml" setting models.default
+expect "dev has them too" "$(yq .settings.models.anthropic "$models")" dev "$TMP/domain.yaml" setting models.anthropic
+expect "another default provider" openai kind "$TMP/openai.yaml" setting models.default
+expect "and every model stays" "$(yq .settings.models.openai "$models")" kind "$TMP/openai.yaml" setting models.openai
 
 # A list replaces the default list. The defaults have none today, so this test has a default file of its own.
 copy="$TMP/repo"; mkdir -p "$copy/scripts/lib" "$copy/infrastructure/environments/kind"

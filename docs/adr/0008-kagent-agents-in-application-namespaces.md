@@ -51,7 +51,9 @@ tenant grants:
    (once; its only source is this repo).
 2. **Shared models live in `kagent`.** A platform ModelConfig `kagent/shared-openai` (the existing `kagent-openai`
    key, `allowedNamespaces.from: All`) is referenced as `{name: shared-openai, namespace: kagent}`. `All` is bounded
-   by the watch list. The key never leaves `kagent`, and Phase 3 replaces this with agentgateway-routed models.
+   by the watch list. Since step 1.2e there are also `kagent/shared-anthropic` and `kagent/shared-default`, which has the provider of the setting `models.default`
+   ([ADR 0013](0013-installation-settings-and-product-dependencies.md), decision 11). Agents use `shared-default` unless they need a particular provider.
+   The key never leaves `kagent`, and Phase 3 replaces this with agentgateway-routed models.
 3. **The application owns its runtime.** The Harness (snapshot location `gs://ate-snapshots/<namespace>/`),
    WorkerPool, worker ServiceAccount, Agents and any local ModelConfigs are synced by the application's own Argo CD
    Application. The `examples` AppProject whitelist gains `api.kagent.dev/Harness` and `ate.dev/WorkerPool`. Worker
@@ -82,7 +84,7 @@ tenant grants:
   watch list, Substrate grant) until 1.4b. A missing namespace fails the kagent tier's sync, so the namespace and
   the watch entry ship in one change.
 * The kagent tier has a sync-order dependency: namespaces before the chart. The prereq wave already provides it.
-* Every agent namespace may use the shared OpenAI key. Budgets per actor come with agentgateway (Phase 3).
+* Every agent namespace may use the shared keys of the model providers. Budgets per actor come with agentgateway (Phase 3).
 * The chart also renders `kagent-tools-cluster-admin-role` (all verbs on namespaced kinds) into every watched
   namespace, as it already does in `kagent`, so the bundled tools MCP server can act inside agent namespaces.
 * kagent 1.0's user authorizer is `NoopAuthorizer`: any SSO user with `kagent-user` can invoke any Agent in any

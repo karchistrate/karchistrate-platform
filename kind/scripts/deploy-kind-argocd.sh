@@ -45,6 +45,7 @@ check_token GHCR_TOKEN "${GHCR_TOKEN:-}" '^[A-Za-z0-9_]{36,}$'
 check_token GITHUB_TOKEN "${GITHUB_TOKEN:-}" '^[A-Za-z0-9_]{36,}$'
 check_token ARGOCD_REPO_TOKEN "${ARGOCD_REPO_TOKEN:-}" '^[A-Za-z0-9_]{36,}$'
 check_token OPENAI_API_KEY "${OPENAI_API_KEY:-}" '^[A-Za-z0-9_-]{20,}$'
+check_token ANTHROPIC_API_KEY "${ANTHROPIC_API_KEY:-}" '^[A-Za-z0-9_-]{20,}$'
 
 # sed in-place flags differ between BSD (macOS) and GNU (Linux)
 if [[ "$OSTYPE" == "darwin"* ]]; then
@@ -296,7 +297,7 @@ listen_on 127.0.0.1
 # out-of-band items are TRUE secrets / host config, and deploy-argo-cd.sh
 # auto-seeds them from your LOCAL env for whichever products have an
 # ApplicationSet in environments/kind/appsets/ (no manual step):
-#   * OPENAI_API_KEY vault (kagent)  -> from $OPENAI_API_KEY
+#   * model keys vault (kagent)  -> from $ANTHROPIC_API_KEY and $OPENAI_API_KEY
 # The gateway hostnames' /etc/hosts block is separate: kind/scripts/quickstart.sh
 # hosts (or use-cluster.sh local). A domain with DNS of its own doesn't need it.
 # Only the postgres vault secret must be filled by hand / a real vault.

@@ -39,6 +39,11 @@
       "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$",
       "maxLength": 200
     },
+    "model": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$",
+      "maxLength": 100
+    },
     "settings": {
       "description": "The settings of one installation (docs/adr/0013). infrastructure/environments/<env>/settings.yaml, or a file outside of the repo.",
       "type": "object",
@@ -69,6 +74,20 @@
           "description": "The branch, tag or commit that Argo CD deploys.",
           "type": "string",
           "minLength": 1
+        },
+        "models": {
+          "description": "The AI models. What is missing has the default of infrastructure/environments/values.yaml.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "default": {
+              "description": "The provider of the agents that don't name one.",
+              "type": "string", "enum": ["anthropic", "openai"]
+            },
+            "anthropic": { "description": "The Claude model of agents.", "$ref": "#/definitions/model" },
+            "openai": { "description": "The OpenAI model of agents.", "$ref": "#/definitions/model" },
+            "openaiChat": { "description": "The OpenAI model that OpenSearch uses for chat.", "$ref": "#/definitions/model" }
+          }
         },
         "aws": {
           "description": "EKS only.",

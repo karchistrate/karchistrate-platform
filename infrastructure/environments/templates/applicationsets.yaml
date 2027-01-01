@@ -13,6 +13,10 @@ components.<Application>: kustomize components that are switched on at runtime (
 */ -}}
 {{- if .Values.environment }}
 {{- $environment := .Values.environment }}
+{{- /* Each provider has a file modelconfig-default-<provider>.yaml. Another name would match none, and delete the default. */}}
+{{- if not (has .Values.settings.models.default (list "anthropic" "openai")) }}
+{{-   fail (printf "settings.models.default is anthropic or openai, not %v" .Values.settings.models.default) }}
+{{- end }}
 {{- $sets := dict }}
 {{- range $path, $_ := .Files.Glob (printf "%s/appsets/*.yaml" $environment) }}
 {{-   $set := include "fill" (dict "root" $ "path" $path) | fromYaml }}

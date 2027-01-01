@@ -71,7 +71,7 @@ Keycloak is, so it uses no scoped tenant project).
      │ kagent-tools (MCP server)    │ │  │ WorkerPool `kagent-default` ─────┼──▶│ ate-controller, atelet    │
      │ CNPG `kagent-db` (2 replicas)│ │  │   worker pods = actor sandboxes  │   │ pod-cert signer, IdP      │
      │  logins via db-setup Job     │ │  │ ModelConfig, RemoteMCPServers    │   └──────────────────────────┘
-     │ HTTPRoute kagent.kind.karchistrate.test       │ └─▶│ builtin-prompts, kagent-openai   │          ▲ mTLS (SPIFFE)
+     │ HTTPRoute kagent.kind.karchistrate.test       │ └─▶│ builtin-prompts, model API keys  │          ▲ mTLS (SPIFFE)
      └──────────────────────────────┘    └─────────────────────────────────┘          │
               └───────────────── substrate API (actor templates, actors, ingress) ─────┘
 ```
@@ -111,11 +111,10 @@ The user-facing agent surface:
 - **Agents** — none are built in any more (1.0 removed the bundled agent
   charts). Tiers ship their own, e.g. the opensearch tier's
   `opensearch-rag-agent` ([kagent-rag.yaml](../../infrastructure/environments/kind/opensearch/manifests/kagent-rag.yaml)).
-- **ModelConfig `default-model-config`** (OpenAI `gpt-5.5`, `kagent-openai`
-  Secret), **RemoteMCPServers** (`kagent-tool-server`, `kagent-api`, tier-owned
-  ones), the **builtin-prompts** ConfigMap and the `kagent-openai` ExternalSecret.
-- **ModelConfig `shared-openai`** — the same key and model with
-  `allowedNamespaces.from: All`, for Agents in agent namespaces (§3).
+- **ModelConfigs** ([models](#models)): `default-model-config` for Agents in `kagent`, and `shared-default`, `shared-anthropic` and
+  `shared-openai` with `allowedNamespaces.from: All`, for Agents in agent namespaces (§3).
+- **RemoteMCPServers** (`kagent-tool-server`, `kagent-api`, tier-owned ones), the **builtin-prompts** ConfigMap, and the ExternalSecrets
+  `kagent-anthropic` and `kagent-openai`.
 
 ### 3. Agent namespaces — application-owned runtime ([ADR 0008](../../docs/adr/0008-kagent-agents-in-application-namespaces.md))
 
@@ -132,7 +131,7 @@ in one PR (a missing namespace fails the controller sync):
 3. a Substrate grant `{atespace: <ns>, allowedNamespaces: [kagent]}` in
    [substrate-values.yaml](../../infrastructure/environments/kind/substrate/substrate-values.yaml)
    `credentialProvider.namespacePolicies`, so the egress gateway injects the
-   shared OpenAI key.
+   shared API key of the model.
 
 If the application puts its own MCP server behind agentgateway for its agents
 (actor JWTs, next sections), label the namespace
@@ -165,7 +164,7 @@ The **application** then owns everything inside the namespace and syncs it
 with its own Argo CD Application: a `Harness` (snapshot location
 `gs://ate-snapshots/<ns>/`), a `WorkerPool` with its worker ServiceAccount and
 the `kagent.dev/worker-pool-name/-namespace` labels, and its Agents, which
-reference `modelConfig: {name: shared-openai, namespace: kagent}`. Teardown
+reference `modelConfig: {name: shared-default, namespace: kagent}` ([models](#models)). Teardown
 deletes the application's kagent sessions first (`SessionService.DeleteSession`
 as their owner; for a Keycloak user,
 [`scripts/kagent/sessions-as.sh`](../../scripts/kagent/sessions-as.sh)
@@ -194,7 +193,7 @@ Consequences to know:
   namespace. Restricting that is Pattern B below. A machine that should start
   one Agent gets its own route instead of `kagent-user`
   ([below](#machine-callers-one-agent-one-client)).
-- Every agent namespace shares the one OpenAI key; per-actor budgets come with
+- Every agent namespace shares the one key of each model provider; per-actor budgets come with
   agentgateway-routed models (Phase 3).
 
 ### The namespace-split refinement (a deliberate divergence)
@@ -540,7 +539,7 @@ the `kagent` and `kagent-system` namespaces are whitelisted in
 -2  prereq (namespaces kagent-system + kagent, Argo CD controller RBAC)   [kagent-system]
  0  CRDs (kagent-crds chart, api.kagent.dev/v1alpha3)                    [kagent-system]
  0  storage (kagent-db local PVs)                                         [kagent]
- 0  secrets (OpenAI key, oauth2 SSO, DB logins — ESO)                     [kagent + kagent-system]
+ 0  secrets (model API keys, oauth2 SSO, DB logins — ESO)                 [kagent + kagent-system]
  0  modelconfig, builtin-prompts, keycloak-client                         [kagent / keycloak]
  1  database (CNPG Cluster kagent-db, 2 replicas)                         [kagent-system]
  2  db-setup (Sync-hook Job: owner/readwrite logins, roles, schema)       [kagent-system]
@@ -609,16 +608,41 @@ Add a hosts entry:
 
 - kagent UI: `https://kagent.kind.karchistrate.test` — log in via Keycloak (`platform` realm).
 
-The OpenAI key is the one **out-of-band** secret Argo CD can't hold in Git. Export
-it before bootstrap so the seeder script populates the local backing vault:
+### Models
+
+Which provider and models the agents use is a setting ([ADR 0013](../../docs/adr/0013-installation-settings-and-product-dependencies.md), decision 11).
+The defaults are in [`infrastructure/environments/values.yaml`](../../infrastructure/environments/values.yaml): Claude, with `claude-opus-5-6`.
+
+- **`default-model-config` and `shared-default`** have the provider of `models.default`. An Agent in `kagent` uses the first, and one in another namespace
+  the second. Use them unless the agent needs one particular provider.
+- **`shared-anthropic` and `shared-openai`** always have theirs.
+
+To change the provider, write it into your settings file and run `deploy-argo-cd.sh`. New conversations of the agents that follow the
+default use the other model. A conversation that exists keeps the one that it began with:
+
+```yaml
+global: {settings: {models: {default: openai}}}
+```
+
+Claude has prompt caching and `maxTokens: 32000`, because its thinking counts too. Three limits of kagent 1.0.0 with Claude:
+
+- It doesn't send Claude's thinking back after a tool call. The API accepts that with `claude-opus-5-6`, but the model loses its thoughts between the calls of
+  a turn (kagent-dev/kagent#4111).
+- It reports an answer that was cut off at `maxTokens` as complete (kagent-dev/kagent#2895).
+- Anthropic's safeguards can refuse a request, for example a command that searches for credentials (`stop_reason: refusal`). kagent doesn't know this
+  reason: the turn is `COMPLETED`, with an empty answer and no error.
+
+The API keys are **out-of-band** secrets that Argo CD can't hold in Git. Export
+them before bootstrap so the seeder script populates the local backing vault. Each is optional, and the script says what doesn't work without it:
 
 ```bash
+export ANTHROPIC_API_KEY=sk-ant-...
 export OPENAI_API_KEY=sk-...
 scripts/bootstrap/deploy-kagent.sh kind   # seeds kagent-local-vault (optional; deploy-argo-cd.sh also does this)
 ```
 
-The wave-0 `kagent-openai` ExternalSecret then materialises the Secret for the
-controller and Agent workloads.
+The wave-0 ExternalSecrets `kagent-anthropic` and `kagent-openai` then materialise the Secrets for the
+controller and Agent workloads. Without a key, kagent starts all the same: the Secret has a placeholder, and only the calls to that provider fail.
 
 ---
 
@@ -636,8 +660,9 @@ infrastructure/
 │   └── manifests/
 │       ├── prereq/namespaces.yaml                        # wave -3: kagent-system + kagent
 │       ├── prereq/argocd-rbac.yaml                       # wave -2: controller RBAC per ns
-│       ├── external-secrets.yaml                         # ESO SecretStore + kagent-openai
-│       ├── modelconfig.yaml                              # OpenAI ModelConfig CR
+│       ├── external-secrets.yaml                         # ESO SecretStore + the models' API keys
+│       ├── modelconfig.yaml                              # ModelConfigs shared-anthropic, shared-openai
+│       ├── modelconfig-default-<provider>.yaml           # default-model-config, shared-default: one file is deployed
 │       ├── builtin-prompts.yaml                          # prompts ConfigMap
 │       ├── db-setup/                                     # overlay: DB identities Sync-hook Job
 │       ├── runtime/                                      # Harness + substrate WorkerPool
@@ -648,7 +673,7 @@ infrastructure/
 ├── products/kagent/db-setup/                             # Job + vendored upstream setup.sql
 ├── environments/kind/appsets/kind-kagent.yaml    # the kagent tier
 └── environments/kind/keycloak/manifests/realm-import.yaml # argocd OIDC client (kagent owns its own, see kagent manifests)
-scripts/bootstrap/deploy-kagent.sh                        # standalone vault seeder (OpenAI key, OIDC, DB passwords)
+scripts/bootstrap/deploy-kagent.sh                        # standalone vault seeder (model API keys, OIDC, DB passwords)
 ```
 
 ## Deploy
@@ -657,7 +682,7 @@ kagent ships with the environment's normal bootstrap. For kagent and only what i
 needs: `kind/scripts/quickstart.sh up kagent`.
 
 ```bash
-export OPENAI_API_KEY=sk-...
+export ANTHROPIC_API_KEY=sk-ant-... OPENAI_API_KEY=sk-...   # each is optional
 scripts/bootstrap/deploy-argo-cd.sh kind    # one-time; then GitOps takes over
 ```
 
@@ -690,7 +715,7 @@ kubectl -n kagent get agents.api.kagent.dev,harnesses,workerpools,remotemcpserve
 - **Namespace moves:** if the DB or oauth2-proxy previously synced into `kagent`,
   delete the stale objects there (`kubectl delete cluster kagent-db -n kagent`)
   so Argo CD doesn't leave orphaned PVCs/pods behind.
-- **Secrets are generated** per kind cluster (`kagent-local-vault`). In dev/prod, source the OIDC client/cookie secrets and the OpenAI key from a real
+- **Secrets are generated** per kind cluster (`kagent-local-vault`). In dev/prod, source the OIDC client/cookie secrets and the models' API keys from a real
   vault / `ExternalSecret` rather than inline in Git.
 - **Upgrade order:** upgrade the substrate tier first (its version-skew policy
   treats kagent as a client), then kagent; bump the harness digests in

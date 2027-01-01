@@ -24,6 +24,8 @@ global:
     # What Argo CD deploys.
     repoURL: https://github.com/karchistrate/karchistrate-platform.git
     revision: main
+    # The AI models have defaults (../values.yaml), the same everywhere. To change one:
+    # models: {default: openai}
     aws:
       accountId: "111122223333"
       region: us-east-1

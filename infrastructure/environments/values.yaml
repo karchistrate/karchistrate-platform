@@ -1,0 +1,21 @@
+# ---------------------------------------------------------------------------
+# Defaults of settings that are the same for every environment: today the AI models.
+#
+# Don't edit this file for your installation. Write what differs into your settings file (SETTINGS_FILE), under
+# global.settings.models, and run deploy-argo-cd.sh. For example, to let the agents use OpenAI:
+#   global: {settings: {models: {default: openai}}}
+#
+# They are the values of this chart, so Helm takes them for whatever the root Application doesn't have: a cluster from
+# before these settings, or a settings file without them, gets them too, also in dev and prod (docs/adr/0013, decision 11).
+# scripts/lib/settings.sh reads them from here. Every key: infrastructure/bootstrap/values.schema.json.
+# ---------------------------------------------------------------------------
+settings:
+  models:
+    # The provider of the ModelConfigs default-model-config and shared-default: anthropic or openai. Its API key has to
+    # be there (scripts/bootstrap/deploy-kagent.sh on kind, seed-aws-secrets.sh on EKS).
+    default: anthropic
+    # The model of each provider, for agents.
+    anthropic: claude-opus-5-6
+    openai: gpt-5.5
+    # OpenSearch's chat model, always from OpenAI. Its embedding model isn't a setting: the index depends on it.
+    openaiChat: gpt-5.4-mini

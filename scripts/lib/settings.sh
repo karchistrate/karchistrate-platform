@@ -5,8 +5,8 @@
 #
 #   settings        all of them, as one YAML document on stdout
 #   setting <key>   one of them: domain, namePrefix, registry, repoURL, revision,
-#                   aws.accountId, aws.region, or the derived registryHost and
-#                   registryPath. An error if it is not set.
+#                   models.default, models.<provider>, aws.accountId, aws.region, or the
+#                   derived registryHost and registryPath. An error if it is not set.
 #   settings_files  the files that they come from, one per line. A later one wins.
 #   eks_cluster     for dev and prod: KUBECONFIG, if it isn't set, becomes the file that scripts/aws/up.sh
 #                   wrote. An error if it is of a kind cluster: ~/.kube/config often is.
@@ -21,6 +21,8 @@
 #               keys that differ. A list in it replaces the default list.
 #   dev, prod   that file is a template with made-up values. SETTINGS_FILE replaces it, so a setting that is
 #               missing there is an error, and never comes from the template.
+# Below both is infrastructure/environments/values.yaml, with the defaults that are the same everywhere: the AI models. They are
+# no property of an installation like its account, so dev and prod get them too.
 # In both, a SETTINGS_FILE that doesn't exist and a key that nobody knows are errors. This is the only place that
 # decides so: every script, and scripts/staging/render-apps.sh, takes the settings from here.
 #
@@ -41,17 +43,20 @@ settings_files() {
   printf '%s\n' "$SETTINGS_FILE"
 }
 
-# _settings_known <file>: an error that names each key of the file that doesn't exist. With defaults below it, a misspelled key
-# would otherwise do nothing. Helm checks the values too, with the same schema (infrastructure/bootstrap/values.schema.json).
+# _settings_known <file>: an error that names each key of the file that doesn't exist, on every level. With defaults below it, a
+# misspelled key would otherwise do nothing. Helm checks the values too, with the same schema (infrastructure/bootstrap/values.schema.json).
 _settings_known() {
   local chart="$_SETTINGS_ROOT/infrastructure/bootstrap" known keys unknown
   [[ -f "$chart/values.schema.json" ]] || return 0 # render-apps.sh of a commit from before the settings
-  known="$(yq -r '.definitions.settings.properties
-    | ((keys | .[] | "global.settings." + .), (.aws.properties | keys | .[] | "global.settings.aws." + .))' "$chart/values.schema.json"
+  # Of the settings every level: whatever is in a `properties` of the schema. A path there has `properties` between its keys.
+  known="$(yq -r '.definitions.settings | .. | select(parent | key == "properties") | path | .[2:] | map(select(. != "properties"))
+      | "global.settings." + join(".")' "$chart/values.schema.json"
+    yq -r '.properties.applicationSets.properties | keys | .[] | "applicationSets." + .' "$chart/values.schema.json"
     yq -r '((keys | .[]), (.global | keys | .[] | "global." + .), "global.settings")' "$chart/values.yaml")" || return 1
   # Written to stand each part being absent, and a file without any content.
   keys="$(yq -r '(. // {}) | ((keys | .[]), ((.global // {}) | keys | .[] | "global." + .),
-    ((.global.settings // {}) | keys | .[] | "global.settings." + .), ((.global.settings.aws // {}) | keys | .[] | "global.settings.aws." + .))' "$1" 2>/dev/null)" \
+      ((.applicationSets // {}) | keys | .[] | "applicationSets." + .))' "$1" 2>/dev/null \
+    && yq -r '(.global.settings // {}) | .. | path | select(length > 2) | join(".")' "$1" 2>/dev/null)" \
     || { echo "Error: $1 isn't a YAML file with settings." >&2; return 1; }
   unknown="$(grep -vxF -e "$known" <<<"$keys" | grep . || true)"
   [[ -n "$unknown" ]] || return 0
@@ -61,12 +66,13 @@ _settings_known() {
 }
 
 settings() {
-  local files file
+  local files file defaults="$_SETTINGS_ROOT/infrastructure/environments/values.yaml"
   local -a list=()
   if [[ -n "${SETTINGS_MERGED:-}" ]]; then cat "$SETTINGS_MERGED"; return; fi
   files="$(settings_files)" || return 1
   while IFS= read -r file; do _settings_known "$file" || return 1; list+=("$file"); done <<<"$files"
-  yq ea '. as $i ireduce ({}; . * ($i // {}))' "${list[@]}"
+  [[ -f "$defaults" ]] || defaults=/dev/null # render-apps.sh of a commit from before them
+  yq ea '. as $i ireduce ({}; . * ($i // {}))' <(yq '{"global": (. // {})}' "$defaults") "${list[@]}"
 }
 
 setting() {
