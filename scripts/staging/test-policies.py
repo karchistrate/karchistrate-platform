@@ -297,6 +297,20 @@ def live(folder):
                 print(f"  warning of the type check: {item['metadata']['name']} {warning['fieldRef']}: {warning['warning'][:600]}")
                 warnings += 1
     time.sleep(5)  # until the API server uses them
+    # A limit on a custom resource counts only after the quota controller has found the CRD, which it looks for every 30 seconds.
+    # Before that, everything of the kind is refused. An old quota is counted again after minutes, a new one at once.
+    quotas = [item for item in items if item["kind"] == "ResourceQuota" and any(name.startswith("count/") for name in item["spec"]["hard"])]
+    for _ in range(30):
+        status = [json.loads(kubectl("-n", item["metadata"]["namespace"], "get", "resourcequota", item["metadata"]["name"], "-o", "json").stdout).get("status", {}) for item in quotas]
+        late = [item for item, found in zip(quotas, status) if set(item["spec"]["hard"]) - set(found.get("used", {}))]
+        if not late:
+            break
+        for item in late:
+            kubectl("-n", item["metadata"]["namespace"], "delete", "resourcequota", item["metadata"]["name"])
+        apply(late, "quotas")
+        time.sleep(4)
+    else:
+        sys.exit("Error: Kubernetes doesn't count the workflows of a gate.")
 
     def attempt(case):
         user, operation = caller(case["as"]), case["operation"]

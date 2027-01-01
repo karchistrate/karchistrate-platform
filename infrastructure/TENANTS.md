@@ -102,7 +102,8 @@ Use a new namespace for it: the rules check requests, not what is there already.
 **A request** is a `Workflow` with the name `<template>-<20 digits of 0-9a-f>`, `spec.workflowTemplateRef.name`, and the parameters. All of them are
 there, as one line of plain text. Take the digits from a hash of the parameters: then the same request can't be made twice. It may have the annotation
 `platform.karchistrate.dev/requested-by`, and nothing else. A gate holds 50 requests, the finished ones included; then Kubernetes says
-`exceeded quota: platform-quota`. Set a `ttlStrategy` in the template.
+`exceeded quota: platform-quota`. Set a `ttlStrategy` in the template. For some minutes after Argo Workflows was installed for the first time, it says
+`status unknown for quota` and refuses every request: it doesn't count them yet. That ends by itself.
 
 **Who approves** isn't the tenant's decision: people in the Keycloak group `approval-gate-approvers`, for all gates of the installation. They get a link from
 the tenant's service, `/argo-workflows/workflows/<namespace>/<name>`. No client's service account can have their role.
