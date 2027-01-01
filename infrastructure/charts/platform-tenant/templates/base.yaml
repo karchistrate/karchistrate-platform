@@ -21,6 +21,8 @@ metadata:
     pod-security.kubernetes.io/enforce: restricted
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
+    # clean-tenant.sh reads them here, because this is there until the tenant's data is gone.
+    platform.karchistrate.dev/prefixes: {{ .Values.tenant.spec.grants.namespaces.prefixes | default list | join "," | quote }}
     {{- include "tenant.keep" . | nindent 4 }}
 ---
 # What Argo CD's controller creates in it. Roles and namespaces it may create everywhere (cluster-rbac.yaml).

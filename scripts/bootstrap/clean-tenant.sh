@@ -237,10 +237,13 @@ opensearch() {
 }
 # <tenant>: its indices, "<name> <number of documents>". Each index pattern of a tenant begins with one of its prefixes.
 indices() {
-  local patterns
+  local prefixes
   kubectl -n opensearch get secret opensearch-admin-credentials >/dev/null 2>&1 || return 0
-  patterns="$(application "tenant-$1-delivery" | jq -r '[.spec.source.helm.valuesObject.tenant.spec.grants.namespaces.prefixes // [] | .[] | . + "*"] | join(",")')"
-  [[ -z "$patterns" ]] || opensearch "https://localhost:9200/_cat/indices/$patterns?h=index,docs.count&expand_wildcards=all"
+  # From its namespace, which a run that failed has left. Or from its Application, if somebody deleted the namespace.
+  prefixes="$(kubectl get namespace "tenant-$1" --ignore-not-found -o json | jq -r '.metadata.annotations["platform.karchistrate.dev/prefixes"] // ""')"
+  [[ -n "$prefixes" ]] || prefixes="$(application "tenant-$1-delivery" | jq -r '.spec.source.helm.valuesObject.tenant.spec.grants.namespaces.prefixes // [] | join(",")')"
+  [[ -n "$prefixes" ]] || return 1
+  opensearch "https://localhost:9200/_cat/indices/${prefixes//,/*,}*?h=index,docs.count&expand_wildcards=all"
 }
 # <tenant> <folder>: what it has in the products, into a file of each. At the same time, because each is a pod.
 data_list() {
