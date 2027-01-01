@@ -91,16 +91,13 @@ if [[ "$ENVIRONMENT" == "kind" ]]; then
     || echo "==> WARNING: local vault snapshot failed; re-run scripts/bootstrap/local-vaults.sh snapshot."
 fi
 
-# --- Keycloak realm sync (existing realms) -----------------------------------
-# KeycloakRealmImport only creates a realm; it never updates an existing one.
-# Reconcile the products' realm roles/groups/scope mappings (and kind test
-# users) from realm-import.yaml into a LIVE realm. --if-ready makes this a quick
-# no-op on a fresh cluster (Keycloak not up yet => the import creates the realm
-# complete); re-run scripts/bootstrap/sync-keycloak-realm.sh <env> any time.
+# --- The account of keycloak-realm-reconciler (existing realms) --------------
+# A new realm gets it from realm-import.yaml. One from before step 1.4a gets it here, once; then the reconciler brings in all
+# the rest (docs/adr/0015). Quick, and does nothing while Keycloak isn't up (--if-ready).
 if is_active keycloak; then
-  echo "==> Syncing Keycloak realm content (scripts/bootstrap/sync-keycloak-realm.sh --if-ready)..."
-  bash "$REPO_ROOT/scripts/bootstrap/sync-keycloak-realm.sh" "$ENVIRONMENT" --if-ready \
-    || echo "==> WARNING: realm sync failed; re-run scripts/bootstrap/sync-keycloak-realm.sh $ENVIRONMENT."
+  echo "==> The realm reconciler's account (scripts/bootstrap/sync-keycloak-realm.sh --account --if-ready)..."
+  bash "$REPO_ROOT/scripts/bootstrap/sync-keycloak-realm.sh" "$ENVIRONMENT" --account --if-ready \
+    || echo "==> WARNING: that failed; run scripts/bootstrap/sync-keycloak-realm.sh $ENVIRONMENT --account."
 fi
 
 echo "Done. The secrets of '$ENVIRONMENT' are seeded."

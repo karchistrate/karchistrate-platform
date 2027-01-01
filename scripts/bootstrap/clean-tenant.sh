@@ -150,6 +150,56 @@ policies() { kubectl get validatingadmissionpolicybindings,validatingadmissionpo
 # <namespace>: those of its approval gate. They stay until the namespace is gone: without them, what still runs in it could
 # make a request that says it is approved already.
 gate_policies() { kubectl get validatingadmissionpolicybindings,validatingadmissionpolicies -l "platform.karchistrate.dev/gate=$1" -o name; }
+# <tenant>: what its grant `keycloak` made besides the clients: "<role|group> <name>" in the realm (charts/platform-tenant/templates/_keycloak.tpl).
+# A role that was taken out of the document before isn't in the list: delete it in Keycloak's console.
+realm_content() {
+  kubectl -n keycloak get configmap "tenant-$1-realm" --ignore-not-found -o json 2>/dev/null | jq -r '.data["realm.json"] // "{}" | fromjson
+    | (.groups // [] | .[] | "group \(.name)"), (.roles // [] | .[] | "role \(.name)")'
+}
+# What the realm has to keep: "<role|group> <name>" of the platform and of the other tenants.
+realm_content_of_others() {
+  kubectl -n keycloak get keycloakrealmimports.k8s.keycloak.org -o json | jq -r '.items[].spec.realm | (.groups // [] | .[] | "group \(.name)"), (.roles.realm // [] | .[] | "role \(.name)")' || return 1
+  kubectl -n keycloak get configmaps -l platform.karchistrate.dev/realm-content=true -o json | jq -r --arg own "tenant-$1-realm" '.items[] | select(.metadata.name != $own)
+    | .data["realm.json"] // "{}" | fromjson | (.groups // [] | .[] | "group \(.name)"), (.roles // [] | .[] | "role \(.name)")'
+}
+# <tenant>: delete them. First the ConfigMap, or keycloak-realm-reconciler would make them again. What can't be deleted is
+# named, and stops nothing else: once the ConfigMap is gone, nothing knows the names any more.
+delete_realm_content() {
+  local content others pod kind name id left="" config=/tmp/kcadm-clean-tenant.config
+  content="$(realm_content "$1")"
+  kubectl -n keycloak delete externalsecrets.external-secrets.io,passwords.generators.external-secrets.io -l "$TENANT_LABEL=$1" --ignore-not-found 2>/dev/null || true
+  [[ -n "$content" ]] || return 0
+  others="$(realm_content_of_others "$1")" || die "can't read which roles and groups of the realm belong to others. Nothing was deleted in Keycloak; run this again."
+  kubectl -n keycloak delete configmaps -l "$TENANT_LABEL=$1" --ignore-not-found || die "the ConfigMap tenant-$1-realm in keycloak can't be deleted. Nothing was deleted in Keycloak; run this again."
+  pod="$(kubectl -n keycloak get pods -l app.kubernetes.io/name=keycloak -o json | jq -r '[.items[] | select(any(.status.conditions[]?; .type == "Ready" and .status == "True"))][0].metadata.name // ""')"
+  kcadm() { kubectl -n keycloak exec -i "$pod" -- /opt/keycloak/bin/kcadm.sh "$@" --config "$config"; }
+  # A pass that began before can still add one, so wait for it to end. The password goes through stdin.
+  sleep 5
+  if [[ -z "$pod" ]] || ! kubectl -n keycloak get secret keycloak-bootstrap-admin -o json | jq -rj '.data.password | @base64d' | kubectl -n keycloak exec -i "$pod" -- sh -c \
+    'KC_CLI_PASSWORD="$(cat)" /opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user admin --config "$0"' "$config" >/dev/null 2>&1; then
+    pod=""
+  fi
+  while read -r kind name; do
+    if grep -qxF "$kind $name" <<<"$others"; then
+      echo "realm platform: $kind $name stays, because it isn't only this tenant's"
+    elif [[ -z "$pod" ]]; then
+      left+="${left:+, }$kind $name"
+    else
+      # An answer without the name is "not there"; no answer is a failure.
+      if ! id="$(kcadm get "${kind}s" -r platform -q "search=$name" </dev/null 2>/dev/null | jq -r --arg name "$name" '.[] | select(.name == $name) | .id')"; then
+        left+="${left:+, }$kind $name"
+      elif [[ -z "$id" ]]; then
+        echo "realm platform: $kind $name isn't there"
+      elif kcadm delete "$([[ "$kind" == group ]] && echo "groups/$id" || echo "roles-by-id/$id")" -r platform </dev/null >/dev/null 2>&1; then
+        echo "realm platform: $kind $name deleted"
+      else
+        left+="${left:+, }$kind $name"
+      fi
+    fi
+  done <<<"$content"
+  [[ -z "$left" ]] || echo "Note: Keycloak didn't delete these. Delete them in the realm platform yourself, because this script won't find them again: $left" >&2
+  [[ -z "$pod" ]] || kubectl -n keycloak exec "$pod" -- rm -f "$config" </dev/null >/dev/null 2>&1 || true
+}
 delete_each() { while read -r name; do kubectl delete "$name" --ignore-not-found </dev/null; done; }
 
 case "${1:-}:$#" in
@@ -245,6 +295,8 @@ case "${1:-}:$#" in
       echo "  the unit $name, and all that it made:"; objects="$(application "$name" | made)"; echo "$objects"; sessions "$objects"
     done
     for name in ${namespaces[@]+"${namespaces[@]}"}; do echo "  the namespace $name:"; contents "$name"; done
+    content="$(realm_content "$tenant")"
+    [[ -z "$content" ]] || { echo "  in Keycloak, also for the people who have them:"; sed 's/^/      /' <<<"$content"; }
     echo "  and its ApplicationSet, project, rights, repository credentials, its account (tenant-$tenant), and last its policies"
     confirm "$tenant"
     # What would make the rest again goes first, and leaves its objects: Applications without a finalizer.
@@ -255,6 +307,7 @@ case "${1:-}:$#" in
     kubectl get roles,rolebindings -A -l "$TENANT_LABEL=$tenant" -o json \
       | jq -r --arg account "tenant-$tenant" '.items[] | select(.metadata.namespace != $account) | "\(.metadata.namespace) \(.kind) \(.metadata.name)"' \
       | while read -r namespace kind name; do kubectl -n "$namespace" delete "$kind" "$name" </dev/null; done
+    delete_realm_content "$tenant"
     argo delete appprojects.argoproj.io "tenant-$tenant" --ignore-not-found
     argo delete secrets -l "$TENANT_LABEL=$tenant,argocd.argoproj.io/secret-type=repository" --ignore-not-found
     kubectl delete namespace "tenant-$tenant" --ignore-not-found --timeout="${TIMEOUT}s"

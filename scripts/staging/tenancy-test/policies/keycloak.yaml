@@ -3,7 +3,7 @@
   object: &client
     apiVersion: k8s.keycloak.org/v2alpha1
     kind: KeycloakOIDCClient
-    metadata: {name: acme-shop, namespace: keycloak, annotations: {platform.karchistrate.dev/service-account-realm-roles: polaris-lakehouse-reader}}
+    metadata: {name: acme-shop, namespace: keycloak}
     spec:
       keycloakCRName: keycloak
       realm: platform
@@ -12,7 +12,8 @@
         enabled: true
         appUrl: https://acme-shop.kind.example.test
         auth: {method: client-secret, secretRef: {name: acme-shop-oidc-client, key: client-secret}}
-        loginFlows: [STANDARD, SERVICE_ACCOUNT]
+        loginFlows: [STANDARD, SERVICE_ACCOUNT, DEVICE]
+        serviceAccountRoles: [polaris-lakehouse-reader]
         redirectUris: ["https://acme-shop.kind.example.test/oauth2/callback", "https://shop.kind.example.test/*"]
         webOrigins: ["+", "https://acme-shop.kind.example.test"]
 - case: a client without addresses
@@ -62,6 +63,22 @@
   as: acme
   object: {<<: *client, metadata: {name: acme-secret, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, auth: {method: client-secret, secretRef: {name: kafka-app-oidc-client, key: client-secret}}}}}
   refused: may not be somebody else's
+- case: the secret that the platform generated for another tenant
+  as: globex
+  object: {<<: *client, metadata: {name: globex-secret, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, auth: {method: client-secret, secretRef: {name: acme-shop-oidc-client, key: client-secret}}}}}
+  refused: "has to begin with globex-"
+- case: a secret without a name
+  as: globex
+  object: {<<: *client, metadata: {name: globex-secret2, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, auth: {method: client-secret, secretRef: {key: client-secret}}}}}
+  refused: may not be somebody else's
+- case: a realm role of its own that realmRoles doesn't have
+  as: acme
+  object: {<<: *client, metadata: {name: acme-role3, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, loginFlows: [SERVICE_ACCOUNT], serviceAccountRoles: [acme-reader]}}}
+  refused: "asks for the realm role acme-reader"
+- case: content for the realm, past its document
+  as: acme
+  object: {apiVersion: v1, kind: ConfigMap, metadata: {name: acme-realm, namespace: keycloak, labels: {platform.karchistrate.dev/realm-content: "true"}}, data: {realm.json: "{}"}}
+  refused: only write KeycloakOIDCClient
 - case: a tenant without the grant
   as: umbrella
   object: {<<: *client, metadata: {name: umbrella-web, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true}}}

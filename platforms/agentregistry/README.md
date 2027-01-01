@@ -149,7 +149,7 @@ Tokens live 5 minutes. oauth2-proxy accepts them because
 
 | Tier | Provides to agentregistry | agentregistry provides / expects |
 | --- | --- | --- |
-| keycloak | realm `platform`, roles/groups above, `microprofile-jwt` `groups` claim | owns clients `agentregistry` (STANDARD) and `agentregistry-cli` (DEVICE); `sync-keycloak-realm.sh` enables the device grant |
+| keycloak | realm `platform`, roles/groups above, `microprofile-jwt` `groups` claim | owns clients `agentregistry` (STANDARD) and `agentregistry-cli` (DEVICE); `keycloak-realm-reconciler` enables the device grant |
 | argo cd | AppProject destination `agentregistry`; namespaced controller Role (prereq) | static ApplicationSet; no new cluster kinds, no health checks |
 | agentgateway | Gateway `agentgateway/agentgateway` (`http`, `from: All`), Gateway-wide `keycloak-jwt` | routes `agentregistry-api` (Host `agentregistry.<host>`, `/v0`), `agentregistry-api-internal` (`/agentregistry/v0`), `agentregistry-mcp`, `agentregistry-mcp-actors`; policies in `agentregistry` |
 | kgateway (out-of-band) | edge Gateway `platform-gateway`, cert SAN `agentregistry.kind.karchistrate.test` (`deploy-kgateway.sh`) | HTTPRoutes `agentregistry`, `agentregistry-http-to-https` |
@@ -273,7 +273,6 @@ The actor route needs a running substrate; check it with the sample Agent
 # kind: the DB volume is a new kind mount -> recreate kind once (kind/scripts/deploy-kind-argocd.sh);
 # deploy-kgateway.sh regenerates tls.crt when the agentregistry.kind.karchistrate.test SAN is missing.
 scripts/bootstrap/deploy-agentregistry.sh kind      # local vault (auto-run by seed-secrets.sh)
-scripts/bootstrap/sync-keycloak-realm.sh kind       # existing realm: roles, groups, CLI device grant
 scripts/bootstrap/cnpg-backups.sh status            # agentregistry-db generation/backups
 kubectl -n agentregistry logs deploy/agentregistry
 ```

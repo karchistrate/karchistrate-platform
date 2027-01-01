@@ -396,8 +396,7 @@ dev|prod` **before** syncing dev/prod, so new gVisor versions are in S3.
   sync. The bootstrap Job rewrites the ConfigMap and restarts ate-api-server.
 - **kind.** `scripts/bootstrap/deploy-substrate.sh kind` seeds the vault and
   the Keycloak CA. It runs automatically from `seed-secrets.sh`.
-  `scripts/bootstrap/sync-keycloak-realm.sh kind` enables the client's device
-  grant.
+  `keycloak-realm-reconciler` enables the client's device grant.
 
 ## 8. Verified on a live cluster
 

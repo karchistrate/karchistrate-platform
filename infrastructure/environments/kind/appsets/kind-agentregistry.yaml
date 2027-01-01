@@ -52,7 +52,7 @@
 # Local secrets: scripts/bootstrap/deploy-agentregistry.sh
 # (auto-run by scripts/bootstrap/seed-secrets.sh). Realm roles/groups and
 # the CLI client's device grant reach an EXISTING realm via
-# scripts/bootstrap/sync-keycloak-realm.sh kind.
+# keycloak-realm-reconciler (docs/adr/0015).
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet

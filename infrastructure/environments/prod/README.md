@@ -149,18 +149,14 @@ what it needs. The script takes only files that are as on `main` of their repo o
   `substrate_atelet` are associated automatically). The cluster must run
   Kubernetes **>= 1.37** (Terraform `kubernetes_version`; upgrade one minor at a
   time). The substrate tier must be Healthy before kagent's controller starts.
-  After the first sync of the Keycloak clients run
-  `scripts/bootstrap/sync-keycloak-realm.sh prod` (enables the `substrate`
-  device grant), then grant operators substrate access as the break-glass
+  Then grant operators substrate access as the break-glass
   `ate-system/substrate-admin` (platforms/substrate/README.md §4).
 
 - **Spark/Polaris**: `storageConfigInfo.roleArn` in `polaris/manifests/config/files/polaris.json`
   ← Terraform output `polaris_catalog_role_arn`; bucket `karchistrate-prod-spark-lakehouse`
   in `spark/manifests/argo-workflows/defaults.json`, `history-server.yaml`,
   `spark-connect/server.yaml` and `polaris.json` ← output `spark_lakehouse_bucket`.
-  After the first sync of the Keycloak clients run
-  `scripts/bootstrap/sync-keycloak-realm.sh prod` (grants `spark` its Polaris role,
-  enables the `spark-connect` device grant). Their dashboards and monitors ship
+  Their dashboards and monitors ship
   with each tier (wave-4 `monitoring` elements) into the in-cluster Grafana.
 
 - **Monitoring** ([platforms/monitoring](../../../platforms/monitoring/README.md)):
@@ -168,17 +164,14 @@ what it needs. The script takes only files that are as on `main` of their repo o
   `grafana-admin-password`), route `grafana.example.com`, and keep Terraform
   `enable_managed_prometheus` / `enable_managed_grafana` = `false` (the
   in-cluster stack replaces AMP/AMG; Alertmanager publishes to the SNS topic via
-  the `karchistrate-prod-alertmanager` Pod Identity role). After the first sync of
-  the Keycloak client run `scripts/bootstrap/sync-keycloak-realm.sh prod` on an
-  existing realm (grafana-* roles/groups).
+  the `karchistrate-prod-alertmanager` Pod Identity role).
 
 - **Jaeger** ([platforms/jaeger](../../../platforms/jaeger/README.md)): seed AWS
   SM `karchistrate-prod/jaeger`, route `jaeger.example.com` (listener certificate +
   Route53), mirror `jaeger:2.23.0` into ECR (Terraform creates the repo), and
   deploy it with opensearch and cert-manager, which its `requires` names (traces
   are stored in the shared OpenSearch with mTLS identities; the collector exits
-  if OpenSearch is unreachable). Run `scripts/bootstrap/sync-keycloak-realm.sh
-  prod` on an existing realm (`jaeger-viewer` / `jaeger-users`). Sampling is 10%
+  if OpenSearch is unreachable). Sampling is 10%
   at the trace roots (kgateway, agentgateway, substrate); retention 14 days (ISM
   `platform-jaeger-retention`).
 
@@ -186,10 +179,7 @@ what it needs. The script takes only files that are as on `main` of their repo o
   seed AWS SM `karchistrate-prod/agentregistry`, route `agentregistry.example.com`
   (listener certificate + Route53), mirror `agentregistry-server:v0.4.0` into
   ECR (Terraform creates the repo), and deploy it with agentgateway, which its
-  `requires` names (the UI's `/v0` API calls are served through agentgateway). Run
-  `scripts/bootstrap/sync-keycloak-realm.sh prod` on an existing realm
-  (`agentregistry-user`/`-publisher`, `agentregistry-users`/`-admins`, and the
-  `agentregistry-cli` device grant). No backups are configured for
+  `requires` names (the UI's `/v0` API calls are served through agentgateway). No backups are configured for
   `agentregistry-db` yet (same as the other dev/prod CNPG databases).
 
 - `*.example.com` → your real domain; the ECR account id `111122223333` →

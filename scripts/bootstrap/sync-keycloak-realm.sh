@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# Reconcile product realm content (roles, groups, scope mappings, kind test
-# users) from the environment's realm import into an EXISTING Keycloak realm.
+# Add what realm-import.yaml has to an EXISTING Keycloak realm, by hand.
 #
-# WHY: KeycloakRealmImport is bootstrap-only — the operator's import Job skips a
-# realm that already exists. So when a product adds realm roles/groups to
-# environments/<env>/keycloak/manifests/realm-import.yaml (Argo Workflows,
-# agentgateway UI, kagent, OpenSearch, ...), a live realm never receives them
-# and SSO fails with "no permission". This script applies the SAME file
-# (single source of truth) with kcadm, so nothing is ever hand-maintained.
+# keycloak-realm-reconciler does this by itself all the time (docs/adr/0015,
+# products/keycloak/realm-reconciler). This script is for what it can't do:
+#   * give it its own account, client `realm-reconciler`, in a realm from before
+#     step 1.4a. deploy-argo-cd.sh runs this script, so that needs no extra step
+#   * create missing kind test users, and update descriptions of roles
+#   * everything else here too, while the reconciler doesn't work
 #
 # WHAT (all idempotent, ADDITIVE ONLY — nothing is ever deleted):
 #   spec.realm.roles.realm[]   create missing realm roles (+ description)
@@ -17,41 +16,32 @@
 #                              microprofile-jwt — operator-created clients have
 #                              fullScopeAllowed=false, so without this the
 #                              `groups` claim never reaches the app)
+#   spec.realm.clients[]       create a missing client with a service account
+#                              (realm-reconciler), set its secret, and grant the
+#                              clientRoles of its user in spec.realm.users[]
+#   spec.realm.clients[] URLs  redirectUris/webOrigins of import-defined clients
+#                              (argocd) are REPLACED with the file's values when
+#                              they differ: a realm restored from a CNPG backup
+#                              otherwise keeps stale callback URLs and SSO fails
+#                              with "Invalid parameter: redirect_uri". The
+#                              reconciler only adds the missing ones.
 #   spec.realm.users[]         kind (or --with-users) only: create missing
 #                              users (password set ONLY on create) and join
 #                              their groups. dev/prod users come from a
 #                              federated corporate IdP, never from Git.
-#   client service accounts    for every product-owned KeycloakOIDCClient in
-#                              environments/<env>/*/manifests/**/keycloak-client*.yaml
-#                              whose loginFlows contain SERVICE_ACCOUNT:
-#                              grant the realm roles listed in the client's
-#                              annotation
-#                                platform.karchistrate.dev/service-account-realm-roles
-#                              (comma/space separated) to its service-account
-#                              user — the CRD's spec.client.serviceAccountRoles
-#                              is read-only in Keycloak 26.7's client admin API
-#                              v2, so roles can't be set through the CR. (The
-#                              operator does enable the service account; the
-#                              script enables it too if it ever isn't.)
-#                              A client the operator hasn't created yet is
-#                              skipped — re-run once the product has synced.
-#   spec.realm.clients[] URLs  redirectUris/webOrigins of import-defined clients
-#                              (argocd) are REPLACED with the file's values when
-#                              they differ: a realm restored from a CNPG backup
-#                              otherwise keeps stale callback URLs (e.g. the
-#                              pre-0.6b *.local ones) and SSO fails with
-#                              "Invalid parameter: redirect_uri".
 #   client device grant        for every product-owned KeycloakOIDCClient whose
 #                              loginFlows contain DEVICE: set the client
 #                              attribute oauth2.device.authorization.grant.enabled
 #                              (the operator's admin API v2 ignores DEVICE).
-# NOT managed here: client registration itself (the `argocd` client lives in
-# the import; every product owns its KeycloakOIDCClient), realm settings,
-# deletions/renames (remove stale roles/groups/grants by hand with kcadm).
+# NOT managed here: client registration itself (every product owns its
+# KeycloakOIDCClient), the realm roles of their service accounts (the operator
+# grants spec.client.serviceAccountRoles), realm settings, deletions/renames
+# (remove stale roles/groups/grants by hand with kcadm).
 #
 # Usage:
-#   scripts/bootstrap/sync-keycloak-realm.sh [env] [--dry-run] [--with-users] [--if-ready]
+#   scripts/bootstrap/sync-keycloak-realm.sh [env] [--account] [--dry-run] [--with-users] [--if-ready]
 #     env           kind (default) | dev | prod  -> which realm-import.yaml
+#     --account     only the reconciler's account, in seconds
 #     --dry-run     print what would change, change nothing
 #     --with-users  also sync users outside kind (not recommended)
 #     --if-ready    exit 0 quietly if Keycloak/realm is not up yet (used by
@@ -77,12 +67,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-ENVIRONMENT="kind"; DRY_RUN=0; WITH_USERS=0; IF_READY=0
+ENVIRONMENT="kind"; DRY_RUN=0; WITH_USERS=0; IF_READY=0; ACCOUNT=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
     --with-users) WITH_USERS=1 ;;
     --if-ready) IF_READY=1 ;;
+    --account) ACCOUNT=1 ;;
     -h|--help) sed -n '2,/^set -euo pipefail/{/^set -euo/!p}' "$0"; exit 0 ;;
     -*) echo "Unknown option: $arg"; exit 2 ;;
     *) ENVIRONMENT="$arg" ;;
@@ -137,6 +128,7 @@ if [[ -z "${KCADM_EXEC:-}" ]]; then
     echo "==> Waiting for a Ready Keycloak pod in $NS..."; sleep 10
   done
   KCADM=(kubectl -n "$NS" exec "$POD" -- /opt/keycloak/bin/kcadm.sh)
+  KCADM_STDIN=(kubectl -n "$NS" exec -i "$POD" -- /opt/keycloak/bin/kcadm.sh)
   if [[ -z "${KC_ADMIN_USER:-}" || -z "${KC_ADMIN_PASSWORD:-}" ]]; then
     KC_ADMIN_USER="$(kubectl -n "$NS" get secret keycloak-bootstrap-admin -o jsonpath='{.data.username}' | base64 -d)"
     KC_ADMIN_PASSWORD="$(kubectl -n "$NS" get secret keycloak-bootstrap-admin -o jsonpath='{.data.password}' | base64 -d)"
@@ -144,6 +136,7 @@ if [[ -z "${KCADM_EXEC:-}" ]]; then
   TARGET="pod $NS/$POD"
 else
   read -r -a KCADM <<<"$KCADM_EXEC"
+  KCADM_STDIN=("${KCADM[@]}")
   TARGET="$KCADM_EXEC"
 fi
 : "${KC_ADMIN_USER:?KC_ADMIN_USER not resolved}"
@@ -177,6 +170,64 @@ until kc get "realms/$REALM" --fields realm >/dev/null 2>&1; do
 done
 
 changes=0
+
+# `${NAME}` values of the realm import come from the Secret in spec.placeholders.
+resolve_placeholder() {
+  local name secret key value
+  [[ "$1" =~ ^\$\{([A-Z0-9_]+)\}$ ]] || { printf '%s' "$1"; return 0; }
+  name="${BASH_REMATCH[1]}"
+  secret="$(N="$name" yq -r '.spec.placeholders[strenv(N)].secret.name' "$REALM_FILE")"
+  key="$(N="$name" yq -r '.spec.placeholders[strenv(N)].secret.key' "$REALM_FILE")"
+  value="$(kubectl -n "$NS" get secret "$secret" -o "go-template={{ index .data \"$key\" }}" | base64 -d)"
+  [[ -n "$value" ]] || { echo "Error: placeholder $name: key $key of Secret $NS/$secret is empty." >&2; return 1; }
+  printf '%s' "$value"
+}
+
+# --- 0) clients of the import with a service account: realm-reconciler --------
+echo "--> import-defined service accounts"
+while IFS= read -r cid; do
+  [[ -z "$cid" ]] && continue
+  uuid="$(kc get clients -r "$REALM" -q "clientId=$cid" --fields id | yq -p json -r '.[0].id // ""')"
+  body="$(C="$cid" yq -o json -I0 '.spec.realm.clients[] | select(.clientId == strenv(C)) | del(.secret)' "$REALM_FILE")"
+  secret="$(C="$cid" yq -r '.spec.realm.clients[] | select(.clientId == strenv(C)) | .secret' "$REALM_FILE")"
+  if [[ "$DRY_RUN" == "1" ]]; then
+    if [[ -n "$uuid" ]]; then echo "    = client $cid"; else echo "    + client $cid"; changes=$((changes + 1)); fi
+    continue
+  fi
+  # Before Argo CD has brought this version, the Secret of the import doesn't have the key yet, but the vault of kind does.
+  if ! value="$(resolve_placeholder "$secret" 2>/dev/null)"; then
+    key="$(N="${secret:2:-1}" yq -r '.spec.placeholders[strenv(N)].secret.key' "$REALM_FILE")"
+    value="$(kubectl -n "$NS" get secret keycloak-local-vault -o json 2>/dev/null | K="$key" yq -p json -r '.data[strenv(K)] // "" | @base64d')" || value=""  # dev and prod have no such vault
+    [[ -n "$value" ]] || { echo "    ! client $cid: there is no secret for it yet — skipped (run this again when Argo CD has synced $ENVIRONMENT-keycloak-db-secrets)"; continue; }
+  fi
+  # On stdin: not in the process list.
+  kc_stdin() { "${KCADM_STDIN[@]}" "$@" --config "$KC_CONFIG" >/dev/null 2>&1; }
+  if [[ -z "$uuid" ]]; then
+    echo "    + client $cid"; changes=$((changes + 1))
+    V="$value" yq -p json -o json -I0 '.secret = strenv(V)' <<<"$body" | kc_stdin create clients -r "$REALM" -f - || { echo "Error: client $cid not created."; exit 1; }
+    uuid="$(kc get clients -r "$REALM" -q "clientId=$cid" --fields id | yq -p json -r '.[0].id // ""')"
+  elif [[ "$(kc get "clients/$uuid/client-secret" -r "$REALM" | yq -p json -r '.value // ""')" != "$value" ]]; then
+    echo "    ~ client $cid (secret)"; changes=$((changes + 1))
+    V="$value" yq -n -o json -I0 '.secret = strenv(V)' | kc_stdin update "clients/$uuid" -r "$REALM" -m -f - || { echo "Error: the secret of $cid wasn't changed."; exit 1; }
+  else
+    echo "    = client $cid"
+  fi
+  sa_uid="$(kc get "clients/$uuid/service-account-user" -r "$REALM" --fields id | yq -p json -r '.id // ""')"
+  while IFS=$'\t' read -r owner role; do
+    [[ -z "$owner" ]] && continue
+    ouid="$(kc get clients -r "$REALM" -q "clientId=$owner" --fields id | yq -p json -r '.[0].id // ""')"
+    if [[ -n "$(kc get "users/$sa_uid/role-mappings/clients/$ouid" -r "$REALM" --fields name | R="$role" yq -p json -r '.[] | select(.name == strenv(R)) | .name')" ]]; then
+      echo "      = $cid -> $owner/$role"
+    else
+      echo "      + $cid -> $owner/$role"; changes=$((changes + 1))
+      kc add-roles -r "$REALM" --uid "$sa_uid" --cclientid "$owner" --rolename "$role" >/dev/null
+    fi
+  done < <(C="$cid" yq -r '.spec.realm.users // [] | .[] | select(.serviceAccountClientId == strenv(C)) | .clientRoles | to_entries | .[] | .key as $o | .value[] | [$o, .] | @tsv' "$REALM_FILE")
+done < <(yq -r '.spec.realm.clients // [] | .[] | select(.serviceAccountsEnabled == true) | .clientId' "$REALM_FILE")
+if [[ "$ACCOUNT" == "1" ]]; then
+  echo "==> Done ($changes change(s)). keycloak-realm-reconciler does the rest."
+  exit 0
+fi
 
 # --- 1) realm roles -----------------------------------------------------------
 echo "--> realm roles"
@@ -253,6 +304,7 @@ done
 
 # --- 3b) URLs of import-defined clients (Git is authoritative) ---------------
 echo "--> import-defined client URLs"
+yq -i 'del(.spec.realm.clients[] | select(.serviceAccountsEnabled == true)) | del(.spec.realm.users[] | select(.serviceAccountClientId))' "$REALM_FILE" # done above
 n="$(yq -r '.spec.realm.clients // [] | length' "$REALM_FILE")"
 for i in $(seq 0 $((n - 1))); do
   cid="$(yq -r ".spec.realm.clients[$i].clientId" "$REALM_FILE")"
@@ -272,17 +324,6 @@ for i in $(seq 0 $((n - 1))); do
 done
 
 # --- 4) users (kind / --with-users only) --------------------------------------
-# `${NAME}` values of the realm import come from the Secret in spec.placeholders.
-resolve_placeholder() {
-  local name secret key value
-  [[ "$1" =~ ^\$\{([A-Z0-9_]+)\}$ ]] || { printf '%s' "$1"; return 0; }
-  name="${BASH_REMATCH[1]}"
-  secret="$(N="$name" yq -r '.spec.placeholders[strenv(N)].secret.name' "$REALM_FILE")"
-  key="$(N="$name" yq -r '.spec.placeholders[strenv(N)].secret.key' "$REALM_FILE")"
-  value="$(kubectl -n "$NS" get secret "$secret" -o "go-template={{ index .data \"$key\" }}" | base64 -d)"
-  [[ -n "$value" ]] || { echo "Error: placeholder $name: key $key of Secret $NS/$secret is empty." >&2; return 1; }
-  printf '%s' "$value"
-}
 n="$(yq -r '.spec.realm.users // [] | length' "$REALM_FILE")"
 if [[ "$WITH_USERS" == "1" && "$n" != "0" ]]; then
   echo "--> users"
@@ -328,59 +369,9 @@ elif [[ "$n" != "0" ]]; then
   echo "--> users: skipped (env=$ENVIRONMENT; pass --with-users to force)"
 fi
 
-# --- 5) client service accounts (product-owned KeycloakOIDCClients) -------------
-SA_ROLES_ANNOTATION="platform.karchistrate.dev/service-account-realm-roles"
 CLIENTS_DIR="${CLIENTS_DIR:-$REPO_ROOT/infrastructure/environments/$ENVIRONMENT}"
-echo "--> client service accounts"
-live_roles="$(kc get roles -r "$REALM" --fields name)"
-declared=0
-while IFS= read -r file; do
-  # One TSV line per KeycloakOIDCClient (this realm) that asks for SERVICE_ACCOUNT:
-  # <clientId> \t <roles annotation>
-  while IFS=$'\t' read -r client roles_csv; do
-    [[ -z "$client" ]] && continue
-    declared=$((declared + 1))
-    rel="${file#$REPO_ROOT/}"
-    cjson="$(kc get clients -r "$REALM" -q "clientId=$client" --fields id,clientId,serviceAccountsEnabled)"
-    cid="$(C="$client" yq -p json -r '.[] | select(.clientId == strenv(C)) | .id' <<<"$cjson")"
-    if [[ -z "$cid" ]]; then
-      echo "    ! client $client ($rel) not in realm yet — skipped (re-run after the product syncs)"; continue
-    fi
-    sa_enabled="$(C="$client" yq -p json -r '.[] | select(.clientId == strenv(C)) | .serviceAccountsEnabled // false' <<<"$cjson")"
-    if [[ "$sa_enabled" == "true" ]]; then
-      echo "    = $client service account enabled"
-    else
-      echo "    + $client service account (enable)"; changes=$((changes + 1))
-      mut update "clients/$cid" -r "$REALM" -s serviceAccountsEnabled=true
-    fi
-    read -r -a roles <<<"${roles_csv//,/ }"
-    (( ${#roles[@]} == 0 )) && continue
-    sa_uid=""; live_sa_roles="[]"
-    # In a dry run a not-yet-enabled client has no service-account user to read.
-    if [[ "$sa_enabled" == "true" || "$DRY_RUN" != "1" ]]; then
-      sa_uid="$(kc get "clients/$cid/service-account-user" -r "$REALM" --fields id | yq -p json -r '.id // ""')"
-      [[ -n "$sa_uid" ]] && live_sa_roles="$(kc get "users/$sa_uid/role-mappings/realm" -r "$REALM" --fields name)"
-    fi
-    for role in "${roles[@]}"; do
-      if [[ -z "$(R="$role" yq -p json -r '.[] | select(.name == strenv(R)) | .name' <<<"$live_roles")" && "$DRY_RUN" != "1" ]]; then
-        echo "      ! $client -> $role: realm role does not exist (add it to realm-import.yaml) — skipped"; continue
-      fi
-      if [[ -n "$(R="$role" yq -p json -r '.[] | select(.name == strenv(R)) | .name' <<<"$live_sa_roles")" ]]; then
-        echo "      = service-account-$client -> $role"
-      else
-        echo "      + service-account-$client -> $role"; changes=$((changes + 1))
-        if [[ "$DRY_RUN" == "1" || -z "$sa_uid" ]]; then
-          echo "    [dry-run] kcadm add-roles --uusername service-account-$client --rolename $role"
-        else
-          kc add-roles -r "$REALM" --uid "$sa_uid" --rolename "$role" >/dev/null
-        fi
-      fi
-    done
-  done < <(R="$REALM" yq -r "select(.kind == \"KeycloakOIDCClient\" and .spec.realm == strenv(R) and ((.spec.client.loginFlows // []) | contains([\"SERVICE_ACCOUNT\"]))) | [.metadata.name, (.metadata.annotations[\"$SA_ROLES_ANNOTATION\"] // \"\")] | @tsv" "$file")
-done < <(find "$CLIENTS_DIR" -path '*/manifests/*' -name 'keycloak-client*.yaml' -type f 2>/dev/null | sort)
-(( declared == 0 )) && echo "    (no KeycloakOIDCClient requests SERVICE_ACCOUNT under ${CLIENTS_DIR#$REPO_ROOT/})"
 
-# --- 6) device authorization grant (product-owned KeycloakOIDCClients) ----------
+# --- 5) device authorization grant (product-owned KeycloakOIDCClients) ----------
 # Keycloak 26.7's client admin API v2 (used by the operator) does not turn
 # loginFlows: [DEVICE] into the client attribute
 # oauth2.device.authorization.grant.enabled, so the device endpoint answers

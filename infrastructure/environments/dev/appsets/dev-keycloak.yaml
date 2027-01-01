@@ -42,6 +42,7 @@ spec:
         - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w0"] }]
         - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w1"] }]
         - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w2"] }]
+        - matchExpressions: [{ key: bootstrap.wave, operator: In, values: ["w3"] }]
   generators:
     - list:
         elements:
@@ -113,6 +114,13 @@ spec:
             type: path
             path: infrastructure/environments/dev/keycloak/manifests
             directoryInclude: realm-import.yaml
+          # Adds to the realm what the operator can't: new roles and groups, the device grant (docs/adr/0015).
+          - name: dev-keycloak-realm-reconciler
+            namespace: keycloak
+            project: keycloak-tenant
+            wave: "3"
+            type: path
+            path: infrastructure/environments/dev/keycloak/manifests/realm-reconciler
   template:
     metadata:
       name: dev-keycloak-placeholder

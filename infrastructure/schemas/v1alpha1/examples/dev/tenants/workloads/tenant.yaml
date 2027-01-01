@@ -34,6 +34,12 @@ spec:
     keycloak:
       clients: [wl-]
       realmRoles: [polaris-lakehouse-reader]
+      roles:
+        - {name: wl-ledger-reader, description: Reads the ledger}
+      groups:                       # who is in it is decided in Keycloak
+        - {name: wl-ledger-readers, roles: [wl-ledger-reader]}
+      clientSecrets:                # Secret workloads-ledger, next to the client and in wl-ledger
+        - {name: ledger, namespaces: [wl-ledger]}
     egress:
       origins: ["https://api.github.com"]
     gateway:

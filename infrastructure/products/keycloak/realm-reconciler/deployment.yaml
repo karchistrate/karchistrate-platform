@@ -1,0 +1,109 @@
+# ---------------------------------------------------------------------------
+# keycloak-realm-reconciler: adds to the realm what Keycloak's operator can't (reconciler.py, docs/adr/0015).
+#
+# It signs in as the client `realm-reconciler` of the realm `platform` itself, with four roles of realm-management: manage-clients,
+# manage-users, view-realm and manage-realm. It can't reach the realm `master`. These are still strong rights, so the pod is closed:
+# nothing can connect to it, it connects only to Keycloak and the API server (networkpolicy.yaml), and it reads no Secret of the
+# namespace except its own, which is mounted.
+#
+# READY = the realm has all that Git wants. So a failure is visible in Argo CD, as Progressing and after ten minutes as Degraded.
+# What is wrong: kubectl -n keycloak logs deploy/keycloak-realm-reconciler
+#
+# Its label app.kubernetes.io/name must never be `keycloak`: pods with that one may connect to Keycloak's database.
+# ---------------------------------------------------------------------------
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: keycloak-realm-reconciler
+  labels: {app.kubernetes.io/name: keycloak-realm-reconciler, app.kubernetes.io/part-of: keycloak-platform}
+automountServiceAccountToken: false
+---
+# Only reading, only here, and no Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: keycloak-realm-reconciler
+  labels: {app.kubernetes.io/name: keycloak-realm-reconciler, app.kubernetes.io/part-of: keycloak-platform}
+rules:
+  - apiGroups: [k8s.keycloak.org]
+    resources: [keycloakrealmimports, keycloakoidcclients]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [services]
+    resourceNames: [keycloak-service]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: keycloak-realm-reconciler
+  labels: {app.kubernetes.io/name: keycloak-realm-reconciler, app.kubernetes.io/part-of: keycloak-platform}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: keycloak-realm-reconciler}
+subjects:
+  - {kind: ServiceAccount, name: keycloak-realm-reconciler, namespace: keycloak}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak-realm-reconciler
+  labels: {app.kubernetes.io/name: keycloak-realm-reconciler, app.kubernetes.io/part-of: keycloak-platform}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: keycloak-realm-reconciler}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: keycloak-realm-reconciler, app.kubernetes.io/part-of: keycloak-platform}
+    spec:
+      serviceAccountName: keycloak-realm-reconciler
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      # It uses no names, and the NetworkPolicy doesn't allow a question to the cluster's DNS.
+      dnsPolicy: Default
+      terminationGracePeriodSeconds: 1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: reconciler
+          image: python:3.13-slim
+          command: [python3, /scripts/reconciler.py]
+          env:
+            - {name: REALM, value: platform}
+            - {name: NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}
+            - {name: KEYCLOAK_SERVICE, value: keycloak-service}
+            - {name: CLIENT_ID, value: realm-reconciler}
+            - {name: CLIENT_SECRET_FILE, value: /credentials/client-secret}
+            - {name: READY_FILE, value: /tmp/ready}
+            - {name: INTERVAL_SECONDS, value: "30"}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+          readinessProbe:
+            exec: {command: [test, -f, /tmp/ready]}
+            periodSeconds: 5
+            failureThreshold: 1
+          volumeMounts:
+            - {name: script, mountPath: /scripts, readOnly: true}
+            - {name: credentials, mountPath: /credentials, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: script
+          configMap: {name: keycloak-realm-reconciler}
+        # From db-secrets.yaml of the environment. A volume, because a new secret gets into it without a restart.
+        - name: credentials
+          secret: {secretName: keycloak-realm-reconciler, defaultMode: 0440}
+        - name: tmp
+          emptyDir: {sizeLimit: 1Mi, medium: Memory}

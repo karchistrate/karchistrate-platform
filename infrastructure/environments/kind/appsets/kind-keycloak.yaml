@@ -112,6 +112,13 @@ spec:
             type: path
             path: infrastructure/environments/kind/keycloak/manifests
             directoryInclude: realm-import.yaml
+          # Adds to the realm what the operator can't: new roles and groups, the device grant (docs/adr/0015).
+          - name: kind-keycloak-realm-reconciler
+            namespace: keycloak
+            project: keycloak-tenant
+            wave: "3"
+            type: path
+            path: infrastructure/environments/kind/keycloak/manifests/realm-reconciler
           # The Keycloak client of the RustFS console. RustFS comes before Keycloak, whose database
           # backs up to it, so its client is deployed here.
           - name: kind-keycloak-rustfs-client

@@ -14,6 +14,8 @@
 #   argocd-oidc-client-secret  client `argocd`; also written to Secret
 #                              argocd/argocd-oidc-client, which Argo CD's
 #                              oidc.config reads
+#   realm-reconciler-client-secret  client `realm-reconciler`, the account of
+#                              keycloak-realm-reconciler (docs/adr/0015)
 #
 # Keycloak reads these values only when it creates the realm, the user or the
 # master admin. To change one later, change it in Keycloak too
@@ -46,7 +48,8 @@ seed_vault_key "$NAMESPACE" "$VAULT" db-username keycloak
 seed_vault_key "$NAMESPACE" "$VAULT" db-superuser-username postgres
 seed_vault_key "$NAMESPACE" "$VAULT" admin-username admin
 seed_vault_key "$NAMESPACE" "$VAULT" operator-client-id keycloak-operator
-for key in db-password db-superuser-password admin-password operator-client-secret argocd-oidc-client-secret; do
+for key in db-password db-superuser-password admin-password operator-client-secret argocd-oidc-client-secret \
+  realm-reconciler-client-secret; do
   seed_vault_key "$NAMESPACE" "$VAULT" "$key" "$(openssl rand -hex 32)"
 done
 # People type these two.

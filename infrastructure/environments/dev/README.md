@@ -161,7 +161,6 @@ Then, with the same `SETTINGS_FILE` and `KUBECONFIG`:
 ```bash
 kubectl -n argocd get applications                 # until all are Synced and Healthy: about 25 minutes for `products: [kagent]`
 scripts/bootstrap/retry-root-sync.sh dev           # only if a product is stuck and its fix is in Git
-scripts/bootstrap/sync-keycloak-realm.sh dev       # what the realm needs from the products' clients
 scripts/aws/platform-test.sh dev                   # applications, certificates, sign-in, and an agent in a sandbox
 scripts/keycloak/user.sh create dev                # your user: the realm has none
 ```
@@ -182,18 +181,14 @@ kafka, monitoring, opensearch, polaris and spark. Expect to fix something in eac
   `substrate_atelet` are associated automatically). The cluster must run
   Kubernetes **>= 1.37** (Terraform `kubernetes_version`; upgrade one minor at a
   time). The substrate tier must be Healthy before kagent's controller starts.
-  After the first sync of the Keycloak clients run
-  `scripts/bootstrap/sync-keycloak-realm.sh dev` (enables the `substrate`
-  device grant), then grant operators substrate access as the break-glass
+  Then grant operators substrate access as the break-glass
   `ate-system/substrate-admin` (platforms/substrate/README.md §4).
 
 - **Spark/Polaris**: `storageConfigInfo.roleArn` in `polaris/manifests/config/files/polaris.json`
   ← Terraform output `polaris_catalog_role_arn`; bucket `karchistrate-dev-spark-lakehouse`
   in `spark/manifests/argo-workflows/defaults.json`, `history-server.yaml`,
   `spark-connect/server.yaml` and `polaris.json` ← output `spark_lakehouse_bucket`.
-  After the first sync of the Keycloak clients run
-  `scripts/bootstrap/sync-keycloak-realm.sh dev` (grants `spark` its Polaris role,
-  enables the `spark-connect` device grant). Their dashboards and monitors ship
+  Their dashboards and monitors ship
   with each tier (wave-4 `monitoring` elements) into the in-cluster Grafana.
 
 - **Monitoring** ([platforms/monitoring](../../../platforms/monitoring/README.md)):
@@ -201,17 +196,14 @@ kafka, monitoring, opensearch, polaris and spark. Expect to fix something in eac
   `grafana-admin-password`), route `grafana.dev.example.com`, and keep Terraform
   `enable_managed_prometheus` / `enable_managed_grafana` = `false` (the
   in-cluster stack replaces AMP/AMG; Alertmanager publishes to the SNS topic via
-  the `karchistrate-dev-alertmanager` Pod Identity role). After the first sync of
-  the Keycloak client run `scripts/bootstrap/sync-keycloak-realm.sh dev` on an
-  existing realm (grafana-* roles/groups).
+  the `karchistrate-dev-alertmanager` Pod Identity role).
 
 - **Jaeger** ([platforms/jaeger](../../../platforms/jaeger/README.md)): seed AWS
   SM `karchistrate-dev/jaeger`, route `jaeger.dev.example.com` (listener certificate +
   Route53), mirror `jaeger:2.23.0` into ECR (Terraform creates the repo), and
   deploy it with opensearch and cert-manager, which its `requires` names (traces
   are stored in the shared OpenSearch with mTLS identities; the collector exits
-  if OpenSearch is unreachable). Run `scripts/bootstrap/sync-keycloak-realm.sh
-  dev` on an existing realm (`jaeger-viewer` / `jaeger-users`). Sampling is 10%
+  if OpenSearch is unreachable). Sampling is 10%
   at the trace roots (kgateway, agentgateway, substrate); retention 7 days (ISM
   `platform-jaeger-retention`).
 
@@ -219,10 +211,7 @@ kafka, monitoring, opensearch, polaris and spark. Expect to fix something in eac
   seed AWS SM `karchistrate-dev/agentregistry`, route `agentregistry.dev.example.com`
   (listener certificate + Route53), mirror `agentregistry-server:v0.4.0` into
   ECR (Terraform creates the repo), and deploy it with agentgateway, which its
-  `requires` names (the UI's `/v0` API calls are served through agentgateway). Run
-  `scripts/bootstrap/sync-keycloak-realm.sh dev` on an existing realm
-  (`agentregistry-user`/`-publisher`, `agentregistry-users`/`-admins`, and the
-  `agentregistry-cli` device grant). No backups are configured for
+  `requires` names (the UI's `/v0` API calls are served through agentgateway). No backups are configured for
   `agentregistry-db` yet (same as the other dev/prod CNPG databases).
 
 - `*.dev.example.com` → your real domain; the ECR account id `111122223333` →

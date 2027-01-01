@@ -42,7 +42,8 @@ Argo CD tries a refused sync again up to ten times. After a fix in Git it starts
 **In `keycloak`** (needs the grant `keycloak`)
 * `KeycloakOIDCClient` in the realm `platform` whose name begins with one of `keycloak.clients`
 * Redirect addresses, web origins and `appUrl` are `https://` with a hostname of `gateway.hostnames`
-* Realm roles of `keycloak.realmRoles`
+* Realm roles of `keycloak.realmRoles`, in `serviceAccountRoles`
+* The secret of a client is a Secret whose name begins with `<tenant>-`: [below](#keycloak-for-a-tenant)
 
 **In the tenant's own namespaces.** These go by the namespace, so they also apply to what a pod or an operator creates there.
 * **Images** come from the installation's own registry, or from a repository of the grant `images.repositories`. That grant is
@@ -122,6 +123,46 @@ the tenant's service, `/argo-workflows/workflows/<namespace>/<name>`. No client'
 
 **Taken out of the document,** a gate loses its rights and its approvers at once. Its rules stay until `clean-tenant.sh namespace` has deleted
 the namespace, because what makes the requests is still there.
+
+## Keycloak for a tenant
+
+A tenant writes its clients itself. What else they need is in its document, because it can't write anything else in `keycloak`
+([ADR 0015](../docs/adr/0015-keycloak-realm-reconciler.md)):
+
+```yaml
+keycloak:
+  clients: [wl-]
+  realmRoles: [polaris-lakehouse-reader, wl-ledger-reader]  # what the service account of a client may have
+  roles: [{name: wl-ledger-reader, description: Reads the ledger}]
+  groups: [{name: wl-ledger-readers, roles: [wl-ledger-reader]}]
+  clientSecrets: [{name: ledger, namespaces: [wl-ledger]}]
+```
+
+* **`roles` and `groups`** are the tenant's own. Their names begin with a prefix of `clients`, and a group has only roles of the tenant. The roles are in the
+  token of whoever has them: claim `groups`, scope `microprofile-jwt`. **Who is in a group** is the owner's decision, in Keycloak. A service account
+  gets such a role only if `realmRoles` has it too
+* **`clientSecrets`** are generated in the cluster, in no repo and no vault. In this example the tenant `workloads` gets the Secret `workloads-ledger`, key
+  `client-secret`, in `keycloak` and in `wl-ledger`. The client names it, and so does the tenant's pod:
+
+  ```yaml
+  apiVersion: k8s.keycloak.org/v2alpha1
+  kind: KeycloakOIDCClient
+  metadata: {name: wl-ledger, namespace: keycloak}
+  spec:
+    keycloakCRName: keycloak
+    realm: platform
+    client:
+      enabled: true
+      loginFlows: [STANDARD, SERVICE_ACCOUNT]   # DEVICE too, for a command line
+      auth: {method: client-secret, secretRef: {name: workloads-ledger, key: client-secret}}
+      serviceAccountRoles: [wl-ledger-reader]
+      redirectUris: ["https://wl-ledger.example.com/oauth2/callback"]
+  ```
+
+* **To change a secret,** the owner deletes it: `kubectl -n keycloak delete secret <tenant>-<name>`. A new one is there at once, in Keycloak within a minute, and in the
+  tenant's namespace within 5 minutes. In between, the client can't sign in. A pod that reads it at its start has to be restarted
+* **Taken out of the document,** a role or group stays in Keycloak, with the people in it, until the owner deletes it there. `clean-tenant.sh tenant` deletes
+  those that the document has last. A secret is deleted at once in `keycloak`, and the client stops working
 
 ## Deleting a database
 

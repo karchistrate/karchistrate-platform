@@ -345,7 +345,6 @@ the fallback if Prometheus is ever removed.
 kind/scripts/deploy-kgateway.sh
 # Merge: the root Application picks up kind-jaeger.yaml. Then:
 scripts/bootstrap/seed-secrets.sh kind            # runs deploy-jaeger.sh (vault)
-scripts/bootstrap/sync-keycloak-realm.sh kind     # jaeger-viewer / jaeger-users on an existing realm
 kind/scripts/use-cluster.sh local                 # (or remote) refreshes the *.kind.karchistrate.test hosts block
 ```
 The opensearch tier must sync first (new roles, NetworkPolicy, ISM payload).

@@ -43,6 +43,10 @@ spec:
     - {group: rbac.authorization.k8s.io, kind: Role}
     - {group: rbac.authorization.k8s.io, kind: RoleBinding}
     - {group: ate.dev, kind: WorkerPool}
+    # The secrets of its Keycloak clients (docs/adr/0015).
+    - {group: external-secrets.io, kind: ExternalSecret}
+    - {group: external-secrets.io, kind: SecretStore}
+    - {group: generators.external-secrets.io, kind: Password}
     - {group: argoproj.io, kind: AppProject}
     - {group: argoproj.io, kind: ApplicationSet}
 {{- end }}

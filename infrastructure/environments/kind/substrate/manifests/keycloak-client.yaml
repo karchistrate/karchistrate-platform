@@ -19,7 +19,7 @@
 # a person with `kubectl ate update access-policy --global` (break-glass:
 # ServiceAccount ate-system/substrate-admin). Agents/kagent do not use this
 # client (they authenticate with SPIFFE pod certificates).
-# The DEVICE grant attribute is enabled by scripts/bootstrap/sync-keycloak-realm.sh.
+# The DEVICE grant attribute is set by keycloak-realm-reconciler (docs/adr/0015).
 # ---------------------------------------------------------------------------
 apiVersion: k8s.keycloak.org/v2alpha1
 kind: KeycloakOIDCClient

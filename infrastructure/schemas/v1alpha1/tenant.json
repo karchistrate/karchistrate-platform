@@ -79,6 +79,12 @@
       "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$",
       "maxLength": 63
     },
+    "realmName": {
+      "description": "A realm role or a group of the tenant. It begins with a prefix of keycloak.clients.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$",
+      "maxLength": 60
+    },
     "dashPrefix": {
       "description": "What a name has to begin with. It ends with a dash, so that wl- doesn't cover wlx.",
       "type": "string",
@@ -251,6 +257,48 @@
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$",
                 "not": { "pattern": "(^|-)admin(-|$)|^default-roles-|^offline-access$" }
+              }
+            },
+            "roles": {
+              "description": "Realm roles of the tenant's own, for its own applications. They are in the token (claim `groups`, scope microprofile-jwt) of whoever has them. A service account gets one only if realmRoles has it too.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "description"],
+                "properties": {
+                  "name": { "$ref": "#/$defs/realmName" },
+                  "description": { "type": "string", "minLength": 1, "maxLength": 200 }
+                }
+              }
+            },
+            "groups": {
+              "description": "Groups of the tenant's own, with roles of its own. Who is in them is decided in Keycloak, by the platform's owner.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "roles"],
+                "properties": {
+                  "name": { "$ref": "#/$defs/realmName" },
+                  "roles": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/realmName" } }
+                }
+              }
+            },
+            "clientSecrets": {
+              "description": "Secrets for its clients. The platform generates each one as <tenant>-<name> in the namespace keycloak, key client-secret, and copies it under the same name into the namespaces listed.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "namespaces"],
+                "properties": {
+                  "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$", "maxLength": 40 },
+                  "namespaces": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/namespace" } }
+                }
               }
             }
           }

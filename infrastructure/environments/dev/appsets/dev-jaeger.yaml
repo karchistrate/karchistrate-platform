@@ -44,7 +44,7 @@
 # its listener certificate + Route53.
 # Secrets: AWS Secrets Manager entry karchistrate-dev/jaeger (oidc-client-secret,
 # cookie-secret) via the shared ClusterSecretStore. Realm role/group reach an
-# EXISTING realm via scripts/bootstrap/sync-keycloak-realm.sh dev.
+# EXISTING realm via keycloak-realm-reconciler (docs/adr/0015).
 # Sampling: 10% of traces started at kgateway / agentgateway / substrate.
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1

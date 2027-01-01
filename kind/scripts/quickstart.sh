@@ -327,8 +327,6 @@ cmd_up() {
 
     [[ -n "$skip_hosts" ]] || host_setup
     wait_for_apps
-    bash "$REPO_ROOT/scripts/bootstrap/sync-keycloak-realm.sh" kind \
-        || echo "WARNING: realm sync failed; re-run scripts/bootstrap/sync-keycloak-realm.sh kind"
     print_summary
     [[ -z "$skip_hosts" ]] || echo "Host setup skipped: run '$0 hosts' and 'kind/scripts/use-cluster.sh trust-ca' on the browser's machine."
 }

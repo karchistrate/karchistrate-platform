@@ -309,9 +309,7 @@ neither role get no access. `approval-gate-approver` (group `approval-gate-appro
 for people who decide about the requests in the approval gates of tenants. Example 08 still has a role
 of its own (kind: `ex-08-approval-gate-approver`, created by its `deploy.sh`, not in the realm import). The realm's built-in default client scopes are
 still **not** overridden.
-Because `KeycloakRealmImport` only creates realms, an already-imported realm
-gets them from `scripts/bootstrap/sync-keycloak-realm.sh <env>` — see
-[platforms/argo-workflows/README.md "SSO"](../argo-workflows/README.md#sso-keycloak-oidc).
+See [platforms/argo-workflows/README.md "SSO"](../argo-workflows/README.md#sso-keycloak-oidc).
 
 ## agentgateway UI SSO (product-owned client)
 
@@ -344,8 +342,7 @@ Keycloak JWT sent to the REST API, which includes client-credentials agents.
 
 The realm import adds the five roles, the three groups (`opensearch-admins`,
 `opensearch-users`, `opensearch-rag-readers`), their scope mappings, and
-(kind only) puts `platform-admin` in `opensearch-admins`. Existing realms:
-`scripts/bootstrap/sync-keycloak-realm.sh <env>`. See
+(kind only) puts `platform-admin` in `opensearch-admins`. See
 [platforms/opensearch/README.md](../opensearch/README.md).
 
 **Service-account (M2M) clients (phase 2):**
@@ -356,12 +353,8 @@ The realm import adds the five roles, the three groups (`opensearch-admins`,
 | `spark` (spark tier) | SERVICE_ACCOUNT | `polaris-lakehouse-writer` | Polaris catalog principal `service-account-spark` + Kafka principal `spark` |
 | `clickhouse` (clickhouse tier) | SERVICE_ACCOUNT | `polaris-lakehouse-reader` | Polaris catalog principal `service-account-clickhouse` + Kafka principal `clickhouse` |
 
-Roles are declared on the product-owned client with the annotation
-`platform.karchistrate.dev/service-account-realm-roles` and applied by the realm-sync
-script (next section). **Run that script again after every change to such a client,
-a rotated secret included:** when the operator updates a client, Keycloak 26.7
-removes the realm roles of its service account (seen with `clickhouse`). Wait until
-Keycloak accepts the new secret, or the operator removes the role again.
+Roles are in `spec.client.serviceAccountRoles` of the product-owned client, and the operator grants them. It grants exactly these:
+when a client changes, Keycloak takes every other role away from its service account. So don't grant one by hand.
 
 The `kagent` client is browser-SSO only (STANDARD). kagent **agents** no longer
 use a Keycloak service account for MCP tools: each agent authenticates with
@@ -375,8 +368,7 @@ OBO: with token exchange, a client would trade that token at Keycloak for an
 [IDENTITIES.md §7.6](../../infrastructure/IDENTITIES.md#user-token-passthrough-is-not-oauth-obo)). Restricting which users may start which
 agents is not a Keycloak setting: kagent itself has no per-user authorization.
 See [IDENTITIES.md §7.6](../../infrastructure/IDENTITIES.md#76-per-user-access-to-agents-and-tools-in-practice).
-**Cleanup on a realm that predates this change.** `sync-keycloak-realm.sh` is
-additive, so it never revokes. A realm imported before the change keeps the
+**Cleanup on a realm that predates this change.** Nothing revokes a role by itself. A realm imported before the change keeps the
 now-unused `service-account-kagent` user and its `opensearch-rag-reader` grant.
 Fresh realms (every kind recreate, a new dev/prod) never have it. The client
 no longer enables service accounts, so the user cannot obtain tokens. Remove
@@ -402,9 +394,9 @@ their secrets come through ESO from `spark-local-vault` (AWS SM
 
 | Client | Flows | Used for |
 | --- | --- | --- |
-| `spark` | **SERVICE_ACCOUNT** (realm role `polaris-lakehouse-writer` via annotation) | Every Spark job + Spark Connect: Polaris catalog (principal `service-account-spark`) and Kafka OAuth-over-PLAIN (`azp` → KafkaUser `spark`) |
+| `spark` | **SERVICE_ACCOUNT** (realm role `polaris-lakehouse-writer`) | Every Spark job + Spark Connect: Polaris catalog (principal `service-account-spark`) and Kafka OAuth-over-PLAIN (`azp` → KafkaUser `spark`) |
 | `spark-history` | STANDARD (`microprofile-jwt`) | oauth2-proxy in front of the Spark History Server (`allowed-groups: spark-history-viewer`) |
-| `spark-connect` | public, **DEVICE** | CLI/notebook token for Spark Connect (kgateway JWT + RBAC `spark-connect-user`). The operator ignores `DEVICE`; `sync-keycloak-realm.sh` enables the grant |
+| `spark-connect` | public, **DEVICE** | CLI/notebook token for Spark Connect (kgateway JWT + RBAC `spark-connect-user`). The operator ignores `DEVICE`; `keycloak-realm-reconciler` enables the grant |
 
 | Realm role (group) | Grants |
 | --- | --- |
@@ -437,8 +429,8 @@ certificate, which `scripts/bootstrap/deploy-substrate.sh` seeds.
   principal (`user:<sub>`) in its own access policies and has no group mapping,
   so a realm role would grant nothing. Admins grant people with
   `kubectl ate update access-policy` (see the substrate README §4).
-- `sync-keycloak-realm.sh <env>` enables the device grant (step 6), the same
-  as for `spark-connect`.
+- `keycloak-realm-reconciler` enables the device grant, the same as for
+  `spark-connect`.
 
 ## Grafana SSO (product-owned client)
 
@@ -506,8 +498,8 @@ owns two `KeycloakOIDCClient`s
   `https://agentregistry.<host>/oauth2/callback`.
 - `agentregistry-cli` — public, DEVICE flow, for `arctl`
   (`scripts/agentregistry/agentregistry-token.sh`).
-  `scripts/bootstrap/sync-keycloak-realm.sh` enables the device grant (the
-  operator ignores `DEVICE`).
+  `keycloak-realm-reconciler` enables the device grant (the operator ignores
+  `DEVICE`).
 
 The Agent Registry server has no authentication or authorization of its own.
 oauth2-proxy and agentgateway enforce the realm roles from the
@@ -553,49 +545,41 @@ user. Break-glass: the RustFS root keys in
 
 ## Updating an existing realm
 
-The realm import is **bootstrap only**: the operator's import Job skips a realm
-that already exists, so edits to `realm-import.yaml` sync in Argo CD but never
-reach a live realm. Fresh clusters get the whole file. For an **existing** realm,
-run the realm-sync script. It applies the SAME file (single source of truth)
-with `kcadm`, idempotently and **additively**:
+The realm import is **bootstrap only**: the operator's import Job skips a realm that exists. `keycloak-realm-reconciler`, a pod in `keycloak`,
+brings the rest in, every 30 seconds ([ADR 0015](../../docs/adr/0015-keycloak-realm-reconciler.md),
+[products/keycloak/realm-reconciler](../../infrastructure/products/keycloak/realm-reconciler)). **It only adds:** it deletes nothing, and takes no role away.
+
+| Read from | What it adds to the realm |
+| --- | --- |
+| `KeycloakRealmImport` (`realm-import.yaml`) | realm roles, groups with their roles, roles in client scopes (`microprofile-jwt`: without it the `groups` claim is empty), redirect addresses and web origins of its clients, and the groups of its users |
+| ConfigMaps with the label `platform.karchistrate.dev/realm-content: "true"` | roles, groups and scope mappings of a tenant, from its document ([TENANTS.md](../../infrastructure/TENANTS.md#keycloak-for-a-tenant)) |
+| `KeycloakOIDCClient` with `loginFlows: [DEVICE]` | the device grant, which the operator ignores |
+
+Not its task: the clients and the realm roles of their service accounts (the operator), the realm's settings, new users, descriptions of roles that exist, and deletions.
+
+**Is something missing?** The pod is ready only if everything is in the realm, and its log names what isn't:
+
+```bash
+kubectl -n keycloak logs deploy/keycloak-realm-reconciler
+```
+
+**Adding a product's roles:** add the role, group, and `scopeMappings` entry (plus the kind user's group) to EVERY env's `realm-import.yaml`. Nothing to run.
+
+**Its account** is the client `realm-reconciler` of the realm `platform`, in `realm-import.yaml`, with the secret `realm-reconciler-client-secret` of Keycloak's vault entry. A realm from before
+step 1.4a doesn't have it yet. `deploy-argo-cd.sh` adds it, or by hand, also after its secret changed:
 
 ```bash
 export KUBECONFIG=~/.kube/config-remote          # any cluster; defaults to ~/.kube/config_kind for kind
-scripts/bootstrap/sync-keycloak-realm.sh kind --dry-run   # show what would change
-scripts/bootstrap/sync-keycloak-realm.sh kind             # apply (dev | prod for the cloud envs)
+scripts/bootstrap/sync-keycloak-realm.sh kind --account   # kind | dev | prod, about 25 seconds
 ```
 
-| Synced from `realm-import.yaml` | Behaviour |
-| --- | --- |
-| `roles.realm[]` | create missing realm roles; update descriptions |
-| `groups[]` (+ `realmRoles`) | create missing groups; grant their realm roles |
-| `scopeMappings[]` (`clientScope`) | map realm roles into client scopes (e.g. `microprofile-jwt` — operator-created clients have `fullScopeAllowed=false`, so without it the `groups` claim is empty) |
-| `users[]` | **kind only** (or `--with-users`): create missing users (password only on create) and add group memberships; dev/prod users come from a federated IdP |
-| client **service accounts** (from `environments/<env>/*/manifests/**/keycloak-client*.yaml`) | for each `KeycloakOIDCClient` whose `loginFlows` contain `SERVICE_ACCOUNT`: grant the realm roles in its `platform.karchistrate.dev/service-account-realm-roles` annotation to its service account (and enable the service account if it isn't). Needed because Keycloak 26.7's client admin API v2 (used by the operator) exposes `serviceAccountRoles` **read-only**. Clients not created yet are skipped (re-run later); unknown roles are reported |
-| client registration, realm settings, deletions | **not managed** — clients are product-owned `KeycloakOIDCClient`s (plus the bootstrap `argocd` client); remove stale roles/groups/grants by hand |
+On dev and prod, first put a random value under that key into the AWS Secrets Manager entry `karchistrate-<env>/keycloak`
+([seed-aws-secrets.sh](../../scripts/bootstrap/seed-aws-secrets.sh) does it, also for an entry that exists).
 
-`scripts/bootstrap/seed-secrets.sh` (and therefore `deploy-argo-cd.sh`)
-runs it automatically with `--if-ready`, which is a quick no-op when Keycloak or
-the realm isn't up yet. A fresh realm is already complete from the import —
-**except client service-account roles**: run the script once more after Argo CD
-has reconciled the products' `KeycloakOIDCClient`s (until then their tokens lack
-the roles).
-The service-account section is verified on the full kind cluster (Keycloak
-26.7.3): the operator had enabled every `SERVICE_ACCOUNT` client, the script
-granted the declared service-account roles (re-run: 0 changes), and a
-client-credentials token (scope `microprofile-jwt`) carried
-`iss=https://iam.kind.karchistrate.test/realms/platform` and the role in `groups` — accepted by
-OpenSearch (verified with the since-retired `kagent` service account).
-Verified against Keycloak 26.7.3: on a partial realm it applies the delta, a
-re-run reports 0 changes, and a `fullScopeAllowed=false` client's token carries
-the synced roles in `groups`. Each `kcadm` call starts a JVM in the pod: a run
-that applies ~30 changes takes ~2.5 min, an already-in-sync re-run ~30 s.
+Without `--account`, the script does all of it by hand: for the time when the reconciler doesn't work, for missing kind test users, and for redirect addresses that have to go (after a restored backup). `--dry-run` shows
+what would change. Each `kcadm` call starts a JVM, so it takes one to three minutes.
 
-**Adding a product's roles:** add the role, group, and `scopeMappings` entry
-(plus the kind user's group) to EVERY env's `realm-import.yaml`, then run the
-script. Long-term this becomes a GitOps job: see AUTH.md §7 (keycloak-config-cli).
-
-Manual fallback (what the script does, for one role/group). Not idempotent:
+Manual fallback for one role and group. Not idempotent:
 a second run fails with `409 Conflict` on `create`:
 
 ```bash
@@ -643,8 +627,8 @@ scripts/bootstrap/rotate-keycloak-credentials.sh   # new values in the vault and
 scripts/bootstrap/cnpg-backups.sh backup           # older backups hold the old credentials
 ```
 
-It covers the master admin, the operator client, `platform-admin`, `limited-user`, the `argocd` client and the database
-passwords. For another product's OIDC client: remove its key from `<product>-local-vault`, re-run
+It covers the master admin, the operator client, `platform-admin`, `limited-user`, the clients `argocd` and `realm-reconciler`, and the
+database passwords. For another product's OIDC client: remove its key from `<product>-local-vault`, re-run
 `deploy-<product>.sh`, and restart the workloads that read the Secret at startup (argo-server, the oauth2-proxies). The
 operator updates the client in Keycloak.
 
@@ -655,6 +639,7 @@ operator updates the client in Keycloak.
 ```
 infrastructure/
 ├── products/keycloak/operator/keycloak-operator.yaml     # vendored operator (no chart), v26.7.3
+├── products/keycloak/realm-reconciler/                   # what the operator can't do, with tests (ADR 0015)
 ├── images/keycloak-operator/images.yaml                  # operator image mirror
 ├── images/keycloak/images.yaml                           # server image mirror
 ├── environments/kind/keycloak/
@@ -667,7 +652,8 @@ infrastructure/
 │       ├── db-network-policy.yaml                        # default-deny :5432
 │       ├── keycloak-instance.yaml                        # Keycloak CR (2 replicas)
 │       ├── networking.yaml                               # HTTPRoute iam.kind.karchistrate.test
-│       └── realm-import.yaml                             # argocd OIDC client + argocd-admins; argo-workflows-admin role/group
+│       ├── realm-import.yaml                             # argocd OIDC client + argocd-admins; argo-workflows-admin role/group
+│       └── realm-reconciler/                             # image and the API server's address for products/keycloak/realm-reconciler
 ├── environments/kind/appsets/kind-keycloak.yaml  # the isolated tier
 └── bootstrap/
     ├── templates/additional-projects.yaml                # generic scoped AppProjects
@@ -702,5 +688,5 @@ kubectl -n keycloak get keycloak,cluster,statefulset,networkpolicy
   swap the ESO SecretStore provider to a real vault and provision the OIDC client
   secret via `KeycloakOIDCClient`/vault rather than inline in Git.
 - **Realm import** only works against the **real DB** (not `dev-file`) and is
-  **bootstrap only**: it skips an existing realm, so later edits need `kcadm`
+  **bootstrap only**. `keycloak-realm-reconciler` brings later additions into the realm
   (see "Updating an existing realm").

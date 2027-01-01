@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------
 # Render everything that Argo CD deploys, on PRs via the ci.yml gate (workflow_call):
 #   - names: no domain, account, registry or repo URL outside of the settings files,
-#     and the tests of how SETTINGS_FILE and the defaults go together
+#     and the tests of how SETTINGS_FILE and the defaults go together, and of the realm reconciler
 #   - installation: each environment for a made-up installation. It must not contain a
 #     name of today's ones, and each product must require exactly what it uses
 #   - diff: what the PR changes in the deployed manifests, in the job's summary.
@@ -30,6 +30,8 @@ jobs:
         run: sudo curl -fsSL -o /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64" && sudo chmod +x /usr/local/bin/yq
       - run: scripts/staging/check-installation.py names
       - run: scripts/lib/tests/settings_test.sh
+      - name: The realm reconciler (docs/adr/0015)
+        run: python3 -m unittest discover -s infrastructure/products/keycloak/realm-reconciler/tests
 
   installation:
     runs-on: ubuntu-latest

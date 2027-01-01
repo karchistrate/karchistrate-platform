@@ -94,7 +94,7 @@ variables:
     expression: >-
       (variables.client.?redirectUris.orValue([]) + variables.client.?webOrigins.orValue([]).filter(u, u != "+")
       + (has(variables.client.appUrl) ? [variables.client.appUrl] : [])).filter(u, {{ if $hosts }}!u.matches(r"^https://{{ $hosts }}(/[^\s]*)?$"){{ else }}true{{ end }})
-  # The annotation is what works today (scripts/bootstrap/sync-keycloak-realm.sh): the field is read-only in Keycloak's API.
+  # Keycloak's operator grants the roles of the field. The annotation is from before 1.4a; nothing reads it any more.
   - name: roles
     expression: >-
       (variables.client.?serviceAccountRoles.orValue([])
@@ -120,8 +120,10 @@ validations:
     messageExpression: >-
       "The client asks for the realm role " + string(variables.roles[0]) + ", and the grant keycloak.realmRoles has {{ $grant.realmRoles | default (list "none") | join ", " }}"
     message: "The client asks for a realm role that the grant keycloak.realmRoles doesn't have."
+  # All tenants' secrets and the platform's are in this namespace. Those of this one begin with its name (delivery.yaml), and
+  # check-tenants.py sees to it that no other name begins like this.
   - expression: >-
       !has(variables.client.auth) || !has(variables.client.auth.secretRef)
-      || variables.clients.exists(p, variables.client.auth.secretRef.?name.orValue("").startsWith(p))
-    message: "The secret of a client may not be somebody else's: the name of the Secret has to begin with a prefix of the grant keycloak.clients ({{ join ", " $clients }})."
+      || variables.client.auth.secretRef.?name.orValue("").startsWith("{{ .Values.tenant.metadata.name }}-")
+    message: "The secret of a client may not be somebody else's: the name of the Secret has to begin with {{ .Values.tenant.metadata.name }}-. The grant keycloak.clientSecrets makes one, {{ .Values.tenant.metadata.name }}-<name>."
 {{- end }}

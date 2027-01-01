@@ -322,8 +322,7 @@ kubectl -n clickhouse exec -it clickhouse-clickhouse-0-0-0 -- clickhouse-client
   can't sign in.
 * **Rotate the Keycloak client secret** (`oidc-client-secret`): change it in the vault and wait until ESO has copied it to
   `clickhouse-kafka-config`, `clickhouse-lake-job` and `keycloak/clickhouse-oidc-client`. When Keycloak accepts the new
-  secret (up to a minute later), run `scripts/bootstrap/sync-keycloak-realm.sh <env>`: the Keycloak operator removes the
-  client's realm role with every change, and Polaris then answers 403. Delete the Job `clickhouse-access-lake`, so that
+  secret (up to a minute later), delete the Job `clickhouse-access-lake`, so that
   the lake gets the new secret. Then restart the server pods, one at a time.
   Running consumers keep the old secret and stop when their token expires (5 minutes). The events wait in Kafka.
 * **Never change `keeper-identity-password` or `named-collections-key`.** Keeper's data is readable only with the
@@ -542,7 +541,7 @@ is deleted after a day.
 * **The plugin** comes from a platform-built image
   ([images/clickhouse](../../infrastructure/images/clickhouse/images.yaml)) that an init container copies into Grafana.
 
-A new realm role reaches an existing realm only with `scripts/bootstrap/sync-keycloak-realm.sh <env>`.
+A new realm role in `realm-import.yaml` reaches an existing realm within a minute, through `keycloak-realm-reconciler`.
 
 ## 12. Metrics and alerts
 

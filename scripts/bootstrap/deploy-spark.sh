@@ -73,5 +73,3 @@ seed_if_absent spark-history-oidc-client-secret "$(openssl rand -hex 32)"
 seed_if_absent spark-history-cookie-secret "$(openssl rand -hex 16)"
 
 echo "Done. Argo CD manages Spark; ExternalSecrets now materialise from $VAULT."
-echo "Next: scripts/bootstrap/sync-keycloak-realm.sh $ENVIRONMENT (grants the 'spark' service"
-echo "account its Polaris realm role once the KeycloakOIDCClient exists)."

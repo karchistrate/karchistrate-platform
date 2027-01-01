@@ -162,6 +162,13 @@ with the reproducible vendoring script (read steps 1 and 2 completely):
 4. **Validate (C):** the script runs `yq` on its output; also
    `validate-helm.sh` templates the reused `cloudnative-pg-cluster` chart with
    the keycloak DB values. Review the git diff before committing.
+5. **The realm reconciler** ([ADR 0015](../docs/adr/0015-keycloak-realm-reconciler.md)) uses the Admin API. On a throwaway cluster, check that its pod gets ready,
+   and that a client still has its service account's roles and its device grant after the upgrade. If the operator has learned `DEVICE`, take it out of the reconciler.
+
+**To 26.8** (read in its source, 2026-12-31; not tried):
+* The operator reads only Secrets with the label `operator.keycloak.org/kind: KeycloakOIDCClient`. Those of tenants have it. **The Secrets of the platform's own clients don't:** add it
+  to the `ExternalSecret`s in every `keycloak-client.yaml` first.
+* From 26.8.2 on, a client of ours that administers the realm needs the client scope `kc-admin-api`. That is `realm-reconciler` in `realm-import.yaml`.
 
 > The local toy installer `kind/scripts/update_keycloak.sh` uses the same
 > kustomize mechanism but targets the non-GitOps `kind/` manifests and upstream
