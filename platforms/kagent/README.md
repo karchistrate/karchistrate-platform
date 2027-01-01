@@ -624,10 +624,13 @@ default use the other model. A conversation that exists keeps the one that it be
 global: {settings: {models: {default: openai}}}
 ```
 
-Claude has prompt caching and `maxTokens: 32000`, because its thinking counts too. Three limits of kagent 1.0.0 with Claude:
+Claude has prompt caching and `maxTokens: 32000`, because its thinking counts too. kagent 1.0.0 has four limits with
+Claude. The code of 1.1.1 has them too, so that upgrade doesn't solve them:
 
 - It doesn't send Claude's thinking back after a tool call. The API accepts that with `claude-opus-5-6`, but the model loses its thoughts between the calls of
   a turn (kagent-dev/kagent#4111).
+- It sends Claude's earlier text answers back as messages of the user. Only an answer with a tool call keeps its sender. So in a conversation of several
+  turns, Claude can take its own words for the user's (kagent-dev/kagent#3026, closed without a fix).
 - It reports an answer that was cut off at `maxTokens` as complete (kagent-dev/kagent#2895).
 - Anthropic's safeguards can refuse a request, for example a command that searches for credentials (`stop_reason: refusal`). kagent doesn't know this
   reason: the turn is `COMPLETED`, with an empty answer and no error.
