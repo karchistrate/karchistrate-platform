@@ -30,8 +30,10 @@ No deletecollection, and no bind or escalate on Roles: the tenant can't hand out
 {{- /*
 The shared services that a namespace may connect to, as JSON: its `access`, and what the document says elsewhere. Each
 becomes the label access.platform.karchistrate.dev/<service>, which the network policies of the products select.
-  kafka    also with runs: [kafkaConnect]
-  buckets  the namespaces that a bucket names (on EKS that is S3, and nothing reads the label)
+  kafka       also with runs: [kafkaConnect]
+  buckets     the namespaces that a bucket names (on EKS that is S3, and nothing reads the label)
+  clickhouse  also those of its SQL users
+  opensearch  those that the grant names
 Nothing for a gate, and nothing for agents, whose connections come from Substrate's namespace.
   include "tenant.access" (dict "root" $ "namespace" <entry of a namespace>)
 */ -}}
@@ -43,9 +45,11 @@ Nothing for a gate, and nothing for agents, whose connections come from Substrat
 {{- if not (or .namespace.gate (has "agents" $runs)) }}
 {{-   $access = .namespace.access | default list }}
 {{-   if and (has "kafkaConnect" $runs) $grants.kafka }}{{ $access = append $access "kafka" }}{{ end }}
-{{-   range $grants.buckets }}
-{{-     range concat (.readWrite | default list) (.read | default list) }}
-{{-       if eq (splitList "/" . | first) $name }}{{ $access = append $access "buckets" }}{{ end }}
+{{-   range $service, $entries := dict "buckets" $grants.buckets "clickhouse" ($grants.clickhouse | default dict).databases "opensearch" (list ($grants.opensearch | default dict)) }}
+{{-     range $entry := $entries }}
+{{-       range concat ($entry.readWrite | default list) ($entry.read | default list) }}
+{{-         if eq (splitList "/" . | first) $name }}{{ $access = append $access $service }}{{ end }}
+{{-       end }}
 {{-     end }}
 {{-   end }}
 {{- end }}

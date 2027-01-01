@@ -19,6 +19,7 @@ GRANT SELECT, INSERT, ALTER TABLE, ALTER VIEW, CREATE TABLE, CREATE VIEW, CREATE
       -- The connector's state, table connect_state (server setting keeper_map_path_prefix).
       TABLE ENGINE ON KeeperMap
     TO ex11_markets_owner WITH REPLACE OPTION;
+GRANT table_engines TO ex11_markets_owner WITH REPLACE OPTION;
 
 CREATE USER IF NOT EXISTS ex11_markets IDENTIFIED WITH sha256_password BY '${secret:ex11-markets}';
 ALTER USER ex11_markets IDENTIFIED WITH sha256_password BY '${secret:ex11-markets}';
@@ -34,13 +35,13 @@ GRANT INSERT ON ex11_markets.trades_consumer TO ex11_markets_ch_sink WITH REPLAC
 -- profile's 1, each of the two state writes per batch would wait for the server's buffer.
 -- The state table is the example's: it has to go when the topic goes, or the connector
 -- would take a new topic's first offsets for old ones. CREATE TABLE on it: the connector
--- runs CREATE TABLE IF NOT EXISTS at every start and fails without the privilege.
+-- runs CREATE TABLE IF NOT EXISTS at every start and fails without the two privileges.
 CREATE USER IF NOT EXISTS ex11_markets_connect IDENTIFIED WITH sha256_password BY '${secret:ex11-markets-connect}';
 ALTER USER ex11_markets_connect IDENTIFIED WITH sha256_password BY '${secret:ex11-markets-connect}'
     SETTINGS PROFILE 'application', async_insert = 0;
 GRANT INSERT ON ex11_markets.trades_connect,
       INSERT ON ex11_markets.trades_connect_at_least_once,
-      SELECT, INSERT, CREATE TABLE ON ex11_markets.connect_state
+      SELECT, INSERT, CREATE TABLE ON ex11_markets.connect_state, TABLE ENGINE ON KeeperMap
     TO ex11_markets_connect WITH REPLACE OPTION;
 
 CREATE USER IF NOT EXISTS ex11_markets_console IDENTIFIED WITH sha256_password BY '${secret:ex11-markets-console}';

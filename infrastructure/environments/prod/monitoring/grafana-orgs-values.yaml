@@ -1,0 +1,4 @@
+# The organizations that org_mapping in stack-values.yaml names, for products/monitoring/grafana-orgs. 1 is the Main Org.,
+# which is always there. The root Application adds the tenants' to both (templates/_tenants.tpl).
+registry: ${settings.registry}
+organizations: [ClickHouse]

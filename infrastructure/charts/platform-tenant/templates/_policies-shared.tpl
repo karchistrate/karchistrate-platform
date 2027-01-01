@@ -94,12 +94,16 @@ variables:
     expression: >-
       (variables.client.?redirectUris.orValue([]) + variables.client.?webOrigins.orValue([]).filter(u, u != "+")
       + (has(variables.client.appUrl) ? [variables.client.appUrl] : [])).filter(u, {{ if $hosts }}!u.matches(r"^https://{{ $hosts }}(/[^\s]*)?$"){{ else }}true{{ end }})
+  # The realm roles that this client may have: those of the grant, and for a client of polaris.catalogs its own one for Polaris.
+  - name: allowed
+    expression: >-
+      {{ $grant.realmRoles | default list | toJson }} + (object != null && object.metadata.name in {{ include "tenant.polarisClients" . }} ? ["polaris-" + object.metadata.name] : [])
   # Keycloak's operator grants the roles of the field. The annotation is from before 1.4a; nothing reads it any more.
   - name: roles
     expression: >-
       (variables.client.?serviceAccountRoles.orValue([])
       + (object == null ? "" : object.metadata.?annotations[?"platform.karchistrate.dev/service-account-realm-roles"].orValue("")).replace(" ", ",").split(","))
-      .filter(r, r != "" && !(r in {{ $grant.realmRoles | default list | toJson }}))
+      .filter(r, r != "" && !(r in variables.allowed))
 validations:
   - expression: {{ $has | quote }}
     message: "The tenant {{ .Values.tenant.metadata.name }} may not write anything in the namespace keycloak: it has no grant keycloak."
@@ -119,6 +123,7 @@ validations:
   - expression: variables.roles.size() == 0
     messageExpression: >-
       "The client asks for the realm role " + string(variables.roles[0]) + ", and the grant keycloak.realmRoles has {{ $grant.realmRoles | default (list "none") | join ", " }}"
+      + (string(variables.roles[0]).startsWith("polaris-") ? ". A client of the grant polaris.catalogs may have polaris-<its own name>" : "")
     message: "The client asks for a realm role that the grant keycloak.realmRoles doesn't have."
   # All tenants' secrets and the platform's are in this namespace. Those of this one begin with its name (delivery.yaml), and
   # check-tenants.py sees to it that no other name begins like this.

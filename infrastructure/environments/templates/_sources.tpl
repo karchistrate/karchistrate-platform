@@ -46,6 +46,11 @@ Application could see a new commit before it gets the values of that commit, and
 {{-     if not $files }}{{ fail (printf "%s: no files in %s" $element.name $element.path) }}{{ end }}
 {{-     $source = dict "path" (trimSuffix "/" $here) "helm" (dict "releaseName" $element.name
           "valuesObject" (dict "files" $files "settings" $root.Values.settings)) }}
+{{-     range $files }}
+{{-       if contains "${tenants." ($root.Files.Get .) }}
+{{-         with include "tenantGrants" $root | fromJson }}{{ $_ := set $source.helm.valuesObject "tenantGrants" . }}{{ end }}
+{{-       end }}
+{{-     end }}
 {{-   end }}
 {{- else }}
 {{-   fail (printf "%s: type is helm or path, not %s" $element.name $element.type) }}

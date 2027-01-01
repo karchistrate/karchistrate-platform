@@ -268,6 +268,8 @@ stringData:
         - index_patterns: ["jaeger-*"]
           allowed_actions:
             - "read"
+    # The grant `opensearch` of tenants: the root Application writes it here (templates/_tenants.tpl, docs/adr/0017).
+    # ${tenants.opensearchRoles}
 
   roles_mapping.yml: |-
     _meta:
@@ -336,6 +338,7 @@ stringData:
       reserved: false
       users:
         - "jaeger-query"
+    # ${tenants.opensearchRoleMappings}
 
   audit.yml: |-
     _meta:

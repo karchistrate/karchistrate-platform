@@ -32,9 +32,9 @@ spec:
       repositories: [ghcr.io/karchistrate/workloads/]
     opensearch:
       indexPatterns: [wl-*]
+      readWrite: [wl-ledger/ledger] # <namespace>/<ServiceAccount>
     keycloak:
       clients: [wl-]
-      realmRoles: [polaris-lakehouse-reader]
       roles:
         - {name: wl-ledger-reader, description: Reads the ledger}
       groups:                       # who is in it is decided in Keycloak

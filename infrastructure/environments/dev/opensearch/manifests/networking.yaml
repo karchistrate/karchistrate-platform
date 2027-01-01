@@ -119,6 +119,10 @@ spec:
                   - opensearch-system
                   - agentgateway
                   - jaeger
+        # Namespaces of tenants with an index (docs/adr/0017). Only the platform sets this label.
+        - namespaceSelector:
+            matchLabels:
+              access.platform.karchistrate.dev/opensearch: "true"
       ports:
         - protocol: TCP
           port: 9200

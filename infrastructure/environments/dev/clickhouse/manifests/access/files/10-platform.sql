@@ -49,6 +49,18 @@ GRANT SELECT ON platform_smoke.*,
       SHOW NAMED COLLECTIONS ON lake_*, SELECT ON system.named_collections
     TO clickhouse_reader WITH REPLACE OPTION;
 
+-- table_engines: what a table may be made of, for everybody who may create tables. Without it, CREATE TABLE is refused
+-- (server setting table_engines_require_grant, cluster-values.yaml). The other engines reach out of their own database
+-- (KeeperMap, Merge, Buffer, Distributed, Kafka, URL): who needs one gets its TABLE ENGINE line by itself.
+CREATE ROLE IF NOT EXISTS table_engines;
+GRANT TABLE ENGINE ON MergeTree, TABLE ENGINE ON ReplacingMergeTree, TABLE ENGINE ON SummingMergeTree,
+      TABLE ENGINE ON AggregatingMergeTree, TABLE ENGINE ON CollapsingMergeTree, TABLE ENGINE ON VersionedCollapsingMergeTree,
+      TABLE ENGINE ON CoalescingMergeTree, TABLE ENGINE ON GraphiteMergeTree, TABLE ENGINE ON ReplicatedMergeTree,
+      TABLE ENGINE ON ReplicatedReplacingMergeTree, TABLE ENGINE ON ReplicatedSummingMergeTree, TABLE ENGINE ON ReplicatedAggregatingMergeTree,
+      TABLE ENGINE ON ReplicatedCollapsingMergeTree, TABLE ENGINE ON ReplicatedVersionedCollapsingMergeTree, TABLE ENGINE ON ReplicatedCoalescingMergeTree,
+      TABLE ENGINE ON ReplicatedGraphiteMergeTree, TABLE ENGINE ON Memory, TABLE ENGINE ON Null
+    TO table_engines WITH REPLACE OPTION;
+
 -- clickhouse_admin: operators. All data and DDL, but no users or grants (those
 -- come from Git), no external source except reading the lake, and never
 -- displaySecretsInShowAndSelect.
@@ -58,6 +70,7 @@ GRANT SHOW, SELECT, INSERT, ALTER, CREATE, DROP, UNDROP TABLE, TRUNCATE, OPTIMIZ
       BACKUP, KILL QUERY, SYSTEM, dictGet, INTROSPECTION, CLUSTER ON *.*,
       READ ON S3, NAMED COLLECTION ON lake_*, SHOW NAMED COLLECTIONS ON lake_*
     TO clickhouse_admin WITH REPLACE OPTION;
+GRANT table_engines TO clickhouse_admin WITH REPLACE OPTION;
 
 -- Quotas, per user and hour, so that one user can't take the server.
 CREATE QUOTA IF NOT EXISTS reader;

@@ -98,7 +98,7 @@ metadata:
     {{- range $access }}
     access.platform.karchistrate.dev/{{ . }}: "true"
     {{- end }}
-    {{- if or (has "buckets" $access) (has "clickhouse" $access) }}
+    {{- if or (has "buckets" $access) (has "clickhouse" $access) (has "opensearch" $access) }}
     # The platform's CA, for their TLS: ConfigMap platform-ca-bundle.
     platform.karchistrate.dev/trust-bundle: "true"
     {{- end }}
@@ -123,9 +123,10 @@ rules:
     resources: [networkpolicies]
     verbs: [get, list, watch, create, update, patch, delete]
   {{- $secrets := include "tenant.clientSecrets" (dict "root" $ "namespace" $namespace.name) | fromJsonArray }}
-  {{- $copies := or $secrets (has $namespace.name (include "tenant.kafkaCa" $ | fromJsonArray)) }}
+  {{- $passwords := include "tenant.sqlSecrets" (dict "root" $ "namespace" $namespace.name) | fromJsonArray }}
+  {{- $copies := or $secrets $passwords (has $namespace.name (include "tenant.kafkaCa" $ | fromJsonArray)) }}
   {{- if $copies }}
-  # For the copies of its clients' secrets (_keycloak.tpl) and of Kafka's CA (_kafka.tpl).
+  # For the copies of its clients' secrets (_keycloak.tpl), of its SQL passwords (_clickhouse.tpl) and of Kafka's CA (_kafka.tpl).
   - apiGroups: [external-secrets.io]
     resources: [secretstores, externalsecrets]
     verbs: [get, list, watch, create, update, patch, delete]

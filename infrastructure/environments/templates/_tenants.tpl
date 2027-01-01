@@ -84,13 +84,26 @@ product's chart. It changes `values` itself and returns nothing. Without tenants
   include "tenantLists" (dict "root" $ "chart" <the chart's folder> "values" <dict>)
 The AppProject of the environment permits these namespaces too (bootstrap/templates/appproject.yaml), because the charts
 create Roles in them.
+
+Grafana: the roles of each tenant that lead to its organization, and the organizations. The roles aren't in
+role_attribute_path, which is for the Main Org.: with a match in org_mapping, a user signs in without it.
 */ -}}
 {{- define "tenantLists" -}}
 {{- $values := .values }}
 {{- $run := get (dict "kagent" "agents" "substrate" "agents" "strimzi-kafka-operator" "kafkaConnect" "spark-kubernetes-operator" "spark") .chart }}
 {{- $names := list }}
 {{- if $run }}{{ $names = include "tenantNamespaces" (dict "root" .root "run" $run) | fromJsonArray }}{{ end }}
-{{- if not $names }}
+{{- if has .chart (list "kube-prometheus-stack" "grafana-orgs") }}
+{{-   $oauth := dig "grafana" "grafana.ini" "auth.generic_oauth" dict $values }}
+{{-   range .root.Values.tenants }}
+{{-     $org := printf "tenant-%s" .metadata.name }}
+{{-     $roles := (.spec.grants.grafana | default dict).roles | default list }}
+{{-     if and $roles (eq $.chart "grafana-orgs") }}{{ $_ := set $values "organizations" (append $values.organizations $org) }}{{ end }}
+{{-     if $oauth.org_mapping }}
+{{-       range $roles }}{{ $_ := set $oauth "org_mapping" (printf "%s %s:%s:Editor" $oauth.org_mapping . $org) }}{{ end }}
+{{-     end }}
+{{-   end }}
+{{- else if not $names }}
 {{- else if eq .chart "kagent" }}
 {{-   $_ := set $values.global "watchNamespaces" (concat $values.global.watchNamespaces $names | uniq) }}
 {{- else if eq .chart "substrate" }}
@@ -107,6 +120,37 @@ create Roles in them.
 {{-   $_ := set $values.operatorDeployment.operatorPod "annotations" (merge (dict "platform.karchistrate.dev/watched-namespaces" (join "," $all))
         ($values.operatorDeployment.operatorPod.annotations | default dict)) }}
 {{- end }}
+{{- end }}
+
+{{- /*
+What tenants have in files that belong to a product as a whole, as JSON: {key: <what replaces the comment `# ${tenants.<key>}`>}.
+OpenSearch takes its roles and mappings only as one file each (<environment>/opensearch/manifests/security), so a tenant can't
+bring its own. A pod is system:serviceaccount:<namespace>:<name> there. Two roles for each tenant:
+  tenant_<name>_write  everything inside of its indices. Not their aliases and not index templates: both reach other names
+  tenant_<name>_read
+*/ -}}
+{{- define "tenantGrants" -}}
+{{- $roles := dict }}
+{{- $mappings := dict }}
+{{- $read := list "read" "indices:admin/get" "indices:admin/mappings/get" "indices:monitor/settings/get" "indices:monitor/stats" }}
+{{- $rights := dict
+      "read" (dict "cluster" (list "cluster_composite_ops_ro" "cluster:monitor/main") "index" $read)
+      "readWrite" (dict "cluster" (list "cluster_composite_ops_ro" "cluster:monitor/main" "indices:data/write/bulk")
+        "index" (concat $read (list "write" "create_index" "indices:admin/mapping/put" "indices:admin/settings/update" "indices:admin/refresh*" "indices:admin/delete"))) }}
+{{- range $tenant := .Values.tenants }}
+{{-   $grant := $tenant.spec.grants.opensearch | default dict }}
+{{-   range $field, $right := $rights }}
+{{-     if get $grant $field }}
+{{-       $name := printf "tenant_%s_%s" ($tenant.metadata.name | replace "-" "_") (eq $field "read" | ternary "read" "write") }}
+{{-       $users := list }}
+{{-       range get $grant $field }}{{ $users = append $users (printf "system:serviceaccount:%s" (replace "/" ":" .)) }}{{ end }}
+{{-       $_ := set $roles $name (dict "reserved" false "description" (printf "The tenant %s (docs/adr/0017)" $tenant.metadata.name) "cluster_permissions" $right.cluster
+            "index_permissions" (list (dict "index_patterns" $grant.indexPatterns "allowed_actions" $right.index))) }}
+{{-       $_ := set $mappings $name (dict "reserved" false "users" $users) }}
+{{-     end }}
+{{-   end }}
+{{- end }}
+{{- $roles | empty | ternary dict (dict "opensearchRoles" $roles "opensearchRoleMappings" $mappings) | toJson }}
 {{- end }}
 
 {{- /*

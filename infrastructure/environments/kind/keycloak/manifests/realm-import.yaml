@@ -133,6 +133,9 @@ spec:
           description: Read/write tables and namespaces in the Polaris lakehouse catalog.
         - name: polaris-lakehouse-reader
           description: Read-only access to the Polaris lakehouse catalog.
+        # ClickHouse in the catalogs of tenants that have Grafana (docs/adr/0017). Not for anybody else.
+        - name: polaris-clickhouse
+          description: The ClickHouse servers. Polaris lets them read the catalogs of tenants that show them in Grafana.
         # Spark (spark tier): History Server SSO (oauth2-proxy allowed-groups) and
         # Spark Connect (kgateway JWT RBAC on the gRPC route).
         - name: spark-history-viewer
@@ -275,6 +278,7 @@ spec:
           - polaris-lakehouse-admin
           - polaris-lakehouse-writer
           - polaris-lakehouse-reader
+          - polaris-clickhouse
           - spark-history-viewer
           - spark-connect-user
           - grafana-admin

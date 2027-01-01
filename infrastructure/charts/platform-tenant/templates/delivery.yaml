@@ -73,6 +73,7 @@ subjects:
 {{- end }}
 {{- include "tenant.keycloak" . }}
 {{- include "tenant.kafka" . }}
+{{- include "tenant.data" . }}
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:

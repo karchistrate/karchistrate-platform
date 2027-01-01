@@ -1,0 +1,25 @@
+# expect: clickhouse.databases: acme_sales_lake is the name under which Grafana reads the catalog acme-sales
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  description: Has a database with the name of a catalog's
+  environment: kind
+  sources:
+    - repoURL: https://example.com/acme/workloads.git
+      revision: main
+      units: ["apps/*"]
+  grants:
+    autonomy: A2
+    namespaces:
+      prefixes: [acme-]
+      names: [{name: acme-shop}]
+      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
+    keycloak:
+      clients: [acme-]
+      roles: [{name: acme-reader, description: Reads the shop}]
+      groups: [{name: acme-readers, roles: [acme-reader]}]
+    polaris: {catalogs: [{name: acme-sales, readWrite: [acme-sink]}]}
+    clickhouse: {databases: [{name: acme_sales_lake, readWrite: [acme-shop/shop]}]}
+    grafana: {roles: [acme-reader]}

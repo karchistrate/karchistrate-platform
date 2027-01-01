@@ -1,0 +1,19 @@
+# expect: clickhouse.databases: acme-shop-eu/app and acme-shop/eu-app would be the same SQL user, acme_shop_eu_app
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  description: Has two programs whose SQL users would have one name
+  environment: kind
+  sources:
+    - repoURL: https://example.com/acme/workloads.git
+      revision: main
+      units: ["apps/*"]
+  grants:
+    autonomy: A2
+    namespaces:
+      prefixes: [acme-]
+      names: [{name: acme-shop}, {name: acme-shop-eu}]
+      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
+    clickhouse: {databases: [{name: acme_shop, readWrite: [acme-shop/eu-app, acme-shop-eu/app]}]}

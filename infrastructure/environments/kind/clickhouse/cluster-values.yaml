@@ -137,6 +137,12 @@ clickhouse:
         # Keeper. Each such table lives below this path. Only a role with TABLE ENGINE ON
         # KeeperMap can create one (README §5).
         keeper_map_path_prefix: /keeper_map_tables
+        # CREATE TABLE needs a right on the engine, too: TABLE ENGINE ON <engine>, or the role
+        # table_engines (manifests/access/files/10-platform.sql). Without this, everybody who may
+        # create a table could read other databases and other tables' rows in Keeper through
+        # Merge, Buffer and KeeperMap.
+        access_control_improvements:
+          table_engines_require_grant: true
         # The names of the collections are generated (kafka-integration.yaml,
         # backups/, lake/), and ClickHouse logs them. This masks the server log and
         # system.query_log.

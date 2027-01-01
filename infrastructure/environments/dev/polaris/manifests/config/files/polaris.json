@@ -21,7 +21,8 @@
   "principalRoles": [
     "lakehouse-admin",
     "lakehouse-writer",
-    "lakehouse-reader"
+    "lakehouse-reader",
+    "clickhouse"
   ],
   "principals": [
     {
@@ -33,7 +34,8 @@
     {
       "name": "service-account-clickhouse",
       "principalRoles": [
-        "lakehouse-reader"
+        "lakehouse-reader",
+        "clickhouse"
       ]
     }
   ],
