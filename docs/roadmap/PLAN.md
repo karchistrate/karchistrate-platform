@@ -819,7 +819,7 @@ one and rendering dev in CI continuously. A short **proof of concept (1.0d)** th
 | Secrets | in-cluster mock vault | AWS SM via `ClusterSecretStore` | ✅ ExternalSecret names stay the same; tenant prefix `karchistrate-<env>/tenants/<t>/*`. ⚠ The platform's store needs `conditions` first: today any namespace can read every secret through it (1.1) |
 | Images | GHCR (multi-arch) | GHCR ★ or an ECR mirror (D64) | ✅ with GHCR; ⚠ ECR needs a mirror target (D.3) |
 | Hostnames / TLS / ingress | `*.kind.karchistrate.dev`, Let's Encrypt DNS-01, Cloudflare Tunnel | `*.dev.karchistrate.dev` delegated to Route 53, ACM or cert-manager, ALB/NLB, ExternalDNS | ✅ by design; Step 0.7 already plans the `aws.`/`dev.` delegation |
-| CNPG backups/restore | Barman → RustFS, `cnpg-backups.sh` generations | Barman → S3 (Pod Identity) | ⚠ Step 1.5 must produce one GitOps-native design for both; dev/prod have none today |
+| CNPG backups/restore | Barman → RustFS, `cnpg-backups.sh` generations | Barman → S3 (Pod Identity) | ⚠ one design for both is proposed in [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md) (1.5a); dev/prod have none today |
 | Agents on Substrate | gVisor on kind nodes | gVisor on EKS nodes; assets mirrored to S3; with ECR, pulls via the credential provider | ✅ an agent answered from a sandbox on EKS (1.0d4); ⚠ not tested with ECR |
 | Coder harness | Copilot subscription | same harness in **BYOK** mode (Anthropic/OpenAI or **Bedrock**) | ✅ by design (D30, D34) |
 | Optional Ollama | native on the Mac | not used (Bedrock instead) | ✅ profile override per env |
@@ -2885,12 +2885,28 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
   `clean-tenant.sh` and the snapshot of the local vaults know about it. Then `ExternalSecret` or what replaces it in `kinds.yaml`.
 * **No person in the public repo:** `15-people.sql` of ClickHouse has a personal SQL user in all three environments, so every installation gets it. People belong to the operator: into the settings or a script.
 
-**1.5 CNPG backups GitOps-native for any DB** · L · R · deps: 1.1
-* Replace the hardcoded list and host-storage detection in `cnpg-backups.sh` with a design that works for tenant
-  clusters: a generation recorded in Git, a MAP-assigned `serverName`, or a small Rust controller. Spike first.
-* Add golden-path defaults: backups on, data checksums, prune and delete protection, scheduled restore drill.
-* *Done when:* a tenant DB can be backed up, PITR-restored into a new generation, and switched over through a workflow,
-  with no laptop script.
+**1.5 CNPG backups GitOps-native for any DB** · split into 1.5a (design) and 1.5b (build) by the owner, 2027-01-01 · deps: 1.1
+* **Goal:** replace the hardcoded list and host-storage detection in `cnpg-backups.sh` with a design that works for tenant clusters.
+
+**1.5a 🔒 ADR: who chooses the archive of a database, and how it is restored** · M · R · deps: 1.1 · ran next to 1.4c
+* Compare a generation recorded in Git, a MAP-assigned `serverName` and a small Rust controller, for backup, restore to a point in time, switchover, deleting a tenant, a rebuilt kind cluster and EKS. Try what is uncertain
+  on a throwaway kind cluster. Only docs.
+* *Result:* [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md), **proposed**, with six questions for the owner, and [handoffs/1.5a.md](handoffs/1.5a.md). Recommended: the generation is the name of the `Cluster` in Git (`orders-g1`,
+  `orders-g2`), and a restored database starts next to the old one. A mutating policy can't make a unique name for a database, and hides that a rebuilt cluster has lost its data.
+
+**1.5b Build it** · L · R · deps: 1.5a **approved**, 1.4c (the grants for buckets, and where a tenant's password comes from) · a build and a verify session (§0, item 8)
+* The list below is for the ADR as proposed. Change it first if the owner decides something else.
+* **Policies** (`platform-tenant`): the archive of an existing database can't change, and `cnpg.io/skipEmptyWalArchiveCheck` is refused. With cases in `tenancy-test/policies/`, and a new version of the contract.
+* **Visible failures:** the health rule for databases in the bootstrap chart makes a tenant's database *Degraded* when its archiving fails. Not the platform's own: there it would stop the rollout, so an alert is better. A check also finds databases
+  without any backup, which report that archiving works.
+* **An example in Git of a tenant's database** with its fixed Service, ServiceAccount, certificate and `ObjectStore`, and the three pull requests of a restore. Step 1.6 makes the chart `platform-db` of it, with these defaults: backups on, data
+  checksums (on by default in PostgreSQL 18), prune and delete protection.
+* **The restore drill,** scheduled, as an Argo workflow: the newest backup into a throwaway database that archives nothing, a query, a result, and the deletion. The policy for deletions has to allow exactly this one without the owner.
+* **Cleaning up an old generation:** a command that shows the folder in the bucket, asks for its name and deletes it, but only when the new generation covers the retention time.
+* **`cnpg-backups.sh`** stays for the platform's own databases on kind. Its header says so and why. dev and prod get theirs in D.6, from the configuration repo.
+* Docs: TENANTS.md (restore, switch, and what a rebuilt cluster means) and OPERATORS-MANUAL.md.
+* *Done when:* a tenant DB can be backed up, PITR-restored into a new generation, and switched over through pull requests, with no laptop script; the drill has run on its schedule; and with Argo CD, a rebuilt cluster shows
+  that the database isn't the old one.
 
 **1.6 Golden-path charts v1** · L · E (R for review) · deps: 1.0b, 1.2–1.5, E.1–E.4
 * The charts take domains and names from the central settings (1.0b) from the start.
@@ -3492,7 +3508,7 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | D17 | GitHub event ingress to kind | Cloudflare Tunnel ★ / polling / smee | ★ the tunnel runs (0.7, R.4), the receiver comes in 4.2; polling as fallback |
 | D19 | Reference app domain | financial-services ledger ★ / other | ★ (your FS background) |
 | D21 | Logging pipeline | Fluent Bit → OpenSearch ★ / Loki | ★ (reuses OpenSearch; recovery agents need logs) |
-| D22 | CNPG generation strategy | decided by the 1.5 spike | — |
+| D22 | CNPG generation strategy | recorded in Git ★ / `serverName` from a MutatingAdmissionPolicy / a small Rust controller | ★ proposed in [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md) (1.5a); the owner decides |
 | D23 | Per-agent authorization | namespace-per-agent now ★ + upstream contribution later | ★ |
 | D24 | Who can approve | only you ★ / groups / quorum | ★ |
 | D26 | "Prod" on kind-only | simulated `prod` overlay with a manual-sync gate ★ / design-only | ★ so the HITL prod gate is demoable |
@@ -3646,6 +3662,7 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 1.3c | done (2026-12-31) | branch `se3/1.3c-verify`, only docs: nothing failed. One deployment on the Mac, 163 applications Synced and Healthy, no pod replaced. `tenancy-test.sh run` with all products: 84 checks, 0 failed, nothing left over. `verify-all.sh --quick` with Claude as the default model: 14 suites, all passed. Not proven: a tenant's Spark job, connector and Kafka user at work. The tag `contract-v1alpha1.1` is on 7a95a62, the tested commit. See [handoffs/1.3c.md](handoffs/1.3c.md). Next: 1.4a |
 | 1.4a | done (2026-12-31) | merged as #48. A tenant's realm roles, groups and client secrets come from its document, and no script runs by hand on a new installation: Keycloak's operator grants the service accounts' roles, and a small reconciler adds the rest (ADR 0015). The contract is `v1alpha1.2`. On the Mac: 164 applications Synced and Healthy, `tenancy-test.sh run` 95 checks, 0 failed, `verify-all.sh --quick` 14 suites, all passed. Not on EKS, where it is only rendered. See [handoffs/1.4a.md](handoffs/1.4a.md). Next: 1.4b, after the owner has answered the questions there |
 | 1.4b | done (2027-01-01) | branch `se3/1.4b-tenant-network-access`, #50. A label that only the platform sets opens Kafka, buckets, Polaris, ClickHouse and Jaeger for a namespace. A tenant's document asks for it with `access`, and Kafka's CA comes with it. Roles for External Secrets have only `get` on named Secrets. The contract is `v1alpha1.3`. On the Mac, commit `508b12c`: 165 applications Synced and Healthy, no pod replaced, `tenancy-test.sh run` with all products 110 checks, 0 failed, none skipped, `verify-all.sh --quick` 14 suites, all passed, with examples 07 and 11. Not proven: how long a running example has no connection during the rollout, and EKS. See [handoffs/1.4b.md](handoffs/1.4b.md). Next: the tag `contract-v1alpha1.3` after the merge, then 1.4c |
+| 1.5a | **waits for the owner's decision** (2027-01-01) | branch `se3/1.5a-cnpg-backup-design`, only docs. [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md) is proposed, with six questions: the generation of a database is its name in Git, a restored one starts next to the old one, and the switch is a pull request. Tried on a throwaway kind cluster without Argo CD; not on EKS. See [handoffs/1.5a.md](handoffs/1.5a.md). 1.5b waits for the answers and for 1.4c |
 | 1.4c – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |

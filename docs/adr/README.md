@@ -25,6 +25,7 @@ each one is drafted for approval before the build step that depends on it.
 | [0013](0013-installation-settings-and-product-dependencies.md) | Installation settings and product dependencies | Accepted |
 | [0014](0014-workload-tenancy-and-delivery-contract.md) | Workload tenancy and the delivery contract | Accepted |
 | [0015](0015-keycloak-realm-reconciler.md) | A small reconciler brings into Keycloak's realm what its operator can't | Accepted |
+| [0016](0016-database-backups-and-restores-from-git.md) | Database backups and restores from Git | Proposed |
 
 ## Template
 
