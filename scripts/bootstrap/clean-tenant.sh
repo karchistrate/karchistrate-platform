@@ -96,6 +96,12 @@ own_objects() {
           | "\(.metadata.namespace) \($resource) \(.metadata.name)"'
     done
 }
+# <namespace>: may the tenant's account still delete what its units made here? In a namespace that all tenants share, it may only
+# delete what its grants still have, and in one that was taken out of the document nothing.
+account_deletes() {
+  [[ -n "$(kubectl get namespace "$1" -o json </dev/null | jq -r --arg key "$TENANT_LABEL" '.metadata.labels[$key] // ""')" \
+    && -n "$(kubectl -n "$1" get role tenant-deployer --ignore-not-found -o name </dev/null)" ]]
+}
 # <Application>...: delete them with all that they made, and wait. Somebody has confirmed it before.
 delete_with_objects() {
   local app namespace resource name objects deadline=$((SECONDS + TIMEOUT))
@@ -109,9 +115,9 @@ delete_with_objects() {
     done <<<"$objects"
     argo patch applications.argoproj.io "$app" --type merge -p "{\"metadata\": {\"finalizers\": [\"$FINALIZER\"]}, \"operation\": null}" >/dev/null
     argo delete applications.argoproj.io "$app" --wait=false >/dev/null
-    # In a namespace that all tenants share, the account may only delete what its grants still have. So this does it.
+    # Argo CD deletes with the tenant's account. Where that may not, this does it, or Argo CD would wait forever.
     while read -r namespace resource name; do
-      if [[ -n "$name" && -z "$(kubectl get namespace "$namespace" -o json </dev/null | jq -r --arg key "$TENANT_LABEL" '.metadata.labels[$key] // ""')" ]]; then
+      if [[ -n "$name" ]] && ! account_deletes "$namespace"; then
         kubectl -n "$namespace" delete "$resource" "$name" --ignore-not-found --wait=false </dev/null >/dev/null
       fi
     done <<<"$objects"

@@ -119,6 +119,7 @@ spec:
       inputs: {parameters: [{name: approve-or-reject, default: choose, enum: [choose, approve, reject]}]}
       outputs: {parameters: [{name: approve-or-reject, valueFrom: {supplied: {}, default: $1}}]}
     - name: act
+      archiveLocation: {archiveLogs: false}
       container: {image: "$IMAGE", command: ["true"]}
 YAML
 }
@@ -477,8 +478,9 @@ denied() { # <what> <message> <arguments of kubectl>...: refused for this reason
   if got="$(kubectl "$@" 2>&1)"; then bad "$what: it WORKED"; elif grep -q "$expected" <<<"$got"; then ok "$what"; else bad "$what: $got"; fi
 }
 forged() { # a request that says it is approved already
-  request 9 '{"status": {"phase": "Running", "nodes": {"x": {"type": "Suspend", "phase": "Succeeded"}}}}' \
-    | denied "$1" "may not have a status" create --dry-run=server --as "system:serviceaccount:${PA}gate:maker" -f -
+  # Not through a pipe: there, `bad` would count in a subshell, and the run would end with 0 failed.
+  denied "$1" "may not have a status" create --dry-run=server --as "system:serviceaccount:${PA}gate:maker" \
+    -f <(request 9 '{"status": {"phase": "Running", "nodes": {"x": {"id": "x", "name": "x", "type": "Suspend", "phase": "Succeeded"}}}}')
 }
 # A request, who can't decide about it, and no answer.
 gate_checks() {
@@ -552,7 +554,11 @@ down() {
       [[ "$left" != *"has only $A-new-"* ]] || break
       sleep 2
     done
-    left="$(kubectl -n keycloak delete keycloakoidcclients.k8s.keycloak.org "$A-old" --dry-run=server --as "system:serviceaccount:tenant-$A:deployer" 2>&1 || true)"
+    for _ in $(seq 1 15); do # the API server uses a changed policy some seconds later
+      left="$(kubectl -n keycloak delete keycloakoidcclients.k8s.keycloak.org "$A-old" --dry-run=server --as "system:serviceaccount:tenant-$A:deployer" 2>&1 || true)"
+      ! grep -q "isn't one of the tenant" <<<"$left" || break
+      sleep 2
+    done
     if grep -q "isn't one of the tenant" <<<"$left"; then ok "without its grant, the account can't delete its client any more"; else bad "without its grant: $left"; fi
   fi
   # A gate out of the document: its rules stay until the namespace is gone, because what makes the requests stays too.

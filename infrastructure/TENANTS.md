@@ -95,6 +95,8 @@ Use a new namespace for it: the rules check requests, not what is there already.
   ```
 
   The step with the action comes after it, with `when: "'{{steps.approval.outputs.parameters.approve-or-reject}}' == 'approve'"`, quotes included
+* In each step with a container, `archiveLocation: {archiveLogs: false}`: a gate has no storage for logs. Without this line the pod never starts, so
+  a person approves and nothing happens
 * A service that makes the requests, for example an MCP server for the agent. Its Role has `create` and `get` on `workflows`
 * A Role for the steps' account: `create` and `patch` on `workflowtaskresults`
 * More about the template, and what an approver sees: [platforms/argo-workflows/README.md](../platforms/argo-workflows/README.md#approval-gates-of-applications)
