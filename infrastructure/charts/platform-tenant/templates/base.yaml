@@ -83,6 +83,7 @@ data:
 {{- range $namespace := $grants.namespaces.names }}
 {{- $runs := $namespace.runs | default list }}
 {{- $agents := has "agents" $runs }}
+{{- $access := include "tenant.access" (dict "root" $ "namespace" $namespace) | fromJsonArray }}
 ---
 apiVersion: v1
 kind: Namespace
@@ -94,6 +95,13 @@ metadata:
     # the tenant can't create pods there.
     pod-security.kubernetes.io/enforce: {{ $agents | ternary "privileged" "baseline" }}
     pod-security.kubernetes.io/warn: {{ $agents | ternary "privileged" "restricted" }}
+    {{- range $access }}
+    access.platform.karchistrate.dev/{{ . }}: "true"
+    {{- end }}
+    {{- if or (has "buckets" $access) (has "clickhouse" $access) }}
+    # The platform's CA, for their TLS: ConfigMap platform-ca-bundle.
+    platform.karchistrate.dev/trust-bundle: "true"
+    {{- end }}
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
     {{- include "tenant.keep" $ | nindent 4 }}
@@ -115,15 +123,16 @@ rules:
     resources: [networkpolicies]
     verbs: [get, list, watch, create, update, patch, delete]
   {{- $secrets := include "tenant.clientSecrets" (dict "root" $ "namespace" $namespace.name) | fromJsonArray }}
-  {{- if $secrets }}
-  # For the copies of its clients' secrets (_keycloak.tpl).
+  {{- $copies := or $secrets (has $namespace.name (include "tenant.kafkaCa" $ | fromJsonArray)) }}
+  {{- if $copies }}
+  # For the copies of its clients' secrets (_keycloak.tpl) and of Kafka's CA (_kafka.tpl).
   - apiGroups: [external-secrets.io]
     resources: [secretstores, externalsecrets]
     verbs: [get, list, watch, create, update, patch, delete]
   {{- end }}
-  {{- if or $agents (has "spark" $runs) $secrets }}
-  # For the WorkerPool's account (delivery.yaml), the one that the chart of Spark's operator creates, or the one that reads
-  # its clients' secrets.
+  {{- if or $agents (has "spark" $runs) $copies }}
+  # For the WorkerPool's account (delivery.yaml), the one that the chart of Spark's operator creates, or the ones that read
+  # what is copied.
   - apiGroups: [""]
     resources: [serviceaccounts]
     verbs: [get, list, watch, create, update, patch, delete]

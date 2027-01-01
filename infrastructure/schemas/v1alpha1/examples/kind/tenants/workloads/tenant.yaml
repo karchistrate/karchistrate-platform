@@ -18,11 +18,13 @@ spec:
       prefixes: [wl-]
       names:
         - name: wl-ledger           # apps/ledger
+          access: [kafka, traces]   # the shared services that its pods may connect to
         - name: wl-platform-mcp     # mcp/platform-mcp
         - name: wl-sdlc-coder       # agents/sdlc-coder
           runs: [agents]
         - name: wl-lake             # apps/lake
           runs: [kafkaConnect, spark]
+          access: [polaris]         # Kafka comes with kafkaConnect, and the bucket with its entry below
         - name: wl-notice-gate      # services/notice-gate: a person approves what it does
           gate:
             template: publish-notice

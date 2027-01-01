@@ -8,6 +8,9 @@
 #   spark/manifests/kafka-integration.yaml)
 #   clickhouse/external-secrets-kafka-ca -> ClickHouse servers (clickhouse tier,
 #   clickhouse/manifests/kafka-integration.yaml)
+#   cert-manager/external-secrets-kafka-ca -> the trust bundle kafka-ca-bundle
+#   (../trust-bundle.yaml), which every namespace with access to Kafka gets
+#   The tenant chart binds the Role too, for namespaces with KafkaConnect.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -17,11 +20,8 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["secrets"]
-    verbs: ["get", "list", "watch"]
+    verbs: ["get"]
     resourceNames: ["kafka-cluster-ca-cert"]
-  - apiGroups: [""]
-    resources: ["secrets"]
-    verbs: ["list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -43,3 +43,6 @@ subjects:
   - kind: ServiceAccount
     name: external-secrets-kafka-ca
     namespace: clickhouse
+  - kind: ServiceAccount
+    name: external-secrets-kafka-ca
+    namespace: cert-manager

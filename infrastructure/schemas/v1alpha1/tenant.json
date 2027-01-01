@@ -138,6 +138,13 @@
                     "if": { "contains": { "const": "agents" } },
                     "then": { "maxItems": 1 }
                   },
+                  "access": {
+                    "description": "Which shared services pods here may connect to. It opens the network, and with kafka brings Kafka's CA. What a program may do there is decided by its own identity; only traces has none. Not for agents or a gate. kafkaConnect and buckets bring their own.",
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": { "enum": ["clickhouse", "kafka", "polaris", "traces"] }
+                  },
                   "gate": {
                     "description": "An approval gate (docs/adr/0011): here one WorkflowTemplate of the tenant waits for a person before it acts. Nothing else runs here but what makes the requests, so not together with runs. Who approves is the platform's decision.",
                     "type": "object",

@@ -13,6 +13,7 @@
 # NETWORK POLICY: default-deny ingress for the namespace, then:
 #   - polaris :8181  <- spark (jobs, Spark Connect), clickhouse (servers),
 #                       polaris (config Job), kgateway-system (edge route)
+#                       and namespaces with the label access.platform.karchistrate.dev/polaris
 #   - polaris :8182  <- monitoring (Prometheus scrape of /q/metrics)
 #   - polaris-db :5432 <- polaris server + bootstrap Job, CNPG peers,
 #                         cnpg-system (operator, also :8000 status API)
@@ -109,9 +110,10 @@ spec:
                   - clickhouse
                   - polaris
                   - kgateway-system
-                  # Application namespaces (ADR 0010): Spark drivers call the
-                  # Iceberg REST catalog in-cluster.
-                  - ex-11-kafka-markets
+        # Namespaces of tenants and applications (ADR 0010). Only the platform sets this label.
+        - namespaceSelector:
+            matchLabels:
+              access.platform.karchistrate.dev/polaris: "true"
       ports:
         - protocol: TCP
           port: 8181

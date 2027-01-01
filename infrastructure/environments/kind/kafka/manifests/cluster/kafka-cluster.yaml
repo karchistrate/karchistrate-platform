@@ -126,14 +126,11 @@ spec:
             podSelector:
               matchLabels:
                 clickhouse.com/role: clickhouse-server
-          # Application namespaces (ADR 0010): every pod; the KafkaUser ACLs
-          # (prefixed on the application's topic scope) do the authorization.
+          # Namespaces of tenants and applications (ADR 0010): every pod. The ACLs of
+          # its KafkaUser say what it may do. Only the platform sets this label.
           - namespaceSelector:
               matchLabels:
-                kubernetes.io/metadata.name: ex-11-kafka-markets
-          - namespaceSelector:
-              matchLabels:
-                kubernetes.io/metadata.name: ex-07-ambient-agent
+                access.platform.karchistrate.dev/kafka: "true"
         authentication:
           type: custom
           sasl: true

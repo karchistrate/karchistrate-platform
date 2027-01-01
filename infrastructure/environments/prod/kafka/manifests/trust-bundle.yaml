@@ -1,0 +1,87 @@
+# ---------------------------------------------------------------------------
+# kafka-ca-bundle: the certificate of Strimzi's cluster CA, as ConfigMap kafka-ca-bundle (key
+# ca.crt) in every namespace with access to Kafka. Clients of the `internal` listener
+# (kafka-kafka-bootstrap.kafka.svc:9096) verify the brokers with it.
+#
+# The label access.platform.karchistrate.dev/kafka opens the listener and brings the CA. The platform
+# sets it: for a tenant from its document (charts/platform-tenant), for an application
+# in the prereq/namespaces.yaml of its tier (ADR 0010).
+#
+# trust-manager reads its sources only in cert-manager, so External Secrets first copies the
+# certificate there. It may read that one Secret of `kafka` (cluster/kafka-ca-readers.yaml),
+# which has no private key. Strimzi renews the CA by itself: the copy follows within 15 minutes.
+# ---------------------------------------------------------------------------
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: external-secrets-kafka-ca
+  namespace: cert-manager
+  labels:
+    app.kubernetes.io/part-of: kafka-platform
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: kafka-cluster-ca
+  namespace: cert-manager
+  labels:
+    app.kubernetes.io/part-of: kafka-platform
+spec:
+  provider:
+    kubernetes:
+      remoteNamespace: kafka
+      server:
+        url: https://kubernetes.default.svc
+        caProvider:
+          type: ConfigMap
+          name: kube-root-ca.crt
+          key: ca.crt
+      auth:
+        serviceAccount:
+          name: external-secrets-kafka-ca
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: kafka-cluster-ca
+  namespace: cert-manager
+  labels:
+    app.kubernetes.io/part-of: kafka-platform
+spec:
+  refreshInterval: "15m"
+  secretStoreRef:
+    name: kafka-cluster-ca
+    kind: SecretStore
+  target:
+    name: kafka-cluster-ca
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: ca.crt
+      remoteRef:
+        conversionStrategy: Default
+        decodingStrategy: None
+        metadataPolicy: None
+        key: kafka-cluster-ca-cert
+        property: ca.crt
+---
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: kafka-ca-bundle
+  labels:
+    app.kubernetes.io/part-of: kafka-platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  sources:
+    - secret:
+        name: kafka-cluster-ca
+        key: ca.crt
+  target:
+    configMap:
+      key: ca.crt
+    namespaceSelector:
+      matchLabels:
+        access.platform.karchistrate.dev/kafka: "true"

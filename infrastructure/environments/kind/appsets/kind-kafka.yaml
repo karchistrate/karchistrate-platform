@@ -2,13 +2,14 @@
 # ApplicationSet — kafka tier (kind). EXPLICIT / static (no Helm generation).
 #
 # One list element per component; the RollingSync strategy rolls them out in
-# sync-wave steps (prereq -> operator -> cluster -> monitoring). kafka has NO
-# ExternalSecret, so it does not depend on ESO.
+# sync-wave steps (prereq -> operator -> cluster -> trust bundle, monitoring).
 #
+#   wave  2  trust-bundle Kafka's CA -> ConfigMap kafka-ca-bundle in the namespaces
+#                         with access to Kafka (needs External Secrets and trust-manager)
 #   wave  2  monitoring   Grafana dashboard ConfigMaps (inert without Grafana)
 #   wave  2  podmonitors  PodMonitor for brokers + Kafka Exporter; the chart
 #                         renders it only when the monitoring tier's CRDs exist
-# The wave-2 elements are optional integrations (platform P8): without the
+# The two for monitoring are optional integrations (platform P8): without the
 # monitoring tier they degrade only themselves, never the cluster.
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
@@ -22,7 +23,7 @@ metadata:
     # lower wave's rollout finished. Wave 3: needs keycloak, and monitoring's
     # CRDs, without which its chart leaves the PodMonitors out for good.
     argocd.argoproj.io/sync-wave: "3"
-    platform.karchistrate.dev/requires: "keycloak,monitoring,shared-infra"
+    platform.karchistrate.dev/requires: "cert-manager,keycloak,monitoring,shared-infra"
   labels:
     app.kubernetes.io/part-of: argocd-bootstrap
     argocd.argoproj.io/environment: kind
@@ -68,6 +69,13 @@ spec:
             wave: "1"
             type: path
             path: infrastructure/environments/kind/kafka/manifests/cluster
+          # Kafka's CA for the namespaces with access to Kafka. After the cluster, which makes the CA.
+          - name: kind-kafka-trust-bundle
+            namespace: cert-manager
+            wave: "2"
+            type: path
+            path: infrastructure/environments/kind/kafka/manifests
+            directoryInclude: trust-bundle.yaml
           - name: kind-kafka-monitoring
             namespace: kafka
             wave: "2"

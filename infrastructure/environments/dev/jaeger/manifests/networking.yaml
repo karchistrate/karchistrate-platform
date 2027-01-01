@@ -13,8 +13,9 @@
 #   - both Jaeger releases :8888 (+ collector :8889 span metrics) <- monitoring
 #
 # OTLP PRODUCER ALLOW-LIST — ingest is unauthenticated (OTLP has no platform
-# identity yet), so the namespace list IS the control. Add a namespace here in
-# a jaeger-tier PR when a new product starts exporting traces:
+# identity yet), so this list IS the control. The namespace of a tenant or an
+# application gets the label access.platform.karchistrate.dev/traces instead. Add a
+# namespace here in a jaeger-tier PR when a new product starts exporting traces:
 #   kagent-system    kagent controller
 #   kagent           kagent tenant workloads (BYO agents outside Substrate)
 #   ate-system       substrate control plane + atenet router, and every kagent
@@ -116,6 +117,10 @@ spec:
                   - ate-system
                   - agentgateway
                   - kgateway-system
+        # Namespaces of tenants and applications (ADR 0010). Only the platform sets this label.
+        - namespaceSelector:
+            matchLabels:
+              access.platform.karchistrate.dev/traces: "true"
       ports:
         - protocol: TCP
           port: 4317

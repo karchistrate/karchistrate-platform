@@ -152,6 +152,13 @@ def rules(document, others, platform):
     for item in grants["namespaces"]["names"]:
         if "gate" in item and "runs" in item:
             yield f"the gate {item['name']} can't have runs: {', '.join(item['runs'])}, because what a platform controller runs there could approve. Use another namespace"
+        access = ", ".join(item.get("access", []))
+        if access and "gate" in item:
+            yield f"the gate {item['name']} can't have access: {access}. Nothing runs there but what makes the requests"
+        elif access and "agents" in item.get("runs", []):
+            yield f"{item['name']} runs agents, which can't have access: {access}. They connect through Substrate, not from their namespace. Give it to the namespace of an MCP server"
+        elif "kafka" in item.get("access", []) and "kafka" not in grants:
+            yield f"{item['name']} has access to kafka, but the tenant has no grant kafka, so nothing could sign in there"
         parameters = [parameter["name"] for parameter in item.get("gate", {}).get("parameters", [])]
         for name in sorted({name for name in parameters if parameters.count(name) > 1}):
             yield f"the gate {item['name']} has the parameter {name} twice"

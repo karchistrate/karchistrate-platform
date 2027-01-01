@@ -12,7 +12,7 @@
 #
 # | Port             | Traffic                      | From                     |
 # |------------------|------------------------------|--------------------------|
-# | 8443, 9440       | clients (TLS)                | listed namespaces,       |
+# | 8443, 9440       | clients (TLS)                | labelled namespaces,     |
 # |                  |                              | kgateway, Grafana,       |
 # |                  |                              | platform Jobs            |
 # | 9009             | interserver (HTTPS)          | the servers              |
@@ -70,8 +70,7 @@ spec:
   policyTypes:
     - Ingress
 ---
-# Clients. A new consumer namespace is one more value in the list below
-# (ADR 0010 grant; platforms/clickhouse/README.md §5).
+# Clients. A new consumer namespace gets a label (ADR 0010; platforms/clickhouse/README.md §5).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -94,6 +93,10 @@ spec:
                 operator: In
                 values:
                   - kgateway-system
+        # Namespaces of tenants and applications (ADR 0010). Only the platform sets this label.
+        - namespaceSelector:
+            matchLabels:
+              access.platform.karchistrate.dev/clickhouse: "true"
         # Grafana's ClickHouse data source.
         - namespaceSelector:
             matchLabels:

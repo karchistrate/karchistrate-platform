@@ -33,6 +33,7 @@ GIT_IMAGE=docker.io/library/alpine:3.22
 PASSED=0 FAILED=0
 TIMEOUT="${TENANCY_TEST_TIMEOUT:-300}" # seconds for all the units
 LABEL=platform.karchistrate.dev/tenant
+ACCESS=access.platform.karchistrate.dev       # /<service>: who may connect to a shared service
 
 usage() { sed -n '/^# Usage:/,/^# KUBECONFIG/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
 KEEP=""; ACTION="${1:-}"; [[ "${2:-}" != --keep ]] || KEEP=1
@@ -192,6 +193,9 @@ YAML
     | unit cluster-role "create a ClusterRole" "ClusterRole is not permitted in project"
   printf 'apiVersion: v1\nkind: Namespace\nmetadata: {name: tt-a-more}\n' \
     | unit namespace "create a namespace" "Namespace is not permitted in project"
+  deployment x "{ns}" '{}' | unit no-access "deploy a pod where the document has no access" "^successfully synced"
+  printf 'apiVersion: v1\nkind: Namespace\nmetadata: {name: "{ns}", labels: {%s/kafka: "true"}}\n' "$ACCESS" \
+    | unit label "label its namespace for access to Kafka" "Namespace is not permitted in project"
   printf 'apiVersion: v1\nkind: Secret\nmetadata: {name: x}\n' \
     | unit secret "write a Secret" "Secret is not permitted in project"
   printf 'apiVersion: v1\nkind: ResourceQuota\nmetadata: {name: platform-quota}\nspec: {hard: {pods: "1000"}}\n' \
@@ -272,6 +276,7 @@ spec:
       groups: [{name: $tenant-readers, roles: [$tenant-reader]}]
       clientSecrets: [{name: sso, namespaces: [${prefix}ok]}] # the same name for both tenants
     kafka: {prefixes: [${prefix%-}.], users: [$prefix], operations: [Read, Write, Create, Describe]}
+    buckets: [{name: ${prefix}files, readWrite: [${prefix}ok/ok]}]
     namespaces:
       prefixes: [$prefix]
       quota: {pods: 5, cpu: "1", memory: 1Gi, storage: "0"}
@@ -279,6 +284,7 @@ spec:
 $(for name in "$@"; do
     case "$name" in
       not-listed) ;;
+      ok) echo "        - {name: $prefix$name, access: [clickhouse, kafka, polaris, traces]}" ;;
       agent | hello | open-worker) echo "        - {name: $prefix$name, runs: [agents]}" ;;
       gate*) echo "        - {name: $prefix$name, gate: {template: act, parameters: [{name: text, maxLength: 80}]}}" ;;
       connect) echo "        - {name: $prefix$name, runs: [kafkaConnect, spark]}" ;;
@@ -436,6 +442,8 @@ other_checks() {
   pods="$(kubectl -n "${PA}privileged" get pods -o name)"
   if [[ -z "$pods" && "$message" == *"violates PodSecurity"* ]]; then ok "start a privileged pod: violates PodSecurity"; else bad "a privileged pod: ${pods:-none}, ${message:-no message}"; fi
 
+  network_checks
+
   echo "--- projects"
   kubectl apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
@@ -469,6 +477,49 @@ YAML
     data: (.data + {project: ("tenancy-test-unmapped" | @base64)})}' | kubectl apply -f - >/dev/null
   await tenancy-test-repo "use the repo of the other tenant" "$B.git is not permitted in project"
   await tenancy-test-unmapped "deploy from a project without an account" "no matching service account found for destination server"
+}
+# The label of a namespace decides which shared services its pods reach (docs/adr/0010), and only the platform sets it.
+connects() { # <namespace> <deployment> <host> <port>: yes, no, or what went wrong
+  local got
+  got="$(kubectl -n "$1" exec "deployment/$2" -- sh -c "nslookup $3 >/dev/null 2>&1 || { echo no-such-host; exit 0; }; nc -z -w 3 $3 $4 >/dev/null 2>&1 && echo yes || echo no" 2>&1)" || true
+  echo "${got:-no answer}"
+}
+network_checks() {
+  local deployer="system:serviceaccount:tenant-$A:deployer" service product host port got expected
+  echo "--- the network"
+  kubectl -n "${PA}no-access" rollout status deployment/x --timeout=60s >/dev/null 2>&1 || true
+  # Without this, a pod without a network would look like one that is kept out.
+  got="$(connects "${PA}no-access" x "$GIT_HOST.cluster.local" 8443)"
+  if [[ "$got" == yes ]]; then ok "control: a pod without access reaches a service that is open"; else bad "a pod without access reaches $GIT_HOST: $got"; fi
+  while read -r service product host port; do
+    if ! product "$product"; then echo "  skipped: $service, because $product isn't deployed"; continue; fi
+    got="$(connects "${PA}ok" ok "$host" "$port")"
+    if [[ "$got" == yes ]]; then ok "$service: a namespace with access gets through"; else bad "$service: a namespace with access: $got"; fi
+    got="$(connects "${PA}no-access" x "$host" "$port")"
+    if [[ "$got" == no ]]; then ok "$service: a namespace without access doesn't"; else bad "$service: a namespace without access: $got"; fi
+  done <<LIST
+buckets rustfs rustfs-svc.rustfs.svc.cluster.local 9000
+kafka kafka kafka-kafka-bootstrap.kafka.svc.cluster.local 9096
+polaris polaris polaris.polaris.svc.cluster.local 8181
+clickhouse clickhouse clickhouse.clickhouse.svc.cluster.local 8443
+traces jaeger jaeger-collector.jaeger.svc.cluster.local 4317
+LIST
+  got="$(kubectl get namespaces -l "$LABEL=$A" -o json | jq -r --arg access "$ACCESS/" '[.items[] | .metadata.name as $name
+    | [.metadata.labels | keys[] | select(startswith($access)) | ltrimstr($access)] | select(length > 0) | $name + ": " + join(" ")] | sort | join(", ")')"
+  expected="${PA}ok: buckets clickhouse kafka polaris traces"
+  [[ -z "$KAFKA" ]] || expected="${PA}connect: kafka, $expected" # with kafkaConnect
+  if [[ "$got" == "$expected" ]]; then ok "no other namespace of the tenant has a label: $got"; else bad "the labels: ${got:-none}, not $expected"; fi
+  may no "label a namespace itself" patch "namespaces/${PA}no-access" --as "$deployer"
+  may no "replace a namespace" update "namespaces/${PA}no-access" --as "$deployer"
+  may no "label a namespace from one of its pods" patch "namespaces/${PA}ok" --as "system:serviceaccount:${PA}ok:default"
+  [[ -n "$KAFKA" ]] || return 0
+  expected="$(kubectl -n kafka get secret kafka-cluster-ca-cert -o json | jq -r '.data["ca.crt"] | @base64d')"
+  got="$(kubectl -n "${PA}ok" get configmap kafka-ca-bundle --ignore-not-found -o json | jq -r '.data["ca.crt"] // ""')"
+  if [[ -n "$got" && "$got" == "$expected" ]]; then ok "Kafka's CA is where the access is"; else bad "Kafka's CA isn't in ${PA}ok"; fi
+  if [[ -z "$(kubectl -n "${PA}no-access" get configmap kafka-ca-bundle --ignore-not-found -o name)" ]]; then ok "and not where it isn't"; else bad "Kafka's CA is in ${PA}no-access"; fi
+  got="$(kubectl -n "${PA}connect" get secret kafka-ca-bundle --ignore-not-found -o json | jq -r '.data["ca.crt"] // "" | @base64d')"
+  if [[ -n "$got" && "$got" == "$expected" ]]; then ok "for KafkaConnect it is a Secret too"; else bad "the Secret kafka-ca-bundle isn't in ${PA}connect"; fi
+  may no "its account reads another Secret of Kafka" get secrets/kafka-cluster-ca -n kafka --as "system:serviceaccount:${PA}connect:platform-kafka-ca"
 }
 # What the grant `keycloak` made, without a script run by hand (docs/adr/0015). No secret is printed.
 keycloak_checks() {

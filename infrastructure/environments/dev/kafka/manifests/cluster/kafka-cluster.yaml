@@ -109,6 +109,11 @@ spec:
             podSelector:
               matchLabels:
                 clickhouse.com/role: clickhouse-server
+          # Namespaces of tenants and applications (ADR 0010): every pod. The ACLs of
+          # its KafkaUser say what it may do. Only the platform sets this label.
+          - namespaceSelector:
+              matchLabels:
+                access.platform.karchistrate.dev/kafka: "true"
         authentication:
           type: custom
           sasl: true
