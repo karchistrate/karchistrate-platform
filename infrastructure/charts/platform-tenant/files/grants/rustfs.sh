@@ -8,7 +8,8 @@
 #
 #   ACTION=apply   the default. A bucket that isn't in the document any more stays, and nobody can use it
 #   ACTION=list    the tenant's buckets, by its prefixes
-#   ACTION=delete  delete them with all that is in them, and its policies. FOLDERS: folders of other buckets that go, too
+#   ACTION=delete  delete them with all that is in them, its policies, and the files of its catalogs in Polaris, which are in
+#                  the platform's bucket: lakehouse/tenants/<catalog>/
 set -eu
 TENANT="$(cat /grants/tenant)" ACTION="${ACTION:-apply}"
 i=0
@@ -23,12 +24,15 @@ policies() {
     [ "$(rc admin policy info root "$name" --json </dev/null | jq -r '[.. | objects | .Sid? // empty][0] // ""')" != "tenant-$TENANT" ] || echo "$name"
   done
 }
-# All buckets whose name begins with a prefix of the tenant: also those that aren't in the document any more.
-buckets() {
-  rc bucket list root --json | jq -r '.. | objects | .key? // .name? // empty' | sed 's|/$||' | sort -u | while read -r bucket; do
-    while read -r prefix; do case "$bucket" in "$prefix"*) echo "$bucket" ;; esac; done </grants/prefixes
+# What begins with a prefix of the tenant: also what isn't in the document any more.
+own() {
+  sed 's|/$||' | sort -u | while read -r name; do
+    while read -r prefix; do case "$name" in "$prefix"*) echo "$name" ;; esac; done </grants/prefixes
   done
 }
+buckets() { rc bucket list root --json | jq -r '.. | objects | .key? // .name? // empty' | own; }
+# Without a lakehouse there are none.
+catalogs() { { rc object list root/lakehouse/tenants/ --json 2>/dev/null || true; } | jq -r '.. | objects | .key? // empty' | sed 's|^tenants/||' | grep -v '^$' | own; }
 
 case "$ACTION" in
   apply)
@@ -55,10 +59,8 @@ case "$ACTION" in
   delete)
     policies | while read -r name; do rc admin policy remove root "$name" </dev/null >/dev/null; echo "deleted the policy of $name"; done
     buckets | while read -r bucket; do rc bucket remove --force --dangerous --yes "root/$bucket" </dev/null >/dev/null; echo "deleted the bucket $bucket"; done
-    for folder in ${FOLDERS:-}; do
-      # Only a folder of a tenant's catalog: <bucket>/tenants/<catalog>/
-      case "$folder" in */tenants/?*/) ;; *) echo "FAILED: $folder isn't the folder of a catalog"; exit 1 ;; esac
-      rc object remove --recursive --force "root/$folder" </dev/null >/dev/null; echo "deleted the files in $folder"
+    catalogs | while read -r catalog; do
+      rc object remove --recursive --force "root/lakehouse/tenants/$catalog/" </dev/null >/dev/null; echo "deleted the files of the catalog $catalog in lakehouse/tenants/$catalog/"
     done
     ;;
   *) echo "FAILED: there is no ACTION $ACTION"; exit 1 ;;

@@ -298,11 +298,13 @@ def buckets(test):
     test.check("without the grant, nobody gets in", s3(sign_in("tt-a-ok", "reader"), "list-objects-v2", "--bucket", "tt-a-files") in nothing)
     root = {"AccessKeyId": "root-access-key", "SecretAccessKey": "root-secret-key"}
     s3(root, "create-bucket", "--bucket", "lakehouse")
-    for key in ("tenants/tt-a-lake/x", "tenants/tt-a-lake2/x"):
+    for key in ("tenants/tt-a-lake/x", "tenants/tt-a-lake/sales/y", "tenants/tt-a-more/x", "tenants/tt-b-lake/x", "warehouse/tt-a-lake/x"):
         s3(root, "put-object", "--bucket", "lakehouse", "--key", key, "--body", file)
-    test.job(doc_a, "buckets", products, "delete", env=["FOLDERS=lakehouse/tenants/tt-a-lake/"])
-    test.check("delete takes its buckets and the folder of its catalog", s3(root, "head-bucket", "--bucket", "tt-a-files") != "ok" and s3(root, "head-object", "--bucket", "lakehouse", "--key", "tenants/tt-a-lake/x") != "ok")
-    test.check("and nothing else", {s3(root, "head-object", "--bucket", "tt-b-files", "--key", "x"), s3(root, "head-object", "--bucket", "lakehouse", "--key", "tenants/tt-a-lake2/x")} == {"ok"})
+    said = test.job(doc_a, "buckets", products, "delete")
+    got = [s3(root, "head-bucket", "--bucket", "tt-a-files"), *[s3(root, "head-object", "--bucket", "lakehouse", "--key", f"tenants/{key}") for key in ("tt-a-lake/x", "tt-a-lake/sales/y", "tt-a-more/x")]]
+    test.check("delete takes its buckets and the files of its catalogs", "ok" not in got, (got, said))
+    got = [s3(root, "head-object", "--bucket", "tt-b-files", "--key", "x"), *[s3(root, "head-object", "--bucket", "lakehouse", "--key", key) for key in ("tenants/tt-b-lake/x", "warehouse/tt-a-lake/x")]]
+    test.check("and nothing else", got == ["ok"] * 3, (got, said))
 
 
 # --- polaris ----------------------------------------------------------------------

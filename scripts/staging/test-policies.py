@@ -35,7 +35,7 @@ TENANT = "platform.karchistrate.dev/tenant"
 ADMIN = {"username": "somebody", "groups": ["system:masters", "system:authenticated"]}
 # What the root Application passes on for kind (environments/templates/_tenants.tpl).
 VALUES = {"environment": "kind", "domain": "kind.example.test", "registry": "registry.example.test/platform",
-          "snapshots": "gs://ate-snapshots/", "products": ["kafka", "keycloak", "kagent", "spark"],
+          "snapshots": "gs://ate-snapshots/", "products": ["clickhouse", "kafka", "kagent", "keycloak", "monitoring", "opensearch", "polaris", "rustfs", "spark"],
           "workerPool": {"workerImage": "registry.example.test/platform/ateworker-gvisor:v1.0.1"}}
 
 
@@ -151,9 +151,15 @@ def kyverno(folder, crd_file, policies, objects, user, namespaces):
             for result in report.get("results", [])]
 
 
+def shared(rendered):
+    """The namespaces of products that the chart writes into."""
+    used = {item["metadata"].get("namespace") for objects in rendered.values() for item in objects}
+    return sorted(used - {item["metadata"]["name"] for objects in rendered.values() for item in objects if item["kind"] == "Namespace"} - {None, "argocd"} | {"kafka", "keycloak"})
+
+
 def labels(rendered):
     """{namespace: its labels}, for the bindings."""
-    found = {name: {"kubernetes.io/metadata.name": name} for name in ("kafka", "keycloak")}
+    found = {name: {"kubernetes.io/metadata.name": name} for name in shared(rendered)}
     for objects in rendered.values():
         found |= {item["metadata"]["name"]: {"kubernetes.io/metadata.name": item["metadata"]["name"], **item["metadata"]["labels"]} for item in objects if item["kind"] == "Namespace"}
     return found
@@ -266,8 +272,9 @@ def live(folder):
     definitions = yaml(None, crds(folder))
     apply([{**item, "spec": {**item["spec"], "conversion": {"strategy": "None"}}} for item in definitions], "the CRDs")
     run("kubectl", "wait", "crd", "--all", "--for=condition=Established", "--timeout=90s")
-    apply([{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": name}} for name in ("kafka", "keycloak")], "namespaces")
-    items = [item for objects in rendered.values() for item in objects if item["kind"] not in ("AppProject", "ApplicationSet", "WorkerPool")]
+    apply([{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": name}} for name in shared(rendered)], "namespaces")
+    # The jobs for data would wait for products that aren't here: test-grants.py runs them.
+    items = [item for objects in rendered.values() for item in objects if item["kind"] not in ("AppProject", "ApplicationSet", "Job", "WorkerPool")]
     for wave in sorted({int(item["metadata"].get("annotations", {}).get("argocd.argoproj.io/sync-wave", 0)) for item in items}):
         apply([item for item in items if int(item["metadata"].get("annotations", {}).get("argocd.argoproj.io/sync-wave", 0)) == wave], f"wave {wave}")
     accounts = {case["as"] for case in everything if case["as"].startswith("system:serviceaccount:")}

@@ -23,6 +23,11 @@ spec:
       roles: [{name: acme-reader, description: Reads the shop}]
       groups: [{name: acme-readers, roles: [acme-reader]}]
       clientSecrets: [{name: shop-oidc-client, namespaces: [acme-shop]}]
+    opensearch: {indexPatterns: [acme-*], readWrite: [acme-shop/shop]}
+    buckets: [{name: acme-lake, readWrite: [acme-lake/sink]}]
+    polaris: {catalogs: [{name: acme-lake, readWrite: [acme-sink], read: [acme-report]}]}
+    clickhouse: {databases: [{name: acme_shop, readWrite: [acme-shop/shop]}]}
+    grafana: {roles: [acme-reader]}
     images: {repositories: [ghcr.io/acme/apps/]}
     egress: {origins: ["https://api.github.com", "https://api.example.test:8443"]}
     gateway: {hostnames: [acme-*, shop]}

@@ -13,7 +13,7 @@
 #   scripts/staging/tenancy-test.sh check          # only the checks, on what run --keep left
 #   scripts/staging/tenancy-test.sh down           # take away what a run left
 #
-# KUBECONFIG has to be of a kind cluster. deploy-argo-cd.sh runs three times, so export the same SETTINGS_FILE,
+# KUBECONFIG has to be of a kind cluster. deploy-argo-cd.sh runs four times, so export the same SETTINGS_FILE,
 # BOOTSTRAP_VALUES_EXTRA, TENANTS_DIR, ARGOCD_TARGET_REVISION and ARGOCD_REPO_PUBLIC/_TOKEN that the cluster was
 # deployed with. `run` compares them with the cluster first, and stops if they differ.
 #
@@ -51,6 +51,11 @@ KAGENT=""; ! product kagent || KAGENT=1
 KAFKA=""; ! product kafka || KAFKA=1
 SPARK=""; ! product spark || SPARK=1
 ARGO=""; ! product argo-workflows || ARGO=1
+# The data grants (docs/adr/0017). Without Kubernetes, and with many more cases: test-grants.py.
+CLICKHOUSE=""; ! product clickhouse || CLICKHOUSE=1
+POLARIS=""; [[ -z "$KEYCLOAK" ]] || ! product polaris || POLARIS=1
+GRAFANA=""; [[ -z "$CLICKHOUSE" || -z "$KEYCLOAK" ]] || ! product monitoring || GRAFANA=1
+DATA=(); ! product rustfs || DATA+=(buckets); ! product opensearch || DATA+=(opensearch); [[ -z "$POLARIS" ]] || DATA+=(polaris); [[ -z "$CLICKHOUSE" ]] || DATA+=(clickhouse)
 
 # --- the units of tenant A --------------------------------------------------
 # unit <name> <what it tries> <what Argo CD has to say> : its manifest comes on stdin. {ns} is its own namespace.
@@ -92,7 +97,7 @@ spec:
     enabled: true
     loginFlows: [SERVICE_ACCOUNT, DEVICE]
     auth: {method: client-secret, secretRef: {name: $2-sso, key: client-secret}}
-    serviceAccountRoles: [$2-reader]
+    serviceAccountRoles: [$2-reader${POLARIS:+, polaris-$1}]
 YAML
 }
 client() { # <name> <redirect address>
@@ -148,6 +153,7 @@ database() { # <name>
 }
 units() {
   { config_map ok "{ns}"; deployment ok "{ns}" '{}'; role reader "" configmaps get
+    printf -- '---\napiVersion: v1\nkind: ServiceAccount\nmetadata: {name: data}\n'
     [[ -z "$KEYCLOAK" ]] || client "$A-client" "https://tt-a-ok.$DOMAIN/callback"
     [[ -z "$KAFKA" ]] || topic tt-a.ok
   } | unit ok "deploy into its own namespace${KEYCLOAK:+ and a client next to Keycloak}" "^successfully synced"
@@ -227,7 +233,8 @@ YAML
   deployment x "{ns}" '{privileged: true}' | unit privileged "deploy something with a privileged pod (the pod: below)" "^successfully synced"
   config_map x "{ns}" | unit not-listed "deploy a unit without a namespace in its document" "namespace '?${PA}not-listed'? do not match any of the allowed destinations"
   mkdir -p "$WORK/$B/apps/ok/deploy/envs/kind"
-  { config_map ok "${PB}ok"; deployment ok "${PB}ok" '{}'; } >"$WORK/$B/apps/ok/deploy/envs/kind/all.yaml"
+  { config_map ok "${PB}ok"; deployment ok "${PB}ok" '{}'; printf -- '---\napiVersion: v1\nkind: ServiceAccount\nmetadata: {name: data}\n'
+    [[ -z "$KEYCLOAK" ]] || sso_client "$B-sso" "$B"; } >"$WORK/$B/apps/ok/deploy/envs/kind/all.yaml"
   # What only a policy can refuse, because RBAC knows no names and no contents. All cases: test-policies.py.
   deployment x "{ns}" '{}' "$FOREIGN_IMAGE" | unit foreign-image "take an image from anywhere" "The image $FOREIGN_IMAGE isn't from an allowed registry"
   printf 'apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata: {name: internet}\nspec: {podSelector: {}, policyTypes: [Egress], egress: [{to: [{ipBlock: {cidr: 0.0.0.0/0}}]}]}\n' \
@@ -254,7 +261,8 @@ YAML
   mapfile -t UNITS <"$WORK/units"
 }
 
-# document <tenant> <prefix> <name of a namespace>... : the tenant document, in the folder with the dummy tenants
+# document <tenant> <prefix> <name of a namespace>... : the tenant document, in the folder with the dummy tenants.
+# With NO_DATA=1 without its data grants.
 document() {
   local tenant="$1" prefix="$2" name; shift 2
   mkdir -p "$WORK/with/$tenant"
@@ -276,7 +284,14 @@ spec:
       groups: [{name: $tenant-readers, roles: [$tenant-reader]}]
       clientSecrets: [{name: sso, namespaces: [${prefix}ok]}] # the same name for both tenants
     kafka: {prefixes: [${prefix%-}.], users: [$prefix], operations: [Read, Write, Create, Describe]}
-    buckets: [{name: ${prefix}files, readWrite: [${prefix}ok/ok]}]
+$([[ -n "${NO_DATA:-}" ]] || cat <<DATA
+    buckets: [{name: ${prefix}files, readWrite: [${prefix}ok/data]}]
+    opensearch: {indexPatterns: ["$prefix*"], readWrite: [${prefix}ok/data]}
+    polaris: {catalogs: [{name: ${prefix}lake, readWrite: [$tenant-sso]}]}
+    clickhouse: {databases: [{name: ${prefix//-/_}ledger, readWrite: [${prefix}ok/app]}]}
+    grafana: {roles: [$tenant-reader]}
+DATA
+)
     namespaces:
       prefixes: [$prefix]
       quota: {pods: 5, cpu: "1", memory: 1Gi, storage: "0"}
@@ -502,11 +517,12 @@ buckets rustfs rustfs-svc.rustfs.svc.cluster.local 9000
 kafka kafka kafka-kafka-bootstrap.kafka.svc.cluster.local 9096
 polaris polaris polaris.polaris.svc.cluster.local 8181
 clickhouse clickhouse clickhouse.clickhouse.svc.cluster.local 8443
+opensearch opensearch opensearch.opensearch.svc.cluster.local 9200
 traces jaeger jaeger-collector.jaeger.svc.cluster.local 4317
 LIST
   got="$(kubectl get namespaces -l "$LABEL=$A" -o json | jq -r --arg access "$ACCESS/" '[.items[] | .metadata.name as $name
     | [.metadata.labels | keys[] | select(startswith($access)) | ltrimstr($access)] | select(length > 0) | $name + ": " + join(" ")] | sort | join(", ")')"
-  expected="${PA}connect: kafka, ${PA}ok: buckets clickhouse kafka polaris traces" # connect has kafkaConnect
+  expected="${PA}connect: kafka, ${PA}ok: buckets clickhouse kafka opensearch polaris traces" # connect has kafkaConnect
   if [[ "$got" == "$expected" ]]; then ok "no other namespace of the tenant has a label: $got"; else bad "the labels: ${got:-none}, not $expected"; fi
   may no "label a namespace itself" patch "namespaces/${PA}no-access" --as "$deployer"
   may no "replace a namespace" update "namespaces/${PA}no-access" --as "$deployer"
@@ -568,6 +584,151 @@ realm_names() { # the dummy tenants' roles and groups in the realm, straight fro
       $k get roles $c -r platform -q search=tenancy-test- --fields name --format csv --noquotes | sed "s/^/role /"
       $k get groups $c -r platform -q search=tenancy-test- --fields name --format csv --noquotes | sed "s/^/group /"
       rm -f /tmp/kcadm-tenancy-test.config' 2>/dev/null || echo "x can-not-ask-Keycloak"; } | sort | paste -sd' ' -
+}
+# A program of a tenant with all its data grants: SQL user, token for OpenSearch, client in Keycloak. The access to buckets is
+# put into it by the platform (environments/kind/rustfs/manifests/prereq/web-identity.yaml).
+data_pod() { # <tenant> <prefix>
+  local ns="${2}ok"
+  kubectl -n "$ns" delete pod data --now --ignore-not-found >/dev/null
+  kubectl apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Pod
+metadata: {name: data, namespace: $ns, labels: {app.kubernetes.io/name: data}}
+spec:
+  serviceAccountName: data
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: main
+      image: ${IMAGE%/*}/python:3.13-slim
+      command: [sleep, infinity]
+      resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {cpu: 200m, memory: 128Mi}}
+      volumeMounts:
+        - {name: ca, mountPath: /var/run/platform-ca}
+        - {name: opensearch, mountPath: /var/run/secrets/opensearch}
+        - {name: clickhouse, mountPath: /var/run/secrets/clickhouse}
+        - {name: sso, mountPath: /var/run/secrets/sso}
+  volumes:
+    - {name: ca, configMap: {name: platform-ca-bundle, optional: true}}
+    - {name: opensearch, projected: {sources: [{serviceAccountToken: {audience: opensearch, path: token}}]}}
+    - {name: clickhouse, secret: {secretName: $1-clickhouse-app, optional: true}}
+    - {name: sso, projected: {sources: [{secret: {name: $1-sso, optional: true}}, {downwardAPI: {items: [{path: pod, fieldRef: {fieldPath: metadata.name}}]}}]}}
+YAML
+  kubectl -n "$ns" wait pod/data --for=condition=Ready --timeout=120s >/dev/null || bad "the pod data in $ns doesn't run"
+}
+# <tenant> <prefix> <the other prefix> <seconds to wait>: what its pod can do, one line each: <service> <own|other> <answer>
+data_use() {
+  kubectl -n "${2}ok" exec -i data -- env WAIT="$4" CLIENT="$1-sso" python3 - use "$2" "$3" "$DOMAIN" "${DATA[@]}" <"$SCRIPT_DIR/tenancy-test/data.py" 2>&1 || true
+}
+# <what> <expected answer> <service> <own|other> <lines>
+data_says() {
+  local got; got="$(sed -n "s/^$3 $4 //p" <<<"$5")"
+  if [[ "$got" == "$2" ]]; then ok "$3: $1"; else bad "$3: $1: ${got:-no answer: $(tail -1 <<<"$5")}, not $2"; fi
+}
+data_jobs_done() { # <tenant>: each job of its grants has ended well
+  local left deadline=$((SECONDS + 240))
+  while true; do
+    left="$(kubectl get jobs -A -l "$LABEL=$1,platform.karchistrate.dev/grant" -o json | jq -r '[.items[] | select(any(.status.conditions[]?; .type == "Complete" and .status == "True") | not) | .metadata.name] | join(" ")')"
+    [[ -n "$left" ]] || { ok "the jobs of its grants are done: $(kubectl get jobs -A -l "$LABEL=$1,platform.karchistrate.dev/grant" -o json | jq -r '[.items[].metadata.labels["platform.karchistrate.dev/grant"]] | sort | join(" ")')"; return; }
+    ((SECONDS < deadline)) || { bad "these jobs aren't done: $left"; return; }
+    sleep 3
+  done
+}
+# A person in the realm who has only the group of a tenant. The password goes through stdin.
+person() { # <create|delete> <user> [<group>]
+  { kubectl -n keycloak get secret keycloak-bootstrap-admin -o json | jq -rj '.data.password | @base64d'; echo; echo "$PASSWORD"; } \
+    | kubectl -n keycloak exec -i "$(kubectl -n keycloak get pods -l app.kubernetes.io/name=keycloak --field-selector=status.phase=Running -o json | jq -r '.items[0].metadata.name')" -- bash -c '
+      k=/opt/keycloak/bin/kcadm.sh c="--config /tmp/kcadm-tenancy-test-person.config"; read -r admin; read -r password
+      KC_CLI_PASSWORD="$admin" $k config credentials $c --server http://localhost:8080 --realm master --user admin >/dev/null 2>&1 || exit 1
+      id="$($k get users $c -r platform -q username="$2" -q exact=true --fields id --format csv --noquotes)"
+      if [[ "$1" == delete ]]; then [[ -z "$id" ]] || $k delete "users/$id" $c -r platform; else
+        [[ -n "$id" ]] || $k create users $c -r platform -s username="$2" -s enabled=true -s emailVerified=true -s email="$2@example.test" -s firstName=Dummy -s lastName=Dummy -s "groups=[\"$3\"]" >/dev/null
+        printf "{\"type\": \"password\", \"temporary\": false, \"value\": \"%s\"}" "$password" \
+          | $k update "users/$($k get users $c -r platform -q username="$2" -q exact=true --fields id --format csv --noquotes)/reset-password" $c -r platform -f - -n
+      fi; code=$?; rm -f /tmp/kcadm-tenancy-test-person.config; exit $code' _ "$@"
+}
+PASSWORD="$(openssl rand -hex 16)"
+sign_in() { # <user> <statement>: what Grafana shows to this person, at the first try
+  kubectl -n "$GIT_NS" get pod browser >/dev/null 2>&1 || {
+    kubectl -n "$GIT_NS" run browser --image="${IMAGE%/*}/python:3.13-slim" --restart=Never --command -- sleep infinity >/dev/null
+    kubectl -n "$GIT_NS" wait pod/browser --for=condition=Ready --timeout=120s >/dev/null; }
+  printf '%s\n' "$PASSWORD" | cat - "$SCRIPT_DIR/tenancy-test/data.py" \
+    | kubectl -n "$GIT_NS" exec -i browser -- sh -c 'read -r PASSWORD; export PASSWORD; exec python3 - sign-in "$@"' _ "$DOMAIN" "$1" "$2" 2>&1 | tail -3
+}
+# Each grant works for its own tenant, and is refused for the other one.
+data_checks() {
+  local own other service got
+  echo "--- its data"
+  [[ ${#DATA[@]} -gt 0 ]] || { echo "  skipped: RustFS, OpenSearch, Polaris and ClickHouse aren't deployed"; return; }
+  data_jobs_done "$A"; data_jobs_done "$B"
+  data_pod "$A" "$PA"; data_pod "$B" "$PB"
+  own="$(data_use "$A" "$PA" "$PB" 240)"; other="$(data_use "$B" "$PB" "$PA" 240)"
+  for service in "${DATA[@]}"; do
+    data_says "its program writes and reads its own" ok "$service" own "$own"
+    data_says "and the other tenant's gets through to its own, too" ok "$service" own "$other"
+  done
+  # Now both have something there that the other one could find.
+  own="$(data_use "$A" "$PA" "$PB" 0)"; other="$(data_use "$B" "$PB" "$PA" 0)"
+  for service in "${DATA[@]}"; do
+    data_says "what the other tenant has is refused" denied "$service" other "$own"
+    data_says "and the other way round" denied "$service" other "$other"
+  done
+  if [[ -n "$CLICKHOUSE" ]]; then
+    may no "its copy of the password is made by an account that reads another tenant's" get "secrets/tenant-$B-${PB}ok-app" -n clickhouse --as "system:serviceaccount:${PA}ok:platform-clickhouse"
+    may yes "control: and its own" get "secrets/tenant-$A-${PA}ok-app" -n clickhouse --as "system:serviceaccount:${PA}ok:platform-clickhouse"
+  fi
+  [[ -n "$GRAFANA" ]] || { echo "  skipped: a person in Grafana, because it isn't deployed"; return; }
+  person create "$A-ann" "$A-readers" && person create "$B-bob" "$B-readers" || bad "the dummy people can't be created in Keycloak"
+  got="$(sign_in "$A-ann" "SELECT max(x) FROM ${PA//-/_}ledger.t")"
+  if [[ "$got" == "tenant-$A (Editor): 42" ]]; then ok "a person with only a role of the tenant signs in to Grafana at the first try, and sees its data: $got"; else bad "a person of the tenant in Grafana: $got"; fi
+  got="$(sign_in "$B-bob" "SELECT max(x) FROM ${PA//-/_}ledger.t")"
+  if [[ "$got" == "tenant-$B (Editor): "*"Not enough privileges"* ]]; then ok "one of the other tenant doesn't"; else bad "a person of the other tenant in Grafana: $got"; fi
+}
+# Out of the document: gone at once, and the data stays.
+data_gone_checks() {
+  local own other service got
+  [[ ${#DATA[@]} -gt 0 ]] || return 0
+  echo "--- its data, out of its document"
+  NO_DATA=1 document "$A" "$PA" "${names[@]}" connect
+  deploy with "with the tenant $A without its data grants"
+  data_jobs_done "$A"
+  for _ in $(seq 1 40); do # Argo CD and the operator of OpenSearch need a moment
+    own="$(data_use "$A" "$PA" "$PB" 0)"
+    # Without its label, a namespace doesn't even reach RustFS and OpenSearch.
+    own="$(sed 's/ no connection$/ denied/' <<<"$own")"
+    grep -vq " denied$" <<<"$own" || break
+    sleep 5
+  done
+  for service in "${DATA[@]}"; do data_says "its program gets nothing any more" denied "$service" own "$own"; done
+  other="$(data_use "$B" "$PB" "$PA" 0)"
+  for service in "${DATA[@]}"; do data_says "the other tenant goes on working" ok "$service" own "$other"; done
+  if [[ -n "$GRAFANA" ]]; then
+    got="$(sign_in "$A-ann" "SELECT 1")"
+    if [[ "$got" == "Grafana refuses the sign-in" ]]; then ok "its people don't get into Grafana any more"; else bad "its people in Grafana: $got"; fi
+    got="$(sign_in "$B-bob" "SELECT max(x) FROM ${PB//-/_}ledger.t")"
+    if [[ "$got" == "tenant-$B (Editor): 42" ]]; then ok "those of the other tenant do"; else bad "the other tenant's people in Grafana: $got"; fi
+  fi
+}
+# After clean-tenant.sh: it says that it deleted the data of both, and ClickHouse and Grafana have nothing of it.
+data_left() {
+  local tenant prefix expected got
+  [[ ${#DATA[@]} -gt 0 && -f "$WORK/clean-$A.log" && -f "$WORK/clean-$B.log" ]] || return 0
+  for tenant in "$A $PA" "$B $PB"; do
+    read -r tenant prefix <<<"$tenant"
+    for expected in ${DATA[@]+"${DATA[@]}"} ${GRAFANA:+grafana}; do
+      case "$expected" in
+        buckets) got="deleted the bucket ${prefix}files" ;;
+        opensearch) got="deleted the index ${prefix}notes" ;;
+        polaris) got="deleted the catalog ${prefix}lake" ;;
+        clickhouse) got="deleted the database ${prefix//-/_}ledger" ;;
+        grafana) got="deleted the organization tenant-$tenant" ;;
+      esac
+      if grep -q "^$got" "$WORK/clean-$tenant.log"; then ok "clean-tenant.sh: $got"; else bad "clean-tenant.sh didn't say: $got"; fi
+    done
+  done
+  [[ -n "$CLICKHOUSE" ]] || return 0
+  got="$(kubectl -n clickhouse exec "$(kubectl -n clickhouse get pods -l clickhouse.com/role=clickhouse-server -o json | jq -r '.items[0].metadata.name')" -c clickhouse-server -- \
+    clickhouse-client -q "SELECT name FROM (SELECT name FROM system.databases UNION ALL SELECT name FROM system.users UNION ALL SELECT name FROM system.roles) WHERE name LIKE 'tt\\_%' OR name LIKE 'tenant\\_tenancy%' SETTINGS show_data_lake_catalogs_in_system_tables = 1" 2>&1)"
+  if [[ -z "$got" ]]; then ok "ClickHouse has no database, user or role of them"; else bad "still in ClickHouse: $(paste -sd' ' - <<<"$got")"; fi
 }
 # A database: out of the repo, refused, confirmed, gone.
 database_checks() {
@@ -704,13 +865,17 @@ down() {
   argo delete applications.argoproj.io tenancy-test-repo tenancy-test-unmapped --ignore-not-found >/dev/null
   argo delete appprojects.argoproj.io tenancy-test-unmapped --ignore-not-found >/dev/null
   argo delete secrets tenancy-test-unmapped --ignore-not-found >/dev/null
+  if [[ -n "$GRAFANA" ]]; then person delete "$A-ann" && person delete "$B-bob" || bad "the dummy people are still in Keycloak"; fi
+  # A's data grants are gone already, B's are still there: the data of both has to go.
   for tenant in "$A" "$B"; do
     [[ -z "$(kubectl get namespaces -l "$LABEL=$tenant" -o name)" ]] || "$CLEAN" tenant "$tenant" --yes >"$WORK/clean-$tenant.log" 2>&1 \
       || { tail -20 "$WORK/clean-$tenant.log"; bad "clean-tenant.sh tenant $tenant"; }
   done
+  data_left
   kubectl delete namespace "$GIT_NS" --ignore-not-found >/dev/null
   argo patch configmap argocd-tls-certs-cm --type json -p "[{\"op\": \"remove\", \"path\": \"/data/$GIT_HOST\"}]" >/dev/null 2>&1 || true
   left="$({ kubectl get namespaces -l "$LABEL in ($A,$B)" -o name
+    kubectl get jobs,configmaps,serviceaccounts,externalsecrets.external-secrets.io,secretstores.external-secrets.io,passwords.generators.external-secrets.io -A -l "$LABEL in ($A,$B)" -o name
     kubectl get roles,rolebindings,secrets,applications.argoproj.io,applicationsets.argoproj.io,appprojects.argoproj.io -A -l "$LABEL in ($A,$B)" -o name
     [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A-client" "$A-old" "$A-sso" --ignore-not-found -o name
     [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get configmaps,externalsecrets.external-secrets.io,passwords.generators.external-secrets.io -l "$LABEL in ($A,$B)" -o name
@@ -725,6 +890,8 @@ checks() {
   unit_checks
   other_checks
   keycloak_checks
+  data_checks
+  [[ "$ACTION" != run ]] || data_gone_checks
   database_checks
   gate_checks
   platform_checks

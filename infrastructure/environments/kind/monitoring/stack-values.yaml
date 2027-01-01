@@ -246,9 +246,11 @@ grafana:
       # Grafana OSS can't limit a data source to a role, so ClickHouse has its own
       # organization, for the realm roles clickhouse-*. The grafana-* roles have to
       # be listed too: a user with any match here gets ONLY the matching
-      # organizations (1 = Main Org.). The Job clickhouse-grafana (clickhouse tier)
-      # creates `ClickHouse`. Until it exists, Grafana ignores the whole mapping,
-      # so the grafana-* roles keep working and clickhouse-* alone can't sign in.
+      # organizations (1 = Main Org.). If one of the
+      # organizations doesn't exist, Grafana ignores the whole mapping: the grafana-*
+      # roles keep working, and clickhouse-* or a tenant's role alone can't sign in.
+      # So name each one in grafana-orgs-values.yaml too, which creates it first. The
+      # root Application adds the tenants' to both (environments/templates/_tenants.tpl).
       org_attribute_path: groups
       org_mapping: >-
         grafana-admin:1:Admin grafana-editor:1:Editor grafana-viewer:1:Viewer

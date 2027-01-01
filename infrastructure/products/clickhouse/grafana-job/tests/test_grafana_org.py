@@ -69,6 +69,14 @@ class SignOn(unittest.TestCase):
                 self.assertIn(f"- name: {role}\n", realm, env.name)
                 self.assertGreaterEqual(len(re.findall(rf"^ +- {role}$", realm, re.M)), 2, f"{env.name}: {role}")
 
+    def test_every_mapped_organization_is_created_around_the_rollout_of_grafana(self):
+        # One that doesn't exist makes Grafana ignore the whole mapping: products/monitoring/grafana-orgs creates them.
+        for env in ENVS:
+            values = (env / "monitoring/stack-values.yaml").read_text()
+            mapping = re.search(r"org_mapping: >-\n((?: {8}\S.*\n)+)", values).group(1).split()
+            created = re.search(r"^organizations: \[(.*)\]$", (env / "monitoring/grafana-orgs-values.yaml").read_text(), re.M).group(1)
+            self.assertEqual({m.split(":")[1] for m in mapping} - {"1"}, set(created.split(", ")), env.name)
+
     def test_only_clickhouse_roles_reach_the_clickhouse_organization(self):
         for env in ENVS:
             values = (env / "monitoring/stack-values.yaml").read_text()

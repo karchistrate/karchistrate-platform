@@ -75,6 +75,25 @@
   as: acme
   object: {<<: *client, metadata: {name: acme-role3, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, loginFlows: [SERVICE_ACCOUNT], serviceAccountRoles: [acme-reader]}}}
   refused: "asks for the realm role acme-reader"
+- case: its own role for Polaris, of a client that a catalog names
+  as: acme
+  object: {<<: *client, metadata: {name: acme-sink, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, loginFlows: [SERVICE_ACCOUNT], serviceAccountRoles: [polaris-acme-sink]}}}
+- case: the role for Polaris of another client of its own
+  as: acme
+  object: {<<: *client, metadata: {name: acme-report, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, loginFlows: [SERVICE_ACCOUNT], serviceAccountRoles: [polaris-acme-sink]}}}
+  refused: "asks for the realm role polaris-acme-sink, and the grant keycloak.realmRoles has polaris-lakehouse-reader. A client of the grant polaris.catalogs may have polaris-<its own name>"
+- case: a role for Polaris, of a client that no catalog names
+  as: acme
+  object: {<<: *client, metadata: {name: acme-nolake, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, loginFlows: [SERVICE_ACCOUNT], serviceAccountRoles: [polaris-acme-nolake]}}}
+  refused: "asks for the realm role polaris-acme-nolake"
+- case: the role for Polaris of another tenant's client
+  as: globex
+  object: {<<: *client, metadata: {name: globex-sink, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, loginFlows: [SERVICE_ACCOUNT], serviceAccountRoles: [polaris-acme-sink]}}}
+  refused: "asks for the realm role polaris-acme-sink"
+- case: the platform's own role for Polaris
+  as: globex
+  object: {<<: *client, metadata: {name: globex-spark, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, loginFlows: [SERVICE_ACCOUNT], serviceAccountRoles: [polaris-clickhouse]}}}
+  refused: "asks for the realm role polaris-clickhouse"
 - case: content for the realm, past its document
   as: acme
   object: {apiVersion: v1, kind: ConfigMap, metadata: {name: acme-realm, namespace: keycloak, labels: {platform.karchistrate.dev/realm-content: "true"}}, data: {realm.json: "{}"}}

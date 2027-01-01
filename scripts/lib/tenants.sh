@@ -32,7 +32,9 @@ tenants_unused() {
   _tenants "$1" | jq -r --arg products "$2" '
     ($products | split("\n")) as $there
     | .[] | .metadata.name as $tenant | .spec.grants as $grants
-    | ([["kafka", "opensearch", "keycloak"][] | select($grants[.]) | {grant: ., product: .}]
+    | ([["kafka", "opensearch", "keycloak", "polaris", "clickhouse"][] | select($grants[.]) | {grant: ., product: .}]
+      + (if $grants.grafana then [{grant: "grafana", product: ("monitoring", "clickhouse")}] else [] end)
+      + (if $grants.buckets and .spec.environment == "kind" then [{grant: "buckets", product: "rustfs"}] else [] end)
       + ([$grants.namespaces.names[].runs // [] | .[]] | unique
         | map({grant: "namespaces with runs: \(.)", product: {agents: "kagent", kafkaConnect: "kafka", spark: "spark"}[.]}))
       + ([$grants.namespaces.names[].access // [] | .[]] | unique - ["kafka"]
@@ -40,6 +42,8 @@ tenants_unused() {
       + ($grants.namespaces.names | map(select(.gate) | {grant: "namespaces with gate (\(.name))", product: "argo-workflows"})))[]
     | select(.product | IN($there[]) | not)
     | "    \($tenant): the grant \(.grant) has no effect, because \(.product) isn'"'"'t deployed"'
+  _tenants "$1" | jq -r '.[] | select(.spec.grants.buckets and .spec.environment != "kind")
+    | "    \(.metadata.name): the grant buckets has no effect yet: the platform doesn'"'"'t make buckets in S3"'
 }
 
 tenants_left() {

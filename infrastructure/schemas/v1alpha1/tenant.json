@@ -400,7 +400,7 @@
                     "maxLength": 40
                   },
                   "readWrite": {
-                    "description": "May create, write, read and drop tables, views and dictionaries. Not the database itself.",
+                    "description": "May create, write, read and drop tables and views. Not the database itself, and no dictionaries: ClickHouse would connect to their source itself.",
                     "$ref": "#/$defs/sqlUsers"
                   },
                   "read": { "$ref": "#/$defs/sqlUsers" }
