@@ -70,8 +70,8 @@ grafana:
 ### What goes into the document, and what doesn't
 5. **The document has the limits, the tenant's repo what it does inside them.** It was asked if `tenant.yaml` gets too central. The line is this:
    * **In the document,** because the owner has to review it: namespaces and prefixes, quotas, registries, who may read or write which database, catalog, index pattern or bucket, and the limit of autonomy
-   * **Not in it,** because it changes every day: replicas, topics and their partitions, index mappings, tables, models of dbt, prompts. A new service in a namespace with a grant, or a new table in a database, needs no
-     change of the document
+   * **Not in it,** because it changes every day: replicas, topics and their partitions, index mappings, tables, models of dbt, prompts. A new table in a database, or a new program with an account that has the
+     grant already, needs no change of the document
 
    Nothing that this step adds is of the second kind.
 6. **If a document gets long** (more than about 200 lines), it can be split into several files of the same folder without a change of the schema or the contract: `tenants_values` in `scripts/lib/tenants.sh` and `check-tenants.py`

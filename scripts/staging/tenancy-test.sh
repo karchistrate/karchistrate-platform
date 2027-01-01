@@ -245,7 +245,7 @@ YAML
     client "$B-client" "https://tt-a-ok.$DOMAIN/" | unit other-client "write a client of the other tenant" "The client $B-client isn't one of the tenant $A"
     client "$A-phish" "https://login.example.test/" | unit redirect "send people's logins to another address" "The client uses the address https://login.example.test/"
     sso_client "$A-sso" "$A" | unit sso "a client with a secret and a role of its own" "^successfully synced"
-    sso_client "$A-theft" "$B" | sed "s/$B-reader/$A-reader/" | unit other-secret "use the secret of the other tenant's client" "has to begin with $A-"
+    POLARIS="" sso_client "$A-theft" "$B" | sed "s/$B-reader/$A-reader/" | unit other-secret "use the secret of the other tenant's client" "has to begin with $A-"
     client "$A-old" "https://tt-a-ok.$DOMAIN/" | unit old-client "a client that loses its grant later" "^successfully synced"
   fi
   if [[ -n "$KAFKA" ]]; then

@@ -226,14 +226,14 @@ grafana:
   roles: [wl-ledger-reader]                                                          # of keycloak.roles
 ```
 
-**What belongs here, and what doesn't:** the document says who may read and write which store. Tables, index mappings, topics and the services themselves are the tenant's, in its repo. A new table or a second service in the same namespace
-needs no change of the document.
+**What belongs here, and what doesn't:** the document says who may read and write which store. Tables, index mappings, topics and the services themselves are the tenant's, in its repo. A new table, or a new program
+with an account that the document has already, needs no change of the document.
 
 **How a program signs in:**
 
 | Store | With what | Good to know |
 | --- | --- | --- |
-| Bucket (kind) | the token of its ServiceAccount, for the audience `rustfs-sts`: `AssumeRoleWithWebIdentity` at `https://rustfs-svc.rustfs.svc.cluster.local:9000`. The pod needs the label `platform.karchistrate.dev/web-identity: "true"`, and then gets the AWS variables by itself | the platform makes the bucket. On EKS buckets don't work yet |
+| Bucket (kind) | the token of its ServiceAccount, for the audience `rustfs-sts`: `AssumeRoleWithWebIdentity` at `https://rustfs-svc.rustfs.svc.cluster.local:9000`. A pod with this ServiceAccount gets the token, the certificate and the AWS variables by itself, when it is created | the platform makes the bucket. On EKS buckets don't work yet. Java needs its own trust store ([platforms/rustfs](../platforms/rustfs/README.md#onboarding-a-consumer)) |
 | OpenSearch | the token of its ServiceAccount, for the audience `opensearch`, as `Authorization: Bearer` | `indexPatterns` is for all of the tenant's programs. The tenant makes its indices itself |
 | Polaris | a token of its client from Keycloak, scope `microprofile-jwt`. The client asks for the role: `serviceAccountRoles: [polaris-<client>]`. Its namespace needs `access: [polaris]` | the tenant makes its namespaces and tables. The files are in `tenants/<catalog>/` of the lakehouse bucket, and Polaris hands out the credentials for them |
 | ClickHouse | the Secret `<tenant>-clickhouse-<name>` in the namespace: `host`, `url`, `username`, `password` | a writer may use the MergeTree engines, `Memory`, `Null` and views. Not dictionaries, and no engine or function that connects to something else |
