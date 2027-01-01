@@ -194,7 +194,8 @@ environment. `app` is the application's database and user, and `ex-app` its name
    entry (dev, prod), and an entry `app` to `clickhouse-access-passwords` in `external-secrets.yaml`.
 3. **Credentials for the application:** add the block below to `external-secrets.yaml`. The Role lets the application's
    External Secrets account read this one Secret, and nothing else in `clickhouse`.
-4. **Network:** add `ex-app` to the policy `clickhouse-clients` in `networking.yaml`.
+4. **Network:** the label `access.platform.karchistrate.dev/clickhouse: "true"` on the namespace `ex-app`, where the platform creates it. A tenant gets
+   it with `access: [clickhouse]` in its document ([TENANTS.md](../../infrastructure/TENANTS.md#shared-services)).
 5. If people may read it, add the database to the grant of `clickhouse_reader` in `10-platform.sql`.
 6. **Kafka ingestion**, if it needs that: §9.
 
@@ -246,7 +247,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["secrets"]
-    verbs: ["get", "list", "watch"]
+    verbs: ["get"]
     resourceNames: ["clickhouse-user-app"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

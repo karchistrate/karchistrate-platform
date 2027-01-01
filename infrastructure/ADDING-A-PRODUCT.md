@@ -594,6 +594,13 @@ HTTP :4318); Jaeger stores traces only, so keep OTLP **metrics and logs off**
 (Prometheus scrapes metrics) and add your namespace to the collector's
 producer allow-list (see "Patterns from the Jaeger onboarding").
 
+**A product that tenants use** admits them by a label, never by name: a peer with
+`namespaceSelector: {matchLabels: {access.platform.karchistrate.dev/<service>: "true"}}` in its NetworkPolicy. Add the service to `access` in
+[`tenant.json`](schemas/v1alpha1/tenant.json), which raises the version of the contract, and to [TENANTS.md](TENANTS.md#shared-services).
+Only for a product that checks who the caller is: the label opens it for every pod of the namespace.
+
+**A Role for External Secrets** has `get` and `resourceNames`, and no `list` or `watch`: a list has the contents of all Secrets.
+
 **kind object storage.** For a product that needs S3/GCS, use the
 platform-shared **RustFS** tier (`kind-rustfs`, HTTPS S3 API, Apache-2.0; see
 [platforms/rustfs/README.md](../platforms/rustfs/README.md) "Onboarding a

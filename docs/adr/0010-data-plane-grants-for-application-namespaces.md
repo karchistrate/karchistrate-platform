@@ -1,7 +1,8 @@
 # 0010. Data-plane grants for application namespaces
 
 * **Status:** Accepted (the grants were approved as part of the 11-kafka-markets design, Step K.0, 2026-12-20;
-  verified on the kind cluster in the Step K.1 build)
+  verified on the kind cluster in the Step K.1 build). Amended on 2027-01-01 (Step 1.4b): labels instead of lists for the
+  network, see [Amendment](#amendment-2027-01-01-a-label-instead-of-lists-step-14b)
 * **Date:** 2026-12-20
 * **Roadmap step:** K.1 (extends [ADR 0008](0008-kagent-agents-in-application-namespaces.md) from kagent to the data
   tiers; Phase 1 generates these grants from tenant claims)
@@ -28,7 +29,8 @@ every tier admits its clients by **namespace name**:
 Options considered:
 1. **Applications patch the tiers themselves** (`deploy.sh` edits the NetworkPolicies and ConfigMaps). Rejected:
    Argo CD reverts them, and an application would need write access to platform namespaces.
-2. **Label selectors** (`platform.karchistrate.dev/kafka-client=true` on any namespace). Rejected for now: any
+2. **Label selectors** (`platform.karchistrate.dev/kafka-client=true` on any namespace). Rejected for now (and chosen later,
+   see the amendment): any
    namespace owner could label itself in, and Strimzi's `networkPolicyPeers` can't express "labelled namespaces
    only, minus platform ones" any better than a list.
 3. **The platform owns the namespace and lists it once per tier (chosen),** as ADR 0008 does for kagent.
@@ -52,14 +54,12 @@ data tier it uses. On kind, until Phase 1 generates them from tenant claims:
    | Tier | Grant | File |
    |---|---|---|
    | Spark | watch the namespace (renders `spark` SA + RoleBinding) | `spark/operator-values.yaml` |
-   | Kafka | `internal` listener peer: every pod of the namespace | `kafka/manifests/cluster/kafka-cluster.yaml` |
+   | Kafka, RustFS, Polaris, ClickHouse, Jaeger | the network: a label on the namespace for each (since 1.4b) | where the Namespace is |
    | Kafka | cluster-CA reader for `<ns>/external-secrets-kafka-ca` | `kafka/manifests/cluster/kafka-ca-readers.yaml` |
    | Kafka Connect (optional, added in K.7b) | Strimzi's operator also watches the namespace, so `KafkaConnect` and `KafkaConnector` work there | `kafka/values.yaml` (`watchNamespaces`) |
-   | RustFS | S3 network allow-list; web-identity opt-in per ServiceAccount | `rustfs/manifests/networking.yaml`, `rustfs/manifests/prereq/web-identity.yaml` |
-   | Polaris | :8181 allow-list | `polaris/manifests/networking.yaml` |
+   | RustFS | web-identity opt-in per ServiceAccount | `rustfs/manifests/prereq/web-identity.yaml` |
    | ClickHouse (added in C.3) | a database, an owner role and one user per workload | `clickhouse/manifests/access/` |
    | ClickHouse | a Secret per user, readable only by `<ns>/external-secrets-clickhouse` | `clickhouse/manifests/external-secrets.yaml` |
-   | ClickHouse | clients on :8443 and :9440: every pod of the namespace | `clickhouse/manifests/networking.yaml` |
    | ClickHouse ← Kafka (optional) | a named collection for the application's topics, and `Read` on them for KafkaUser `clickhouse` | `clickhouse/manifests/kafka-integration.yaml`, `kafka/manifests/cluster/kafka-user.yaml` |
    | Argo CD | `examples` whitelist: `StatefulSet`, `SecretStore`, `PodMonitor`, since K.7b `KafkaConnect`, `KafkaConnector`, and since E.7a Argo Events' `EventBus`, `EventSource`, `Sensor` (once, then `helm upgrade argocd`) | `bootstrap/values.yaml` |
    | Monitoring | Prometheus `:9090` for **one named pod** (the application's UI backend), not the whole namespace: Prometheus has no authorization, so this is read access to every cluster metric (added in K.2) | `monitoring/manifests/networking.yaml` |
@@ -99,6 +99,25 @@ data tier it uses. On kind, until Phase 1 generates them from tenant claims:
   agent namespaces do (ADR 0008). Leftover checks look only at the application's own objects.
 * Any pod in the namespace can open a connection to the shared tiers. A pod without credentials gets nothing more
   than a SASL or S3 authentication failure, which the example's negative checks prove.
+
+## Amendment (2027-01-01): a label instead of lists (Step 1.4b)
+Decided by the owner. The network policies of Kafka, RustFS, Polaris, ClickHouse and Jaeger select namespaces by
+`access.platform.karchistrate.dev/<service>: "true"`, with the services `kafka`, `buckets`, `polaris`, `clickhouse` and `traces`. No product's
+network policy names an application or a tenant any more. The platform's own namespaces stay listed by name, often with single pods.
+
+**Why this was refused before, and isn't now.** An application could have labelled itself. Since [ADR 0014](0014-workload-tenancy-and-delivery-contract.md)
+a tenant's account has no right to create or change a namespace, and Argo CD's project of the tenant doesn't permit the kind.
+`tenancy-test.sh` tries both. The second reason, that Strimzi can't express it, was wrong: its peers are ordinary NetworkPolicy peers.
+
+* **Who sets it:** for a tenant the chart `platform-tenant`, from `access` in its document
+  ([TENANTS.md](../../infrastructure/TENANTS.md#shared-services)). For an application namespace, the `prereq/namespaces.yaml` of the tier that owns it.
+* **Kafka's CA** follows the same label: the trust bundle `kafka-ca-bundle` of the Kafka tier. The examples 07 and 11 still copy the Secret themselves,
+  through their entry in `kafka-ca-readers.yaml`, until they become a tenant (E.9).
+* **Not by label:** Prometheus (decision 3: it has no sign-in, so one named pod stays), and everything that isn't the network, like the ClickHouse users
+  and RustFS's web identity (1.4c).
+
+**What it costs:** whoever may change a namespace of the cluster can open these services for it. Those are the platform's administrators and
+Argo CD, and they could change the lists too.
 
 ## Verification (Step K.1 build, 2026-12-20, Mac kind cluster)
 Root `kind-applicationsets` paused; only the six affected elements (`kind-spark-prereq`, `kind-spark-operator`,

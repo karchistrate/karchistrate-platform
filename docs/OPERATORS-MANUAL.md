@@ -209,16 +209,24 @@ clickhouse:
 * **Still open:** the tenant's document could list each secret by name with the namespaces that get it, like `clientSecrets`. Then a unit doesn't see the secrets of another unit of the same tenant.
 * On EKS, the platform's store `aws-secrets-manager` gets `conditions`, so that only the platform's namespaces can use it. **Before that, no tenant may be on EKS:** an `ExternalSecret` in any namespace could read all secrets of the platform.
 
-## H. The network (**planned**, step 1.4b, agreed)
+## H. The network
 
-Shared services like Kafka, Polaris or ClickHouse accept connections only from namespaces that they list by name. Every new tenant would be a change to many files of the platform.
+Shared services like Kafka, Polaris or ClickHouse accept connections only from namespaces that they know. The platform's own are listed by name in the product's files. For tenants there is no list,
+because every new tenant would be a change to many files of the platform.
 
-* **A label on the namespace replaces the lists.** The platform sets it from the tenant's document. A tenant can't: it has no right to create or change a namespace. [ADR 0010](adr/0010-data-plane-grants-for-application-namespaces.md)
-  had refused labels, because an application could have labelled itself.
+* **A label on the namespace decides.** The operator reviews `access: [kafka, polaris]` in the tenant's document, and the platform turns it into labels `access.platform.karchistrate.dev/<service>`. A tenant can't set one: it has no right to create or
+  change a namespace. Every namespace gets its own list, so only what needs Kafka can reach Kafka. [TENANTS.md](../infrastructure/TENANTS.md#shared-services) has the values.
+* **What needs no entry:** a namespace with `runs: [kafkaConnect]` gets Kafka, and one that is named in a bucket gets the object store.
 * **The network isn't the permission.** It only says who may knock. What a program may do is decided by its identity, as in section F.
-* **Prometheus is an exception.** It has no sign-in, and whoever reaches it reads the metrics of everybody. So no label opens it for a whole namespace.
-* **Kafka's CA** comes as a trust bundle: a ConfigMap with the public certificate, in each namespace with access to Kafka. Today each application copies it out of a Secret.
-* **Some Roles get smaller.** Those for External Secrets may `list` all Secrets of a namespace, and a list has the contents. `get` on the named ones is enough.
+* **Two services have no sign-in, and so the network is all there is.** *Jaeger's* entrance for traces: with `traces` a tenant can send traces under any name, but read none. That is accepted. *Prometheus:* whoever reaches it reads the metrics of everybody, so no
+  label opens it for a namespace.
+* **Agents and approval gates get no access.** An agent's connections come from Substrate's namespace, so a label on its own would do nothing. Agents use an MCP server, and the access belongs to its namespace.
+* **Kafka's CA** comes with the access: a trust bundle puts the public certificate into a ConfigMap. The operator has nothing to do when Strimzi renews it.
+* **Hostnames need no label.** The gateways take routes from every namespace (`allowedRoutes: All`), and a policy of each tenant checks the hostname, the path and the backend of every route. Without the grant `gateway`, no hostname is allowed. A label would only say once
+  more what the policy says already, and would say less.
+* **The accounts of External Secrets** may only `get` the Secrets that they copy. They could `list` all Secrets of a namespace before, and a list has the contents.
+
+To see who has access: `kubectl get namespaces -l access.platform.karchistrate.dev/kafka=true`.
 
 ## I. Private tenants
 

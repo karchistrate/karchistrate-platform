@@ -52,7 +52,8 @@ they use real S3 buckets (Terraform `modules/platform`) with EKS Pod Identity.
 >   through the `microprofile-jwt` `groups` claim
 >   ([platforms/keycloak](../keycloak/README.md#rustfs-console-sso-product-owned-client-kind-only)).
 > - **Network: default-deny.** The S3 API (`:9000`) is reachable only from the
->   consumer namespaces; the console (`:9001`) only through kgateway.
+>   platform's consumer namespaces and those with the label
+>   `access.platform.karchistrate.dev/buckets: "true"`; the console (`:9001`) only through kgateway.
 
 ## Endpoint
 
@@ -78,7 +79,7 @@ they use real S3 buckets (Terraform `modules/platform`) with EKS Pod Identity.
 | `user:clickhouse-lake` | `lakehouse` (`delta/`, read-only) | ClickHouse `s3()` ([platforms/clickhouse §13](../clickhouse/README.md#13-query-the-data-lake)). Iceberg tables aren't included: they go through Polaris | `karchistrate-<env>-spark-lakehouse`, a role that the servers' Pod Identity role assumes |
 | `sa:argo-workflows-system:argo-workflows` | `argo-workflows-artifacts` | Argo Workflows pods (`init`/`wait` executors): artifacts + archived logs | `karchistrate-<env>-argo-workflows-artifacts`, Pod Identity (workflow role) |
 | `sa:argo-workflows-system:argo-workflows-server` | `argo-workflows-artifacts` (read-only) | Argo Server: UI artifact + archived-log reads | same, Pod Identity (server role, read-only) |
-| `sa:ex-11-kafka-markets:{lake-sink,spark,kafka-console}` | `ex-11-kafka-markets` | Application namespace ([ADR 0010](../../docs/adr/0010-data-plane-grants-for-application-namespaces.md)): the workloads Kafka lab. The opt-in and allow-list are here; the bucket and policies are created and deleted by the example (`examples/_lib/rustfs.sh`), not `grants.txt` | (examples are kind-only) |
+| `sa:ex-11-kafka-markets:{lake-sink,spark,kafka-console}` | `ex-11-kafka-markets` | Application namespace ([ADR 0010](../../docs/adr/0010-data-plane-grants-for-application-namespaces.md)): the workloads Kafka lab. The opt-in is here, the network access a label on its namespace; the bucket and policies are created and deleted by the example (`examples/_lib/rustfs.sh`), not `grants.txt` | (examples are kind-only) |
 
 ## Database backups and restore
 
@@ -94,8 +95,9 @@ restores on command. See
 Prefer web identity:
 
 1. Add `sa:<namespace>:<serviceaccount> <bucket> <prefixes|*> <rw|rd|ro>` to
-   `grants.txt` in `manifests/iam.yaml`, and the namespace to the allow-list in
-   `manifests/networking.yaml`.
+   `grants.txt` in `manifests/iam.yaml`, and the namespace of a product to the allow-list in
+   `manifests/networking.yaml`. The namespace of an application gets the label
+   `access.platform.karchistrate.dev/buckets: "true"` instead, and that of a tenant has it from `buckets` in its document.
 2. Opt the ServiceAccount in: add key `<namespace>_<serviceaccount>` to
    ConfigMap `rustfs-web-identity` in `manifests/prereq/web-identity.yaml`.
    That is the cluster side, like annotating a ServiceAccount for IRSA.

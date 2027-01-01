@@ -255,9 +255,9 @@ Their own namespaces, topics, clients and routes fit the grants. What doesn't fi
   * bucket policies, Polaris principals and roles, a ClickHouse database and user → 1.4c. The document has **no grant for Polaris and ClickHouse yet**; 1.4c
     adds them, as optional fields
   * its console reads `KafkaTopic`s and the cluster's state in `kafka` → a read-only Role with the Kafka grant (1.2)
-  * a copy of Kafka's CA → a trust bundle for namespaces with a Kafka grant (1.4b)
+  * a copy of Kafka's CA → the trust bundle `kafka-ca-bundle`, for namespaces with access to Kafka (1.4b)
   * its own hostname `kafka-lab` → fits, as an exact name
-  * network access to Prometheus, Polaris, ClickHouse and RustFS → by label (1.4b)
+  * network access to Polaris, ClickHouse and RustFS → by label, from `access` and `buckets` in the document (1.4b). Prometheus stays with one named pod
 
 ### Does this block Phase S?
 No. A pooled customer can be a tenant, and a silo is an installation with its own configuration repo. Four points for S.1: a worker pod per agent

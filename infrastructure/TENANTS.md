@@ -54,6 +54,7 @@ Argo CD tries a refused sync again up to ten times. After a fix in Git it starts
   `/mcp/actors/<name>` and the name begins with the tenant's prefix
 * **Backends and policies of the gateways** have only the fields that can't reach further than the tenant itself. A backend leads to
   a Service of the tenant or to an address of `egress.origins`
+* **Shared services:** which ones a namespace may connect to is in the document, [below](#shared-services)
 * **The network:** a `NetworkPolicy` may open pods and namespaces. An `ipBlock` is for the internet and needs `egress.origins`. It can
   only say "the internet, on these ports", because a NetworkPolicy knows no hostnames
 * **Agents:** their models, MCP servers, skills and `EgressPolicy` lead to Services of the cluster or to `egress.origins`. The snapshots
@@ -65,6 +66,44 @@ Argo CD tries a refused sync again up to ten times. After a fix in Git it starts
   shared Grafana, a `PodMonitor` for another namespace, and options of Spark with which its operator would use its own rights
 
 Every rule has an example of what is allowed and what isn't: [`tenancy-test/policies/`](../scripts/staging/tenancy-test/policies/).
+
+## Shared services
+
+Kafka, Polaris, ClickHouse, Jaeger and, on kind, RustFS accept connections only from namespaces with a label,
+`access.platform.karchistrate.dev/<service>`. Only the platform sets it, from the tenant's document:
+
+```yaml
+namespaces:
+  names:
+    - name: wl-ledger
+      access: [kafka, traces]     # clickhouse, kafka, polaris, traces
+    - name: wl-lake
+      runs: [kafkaConnect, spark] # kafkaConnect brings the access to Kafka
+      access: [polaris]
+buckets:
+  - {name: wl-lake, readWrite: [wl-lake/sink], read: [wl-ledger/ledger]}   # brings both namespaces the access to buckets
+```
+
+* **Without `access`, a namespace reaches none of them.** Give each namespace only what its pods need.
+* **It opens the network and nothing else.** What a program may do there is decided by its own identity: a `KafkaUser`, a role in
+  Polaris, a user in ClickHouse. `kafka` also needs the grant `kafka`.
+* **`traces` is different: Jaeger has no sign-in for what sends traces.** Whoever has it can send traces under any name, also under that of
+  another tenant. It can't read any. The address is `http://jaeger-collector.jaeger.svc.cluster.local:4317` (gRPC) or `:4318` (HTTP).
+* **Not for agents or an approval gate.** Agents connect through Substrate, not from their namespace: they reach data through an MCP
+  server, and its namespace gets the access. An example: `{name: wl-platform-mcp, access: [polaris]}`.
+* **Prometheus isn't there,** because it has no sign-in and shows the metrics of everybody.
+* **Taken out of the document,** the access ends within seconds for new connections, and the certificate goes.
+
+**The certificates** to verify the services come with the access, each with the key `ca.crt`:
+
+* `kafka`: the ConfigMap `kafka-ca-bundle`. Java clients can read it as it is: `ssl.truststore.type=PEM` and `ssl.truststore.location=<file>`.
+  Where `kafkaConnect` runs there is also a Secret of the same name, because Strimzi takes nothing else:
+  `tls: {trustedCertificates: [{secretName: kafka-ca-bundle, certificate: ca.crt}]}`
+* `clickhouse` and buckets: the ConfigMap `platform-ca-bundle`
+* Polaris and Jaeger are reached without TLS inside the cluster
+
+Strimzi renews Kafka's CA once a year. The new certificate is there after at most 15 minutes, and a program that reads it only at its start has to be
+restarted.
 
 ## An approval gate
 
