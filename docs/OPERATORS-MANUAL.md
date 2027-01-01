@@ -10,7 +10,7 @@ written down, and how it gets from there into the running products. The details 
 [AUTH.md](../infrastructure/AUTH.md) (how each product signs in) and [IDENTITIES.md](../infrastructure/IDENTITIES.md) (who exists, and how to add somebody).
 
 Where it belongs:
-* **Chapter 2, the ideas behind the platform:** A, B, C
+* **Chapter 2, the ideas behind the platform:** A, B, C, J
 * **Chapter 5, daily work, with users and roles:** E, F
 * **Chapter 8, adding a tenant:** D, G, H, I
 * **Chapter 11, security:** F, G, I
@@ -240,3 +240,20 @@ A tenant may have a private repo, and its document is in the operator's private 
 * **If only the operator writes secrets,** a tenant has to send theirs to somebody. Use a password manager or something similar for it, never a pull request, mail or chat. **An idea for later,** not agreed: the tenant's own people write the values into their
   own place, and can read nobody else's.
 * **On kind,** Secrets aren't encrypted: whoever has the machine has them. It is for development, and not for the real secrets of somebody else.
+
+## J. How the platform uses labels
+
+> **Placeholder.** To be written with the manual (step 11.0b). Below is only what it has to cover.
+
+* **What a label is for here.** Some only describe an object. Others decide something: who may connect, what a program reads, what is deployed first. The reader has to know which is which before they change one.
+* **Labels of the platform that decide something,** to start from:
+  * `access.platform.karchistrate.dev/<service>` on a namespace opens a shared service (section H)
+  * `platform.karchistrate.dev/trust-bundle` and `substrate-trust-bundle` on a namespace bring the CA certificates
+  * `platform.karchistrate.dev/tenant` marks what the platform made for a tenant. The tenant's policies select its namespaces by it, and it keeps the pods of other tenants out
+  * `platform.karchistrate.dev/clickhouse-client` on a pod lets the platform's own jobs reach ClickHouse
+  * `platform.karchistrate.dev/realm-content` on a ConfigMap tells the reconciler to add its content to Keycloak's realm
+* **Labels of Kubernetes and the products** that the platform relies on, such as `pod-security.kubernetes.io/enforce`, `kubernetes.io/metadata.name`, `strimzi.io/cluster`, `bootstrap.wave` and `app.kubernetes.io/name`.
+* **For each one:** who sets it, what reads it, what happens without it, and who is kept from setting it, and how.
+* **Labels and annotations.** Kubernetes can select by a label, but not by an annotation. `requires` and `confirm-delete` are annotations.
+* **How to look:** the `kubectl` commands that show who has a label, and what selects it.
+* **To check first:** whether something reads each label. Nothing in this repo selects by `platform.karchistrate.dev/agent-namespace` or `app-namespace`, so they only describe.

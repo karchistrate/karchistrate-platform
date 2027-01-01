@@ -3321,6 +3321,7 @@ redaction.
   14. Reference: scripts, variables, ports and hostnames, links, glossary
 * **The file exists as a placeholder since 2027-01-01 (owner),** [OPERATORS-MANUAL.md](../OPERATORS-MANUAL.md), with the material that is known already: who decides what, Keycloak from Git, a tenant's own clients, people, rights inside the
   products, secrets, the network and private tenants. It says which chapter each part belongs to. A step that changes one of these things updates it. **The manual itself isn't started before its time:** whoever writes it works the material into the chapters.
+* **Chapter 2 also explains how labels are used throughout the platform** (owner, 2027-01-01): which ones only describe and which ones decide something, who sets each one and what reads it. Section J of the file is the placeholder, with a first list.
 * **Pictures:** Mermaid for the architecture, the way of a request, of a sign-in, of a secret and of a change from Git to the cluster, and for the decisions in chapter 12. Screenshots come from an
   installation with the defaults and test users, so that nothing private is in them.
 * **How it is written:** each task has the same form: what it is for, before you start, the steps, how to see that it worked, and how to go back. Plain English and short sentences, for people whose
