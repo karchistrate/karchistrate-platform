@@ -47,7 +47,7 @@ Nothing for a gate, and nothing for agents, whose connections come from Substrat
 {{-   if and (has "kafkaConnect" $runs) $grants.kafka }}{{ $access = append $access "kafka" }}{{ end }}
 {{-   range $service, $entries := dict "buckets" $grants.buckets "clickhouse" ($grants.clickhouse | default dict).databases "opensearch" (list ($grants.opensearch | default dict)) }}
 {{-     range $entry := $entries }}
-{{-       range concat ($entry.readWrite | default list) ($entry.read | default list) }}
+{{-       range concat ($entry.readWrite | default list) ($entry.read | default list) ($entry.databases | default list) }}
 {{-         if eq (splitList "/" . | first) $name }}{{ $access = append $access $service }}{{ end }}
 {{-       end }}
 {{-     end }}

@@ -71,3 +71,33 @@
   as: acme
   operation: delete
   old: {<<: *deployment, metadata: {name: gone, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {replicas: 0, selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]}}}}
+# --- the account of a database (grant buckets.databases): whoever has it can delete the backups
+- case: a program with the account of a database
+  as: acme
+  object: {<<: *deployment, metadata: {name: thief, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {serviceAccountName: orders, containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]}}}}
+  refused: The ServiceAccount orders is only for a database
+- case: the same with the old name of the field
+  as: acme
+  object: {<<: *pod, metadata: {name: thief-old, namespace: acme-shop}, spec: {serviceAccount: orders, containers: [{name: main, image: "ghcr.io/acme/apps/shop:1.0"}]}}
+  live: true
+  refused: The ServiceAccount orders is only for a database
+- case: a job with the account of a database
+  as: acme
+  object: {apiVersion: batch/v1, kind: Job, metadata: {name: thief, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {template: {spec: {serviceAccountName: orders, restartPolicy: Never, containers: [{name: a, image: ghcr.io/acme/apps/x}]}}}}
+  refused: The ServiceAccount orders is only for a database
+- case: the step of a workflow with the account of a database
+  as: system:serviceaccount:argo-workflows-system:argo-workflows-workflow-controller
+  object: {<<: *pod, metadata: {name: thief-step, namespace: acme-shop}, spec: {serviceAccountName: orders, containers: [{name: main, image: "ghcr.io/acme/apps/shop:1.0"}]}}
+  refused: The ServiceAccount orders is only for a database
+- case: the pod of the database
+  as: system:serviceaccount:cnpg-system:cloudnative-pg
+  object: {<<: *pod, metadata: {name: orders-g1-1, namespace: acme-shop}, spec: {serviceAccountName: orders, containers: [{name: main, image: "registry.example.test/platform/postgresql:18.4"}]}}
+- case: the job that begins it
+  as: system:serviceaccount:cnpg-system:cloudnative-pg
+  object: {apiVersion: batch/v1, kind: Job, metadata: {name: orders-g1-1-initdb, namespace: acme-shop}, spec: {template: {spec: {serviceAccountName: orders, restartPolicy: Never, containers: [{name: a, image: "registry.example.test/platform/postgresql:18.4"}]}}}}
+- case: and the pod of that job
+  as: system:serviceaccount:kube-system:job-controller
+  object: {<<: *pod, metadata: {name: orders-g1-1-initdb, namespace: acme-shop}, spec: {serviceAccountName: orders, containers: [{name: main, image: "registry.example.test/platform/postgresql:18.4"}]}}
+- case: a program with an account of its own
+  as: acme
+  object: {<<: *deployment, metadata: {name: shop, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {serviceAccountName: shop, containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]}}}}

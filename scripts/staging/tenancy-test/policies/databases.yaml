@@ -93,3 +93,93 @@
   as: admin
   operation: delete
   old: {<<: *db, metadata: {name: platform-db, namespace: keycloak}}
+# --- its archive belongs to it (docs/adr/0016)
+- case: a generation with an archive
+  as: acme
+  object: &orders {apiVersion: postgresql.cnpg.io/v1, kind: Cluster, metadata: {name: orders-g1, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}, spec: &spec {instances: 1, imageName: "registry.example.test/platform/postgresql:18.4", serviceAccountName: orders, storage: {size: 1Gi}, plugins: [{name: barman-cloud.cloudnative-pg.io, isWALArchiver: true, parameters: {barmanObjectName: orders}}]}}
+- case: change something else of it
+  as: acme
+  operation: update
+  old: {<<: *orders, metadata: {name: orders-bigger, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}}
+  object: {<<: *orders, metadata: {name: orders-bigger, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}, annotations: {cnpg.io/fencedInstances: '["*"]'}}, spec: {<<: *spec, instances: 2}}
+- case: pause its archiving
+  as: acme
+  operation: update
+  old: {<<: *orders, metadata: {name: orders-pause, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}}
+  object: {<<: *orders, metadata: {name: orders-pause, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}, spec: {<<: *spec, plugins: [{name: barman-cloud.cloudnative-pg.io, enabled: false, isWALArchiver: false, parameters: {barmanObjectName: orders}}]}}
+- case: the folder of another database
+  as: acme
+  operation: update
+  old: {<<: *orders, metadata: {name: orders-folder, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}}
+  object: {<<: *orders, metadata: {name: orders-folder, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}, spec: {<<: *spec, plugins: [{name: barman-cloud.cloudnative-pg.io, isWALArchiver: true, parameters: {barmanObjectName: orders, serverName: orders-g1}}]}}
+  refused: "The archive of the Cluster orders-folder can't change (ObjectStore orders, folder orders-folder)"
+- case: say what it is already
+  as: acme
+  operation: update
+  old: {<<: *orders, metadata: {name: orders-same, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}}
+  object: {<<: *orders, metadata: {name: orders-same, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}, spec: {<<: *spec, plugins: [{name: barman-cloud.cloudnative-pg.io, isWALArchiver: true, parameters: {barmanObjectName: orders, serverName: orders-same}}]}}
+- case: another ObjectStore
+  as: admin
+  operation: update
+  old: {<<: *orders, metadata: {name: orders-store, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}}
+  object: {<<: *orders, metadata: {name: orders-store, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}, spec: {<<: *spec, plugins: [{name: barman-cloud.cloudnative-pg.io, isWALArchiver: true, parameters: {barmanObjectName: other}}]}}
+  refused: can't change (ObjectStore orders, folder orders-store)
+- case: take its archive away, and give it another one later
+  as: acme
+  operation: update
+  old: {<<: *orders, metadata: {name: orders-none, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}}
+  object: {<<: *orders, metadata: {name: orders-none, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}, spec: {instances: 1, imageName: "registry.example.test/platform/postgresql:18.4", serviceAccountName: orders, storage: {size: 1Gi}}}
+  refused: can't change (ObjectStore orders, folder orders-none)
+- case: an archive for a database that has none
+  as: acme
+  operation: update
+  old: {<<: *db, metadata: {name: first, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}}
+  object: {<<: *db, metadata: {name: first, namespace: acme-shop, labels: {app.kubernetes.io/name: db}}, spec: {instances: 1, imageName: "registry.example.test/platform/postgresql:18.4", storage: {size: 1Gi}, plugins: [{name: barman-cloud.cloudnative-pg.io, isWALArchiver: true, parameters: {barmanObjectName: orders}}]}}
+- case: an ObjectStore that leads to another folder
+  as: acme
+  operation: update
+  old: {<<: *store, metadata: {name: moves, namespace: acme-shop}}
+  object: {<<: *store, metadata: {name: moves, namespace: acme-shop}, spec: {retentionPolicy: 30d, configuration: {destinationPath: "s3://acme-db/other/"}}}
+  refused: "The archive of the ObjectStore moves can't change (s3://acme-db/, )"
+- case: no check for an empty folder
+  as: acme
+  object: {<<: *orders, metadata: {name: orders-unchecked, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}, annotations: {cnpg.io/skipEmptyWalArchiveCheck: enabled}}}
+  refused: cnpg.io/skipEmptyWalArchiveCheck turns off the check
+- case: turn that check off later
+  as: acme
+  operation: update
+  old: {<<: *orders, metadata: {name: orders-later, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}}
+  object: {<<: *orders, metadata: {name: orders-later, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}, annotations: {cnpg.io/skipEmptyWalArchiveCheck: enabled}}}
+  refused: cnpg.io/skipEmptyWalArchiveCheck turns off the check
+# --- the restore drill, the only database that is deleted without the owner
+- case: a restore drill
+  as: pod:acme-shop
+  object: &drill {apiVersion: postgresql.cnpg.io/v1, kind: Cluster, metadata: {name: orders-drill, namespace: acme-shop, labels: {app.kubernetes.io/name: orders, platform.karchistrate.dev/restore-drill: "true"}}, spec: &copy {instances: 1, imageName: "registry.example.test/platform/postgresql:18.4", serviceAccountName: orders, storage: {size: 1Gi}, bootstrap: {recovery: {source: orders-g1}}, externalClusters: [{name: orders-g1, plugin: {name: barman-cloud.cloudnative-pg.io, parameters: {barmanObjectName: orders, serverName: orders-g1}}}]}}
+- case: the workflow deletes its drill
+  as: pod:acme-shop
+  operation: delete
+  old: {<<: *drill, metadata: {name: old-drill, namespace: acme-shop, labels: {app.kubernetes.io/name: orders, platform.karchistrate.dev/restore-drill: "true"}}}
+- case: a database that says it is a drill
+  as: acme
+  operation: update
+  old: {<<: *orders, metadata: {name: becomes-drill, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}, spec: *copy}
+  object: {<<: *orders, metadata: {name: becomes-drill, namespace: acme-shop, labels: {app.kubernetes.io/name: orders, platform.karchistrate.dev/restore-drill: "true"}}, spec: *copy}
+  refused: an existing one can't get it or lose it
+- case: a drill that becomes a database
+  as: acme
+  operation: update
+  old: {<<: *drill, metadata: {name: was-drill, namespace: acme-shop, labels: {app.kubernetes.io/name: orders, platform.karchistrate.dev/restore-drill: "true"}}}
+  object: {<<: *drill, metadata: {name: was-drill, namespace: acme-shop, labels: {app.kubernetes.io/name: orders}}}
+  refused: an existing one can't get it or lose it
+- case: a drill that archives
+  as: acme
+  object: {<<: *drill, metadata: {name: archives-drill, namespace: acme-shop, labels: {app.kubernetes.io/name: orders, platform.karchistrate.dev/restore-drill: "true"}}, spec: {<<: *copy, plugins: [{name: barman-cloud.cloudnative-pg.io, isWALArchiver: true, parameters: {barmanObjectName: orders}}]}}
+  refused: So it has to be a copy
+- case: a drill that isn't restored from anything
+  as: acme
+  object: {<<: *drill, metadata: {name: empty-drill, namespace: acme-shop, labels: {app.kubernetes.io/name: orders, platform.karchistrate.dev/restore-drill: "true"}}, spec: {instances: 1, imageName: "registry.example.test/platform/postgresql:18.4", storage: {size: 1Gi}}}
+  refused: So it has to be a copy
+- case: a drill with the name of a generation
+  as: acme
+  object: {<<: *drill, metadata: {name: orders-g9, namespace: acme-shop, labels: {app.kubernetes.io/name: orders, platform.karchistrate.dev/restore-drill: "true"}}}
+  refused: its name ends with -drill

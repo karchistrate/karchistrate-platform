@@ -13,6 +13,7 @@ spec:
       quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
       names:
         - {name: acme-shop, access: [clickhouse, kafka, polaris, traces]}
+        - {name: acme-orders}
         - {name: acme-bot, runs: [agents]}
         - {name: acme-lake, runs: [kafkaConnect, spark]}
         - {name: acme-gate, gate: {template: publish-notice, parameters: [{name: title, maxLength: 80}, {name: text, maxLength: 500}]}}
@@ -24,7 +25,7 @@ spec:
       groups: [{name: acme-readers, roles: [acme-reader]}]
       clientSecrets: [{name: shop-oidc-client, namespaces: [acme-shop]}]
     opensearch: {indexPatterns: [acme-*], readWrite: [acme-shop/shop]}
-    buckets: [{name: acme-lake, readWrite: [acme-lake/sink]}]
+    buckets: [{name: acme-lake, readWrite: [acme-lake/sink]}, {name: acme-orders-db, databases: [acme-shop/orders, acme-orders/orders]}]
     polaris: {catalogs: [{name: acme-lake, readWrite: [acme-sink], read: [acme-report]}]}
     clickhouse: {databases: [{name: acme_shop, readWrite: [acme-shop/shop]}]}
     grafana: {roles: [acme-reader]}

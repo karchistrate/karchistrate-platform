@@ -836,7 +836,7 @@ database_checks() {
   echo "--- a database"
   got="$(kubectl get validatingadmissionpolicies -l "$LABEL=$A" -o json | jq -r '[.items | length, ([.[].status.typeChecking.expressionWarnings // [] | .[]] | length)] | join(" ")')"
   # And three for each of its three gates. Kubernetes can't check those against the kinds: a Workflow has no fixed fields.
-  expected=$((12 + ${ARGO:-0} * 9))
+  expected=$((13 + ${ARGO:-0} * 9))
   if [[ "$got" == "$expected 0" ]]; then ok "the tenant has its $expected policies, and Kubernetes has no warning about them"; else bad "policies and warnings about them: $got, not $expected 0"; fi
   if got="$(kubectl -n "$ns" delete clusters.postgresql.cnpg.io gone 2>&1)"; then bad "an administrator DELETED a database by mistake"
   elif grep -q "has to confirm its deletion" <<<"$got"; then ok "an administrator deletes it by mistake: refused"; else bad "an administrator deletes it: $got"; fi

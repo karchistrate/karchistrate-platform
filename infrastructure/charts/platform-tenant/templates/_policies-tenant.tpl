@@ -87,9 +87,13 @@ Not asked:
   * CloudNativePG, which replaces volumes and removes old backups
   * the group below. Emergency exit: it needs no update of the object, so it also works if the operator's webhook doesn't.
     Nobody is in it. An administrator can act as it: infrastructure/TENANTS.md
+  * a restore drill: a Cluster that began with the label restore-drill below. It is a copy that archives nothing, and its workflow deletes it
+And an archive belongs to one life of one database (docs/adr/0016). Barman looks only once if its folder is empty, before the first WAL. So
+an existing database can't get another one, and that check can't be turned off: two databases in one folder destroy the backups of both.
 */ -}}
 {{- define "policy.databases" }}
 {{- $key := "platform.karchistrate.dev/confirm-delete" }}
+{{- $drill := "platform.karchistrate.dev/restore-drill" }}
 matchConstraints:
   resourceRules:
     - {apiGroups: [postgresql.cnpg.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [clusters, scheduledbackups, backups], scope: Namespaced}
@@ -118,9 +122,22 @@ variables:
     expression: >-
       [oldObject, object].map(o, o == null ? "" : has(o.spec) ? o.spec.?retentionPolicy.orValue(o.spec.?backup.?retentionPolicy.orValue("")) : "")
       .map(r, r == "" ? 0 : int(r.substring(0, r.size() - 1)) * (r.endsWith("m") ? 30 : r.endsWith("w") ? 7 : 1))
+  # Before and after: where a database archives (without a serverName, the folder has its own name), or where an ObjectStore leads.
+  - name: archive
+    expression: >-
+      [oldObject, object].map(o, o == null || !has(o.spec) ? [] : request.kind.kind == "ObjectStore"
+      ? [o.spec.?configuration.?destinationPath.orValue(""), o.spec.?configuration.?endpointURL.orValue("")]
+      : request.kind.kind != "Cluster" ? []
+      : o.spec.?plugins.orValue([]).filter(p, p.name == "barman-cloud.cloudnative-pg.io" && p.?parameters[?"barmanObjectName"].hasValue())
+        .map(p, "ObjectStore " + p.parameters["barmanObjectName"] + ", folder " + p.parameters[?"serverName"].orValue(o.metadata.name))
+        + (has(o.spec.backup) && has(o.spec.backup.barmanObjectStore)
+        ? [o.spec.backup.barmanObjectStore.?destinationPath.orValue("") + " " + o.spec.backup.barmanObjectStore.?endpointURL.orValue("") + ", folder " + o.spec.backup.barmanObjectStore.?serverName.orValue(o.metadata.name)] : []))
+  - name: drill
+    expression: >-
+      [oldObject, object].map(o, o != null && request.kind.kind == "Cluster" && o.metadata.?labels[?"{{ $drill }}"].hasValue())
 validations:
   # Not request.name: that is empty when somebody deletes all of a kind at once.
-  - expression: request.operation != "DELETE" || variables.before == oldObject.metadata.name
+  - expression: request.operation != "DELETE" || variables.before == oldObject.metadata.name || variables.drill[0]
     messageExpression: >-
       "The " + request.kind.kind + " " + oldObject.metadata.name + " is a database or belongs to one: the platform's owner has to confirm its deletion, with scripts/bootstrap/clean-tenant.sh confirm " + request.namespace + " " + request.kind.kind.lowerAscii() + "/" + oldObject.metadata.name
     message: "This is a database or belongs to one: the platform's owner has to confirm its deletion, with scripts/bootstrap/clean-tenant.sh confirm."
@@ -131,4 +148,46 @@ validations:
       request.operation != "UPDATE" || !request.userInfo.username.startsWith("system:serviceaccount:")
       || variables.retention[1] == 0 || (variables.retention[0] != 0 && variables.retention[1] >= variables.retention[0])
     message: "A shorter retentionPolicy deletes backups, so the platform's owner has to set the same value on the cluster (infrastructure/TENANTS.md)."
+  - expression: >-
+      request.operation != "UPDATE" || variables.archive[0].size() == 0 || variables.archive[0] == variables.archive[1]
+    messageExpression: >-
+      "The archive of the " + request.kind.kind + " " + oldObject.metadata.name + " can't change (" + variables.archive[0].join(", ") + "): "
+      + (request.kind.kind == "ObjectStore" ? "databases have their backups there. Make a new ObjectStore, and a new database that uses it"
+      : "another database may have its backups in the new one. Add a new database with the next name, restored from this one") + " (infrastructure/TENANTS.md)"
+    message: "The archive of an existing database can't change: add a new database with the next name, restored from this one (infrastructure/TENANTS.md)."
+  - expression: >-
+      object == null || request.kind.kind != "Cluster" || !object.metadata.?annotations[?"cnpg.io/skipEmptyWalArchiveCheck"].hasValue()
+    message: "cnpg.io/skipEmptyWalArchiveCheck turns off the check that no other database has its backups in this folder, and no grant changes that. `Expected empty archive` means that the name was used before: take the next one (infrastructure/TENANTS.md)."
+  - expression: request.operation != "UPDATE" || variables.drill[0] == variables.drill[1]
+    message: "The label {{ $drill }} is only for a database that begins with it: an existing one can't get it or lose it."
+  - expression: >-
+      object == null || !variables.drill[1] || (object.metadata.name.endsWith("-drill") && has(object.spec.bootstrap) && has(object.spec.bootstrap.recovery)
+      && object.spec.?plugins.orValue([]).size() == 0 && !has(object.spec.backup))
+    message: "A database with the label {{ $drill }} can be deleted without the platform's owner. So it has to be a copy: its name ends with -drill, it begins with bootstrap.recovery, and it has neither spec.plugins nor spec.backup."
+{{- end }}
+
+{{- /*
+Certificates of the tenant's own, for a certificate that outlives a generation of a database (docs/adr/0016). Only from a CA in its own
+namespace, which nobody else trusts. The platform's issuer would make one for any name, and every program that trusts the platform would
+believe it. The other types of an Issuer make cert-manager connect to an address that the tenant chooses.
+*/ -}}
+{{- define "policy.certificates" }}
+matchConstraints:
+  resourceRules:
+    - {apiGroups: [cert-manager.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [issuers, certificates], scope: Namespaced}
+matchConditions:
+  {{- include "tenant.notFinalizing" . | nindent 2 }}
+validations:
+  - expression: >-
+      object.kind != "Issuer" || ((has(object.spec.selfSigned) || has(object.spec.ca)) && !has(object.spec.acme) && !has(object.spec.vault) && !has(object.spec.venafi))
+    message: "An Issuer of a tenant may only be of the type selfSigned or ca, and no grant changes that."
+  - expression: >-
+      object.kind != "Certificate" || (object.spec.issuerRef.?kind.orValue("Issuer") in ["", "Issuer"] && object.spec.issuerRef.?group.orValue("cert-manager.io") in ["", "cert-manager.io"])
+    messageExpression: >-
+      "The Certificate " + request.name + " is from a " + object.spec.issuerRef.?kind.orValue("Issuer") + ": a tenant may only use an Issuer in its own namespace, and no grant changes that"
+    message: "A Certificate of a tenant may only be from an Issuer in its own namespace, and no grant changes that."
+  - expression: >-
+      object.kind != "Certificate" || (object.spec.?secretTemplate.?labels.orValue({}).all(k, !k.contains("karchistrate.dev/") && k != "app.kubernetes.io/part-of")
+      && object.spec.?secretTemplate.?annotations.orValue({}).all(k, !k.contains("karchistrate.dev/")))
+    message: "The Secret of a Certificate may not have labels or annotations of the platform (secretTemplate)."
 {{- end }}

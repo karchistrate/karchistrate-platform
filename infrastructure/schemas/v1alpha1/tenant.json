@@ -353,11 +353,15 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["name"],
-            "anyOf": [{ "required": ["readWrite"] }, { "required": ["read"] }],
+            "anyOf": [{ "required": ["readWrite"] }, { "required": ["read"] }, { "required": ["databases"] }],
             "properties": {
               "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$", "maxLength": 30 },
               "readWrite": { "$ref": "#/$defs/identities" },
-              "read": { "$ref": "#/$defs/identities" }
+              "read": { "$ref": "#/$defs/identities" },
+              "databases": {
+                "description": "The ServiceAccounts of databases (`spec.serviceAccountName` of a CloudNativePG Cluster), for their backups. They may do the same as readWrite, but only the pod of a database gets such an account: a program with it could delete the backups.",
+                "$ref": "#/$defs/identities"
+              }
             }
           }
         },

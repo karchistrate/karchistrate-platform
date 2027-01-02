@@ -286,9 +286,16 @@ def rules(document, others, platform):
     for bucket in grants.get("buckets", []):
         if not bucket["name"].startswith(tuple(own)):
             yield f"bucket {bucket['name']} doesn't begin with a prefix of the tenant ({', '.join(own)})"
-        for identity in bucket.get("readWrite", []) + bucket.get("read", []):
+        for identity in bucket.get("readWrite", []) + bucket.get("read", []) + bucket.get("databases", []):
             if identity.split("/")[0] not in names:
                 yield f"bucket {bucket['name']}: {identity} isn't in a namespace of the tenant"
+    # Only a database gets a pod with such an account (policy.pods), so no program could use the other grant.
+    databases = {identity for bucket in grants.get("buckets", []) for identity in bucket.get("databases", [])}
+    programs = {identity for entry in [*grants.get("buckets", []), grants.get("opensearch", {})] for identity in entry.get("readWrite", []) + entry.get("read", [])}
+    for identity in sorted(databases & programs):
+        yield f"buckets: {identity} is in databases, and also in readWrite or read. A ServiceAccount is either for a database or for programs"
+    for identity in sorted(identity for identity in databases if identity.endswith("/default")):
+        yield f"buckets: {identity} is the account of every pod that names none, so it can't be the one of a database"
     for grant, mine in prefixes(grants).items():
         for prefix in mine:
             taken = sorted(name for name in platform if name == prefix.rstrip("-.") or overlap(prefix, name))

@@ -55,6 +55,8 @@ spec:
       - name: wl-lake
         readWrite: [wl-lake/sink]
         read: [wl-ledger/ledger]
+      - name: wl-ledger-db          # the backups of a database, whose ServiceAccount no program may use
+        databases: [wl-ledger/ledger-db]
     polaris:
       catalogs:
         - name: wl-lake
