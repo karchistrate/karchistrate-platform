@@ -184,6 +184,8 @@ delete_realm_content() {
   local content others pod kind name id left="" config=/tmp/kcadm-clean-tenant.config
   content="$({ realm_content "$1"; echo "$2"; } | awk 'NF && !seen[$0]++')"
   kubectl -n keycloak delete externalsecrets.external-secrets.io,passwords.generators.external-secrets.io -l "$TENANT_LABEL=$1" --ignore-not-found 2>/dev/null || true
+  # What lets the gateway read Keycloak's keys for the tenant's routes. A tenant without a grant for Keycloak has it, too.
+  kubectl -n keycloak delete referencegrants.gateway.networking.k8s.io -l "$TENANT_LABEL=$1" --ignore-not-found 2>/dev/null || true
   [[ -n "$content" ]] || return 0
   others="$(realm_content_of_others "$1")" || die "can't read which roles and groups of the realm belong to others. Nothing was deleted in Keycloak; run this again."
   kubectl -n keycloak delete configmaps -l "$TENANT_LABEL=$1" --ignore-not-found || die "the ConfigMap tenant-$1-realm in keycloak can't be deleted. Nothing was deleted in Keycloak; run this again."
