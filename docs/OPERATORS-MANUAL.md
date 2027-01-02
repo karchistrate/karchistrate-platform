@@ -266,7 +266,14 @@ Vault. The products on kind do the same on a smaller scale, with their Secret `<
 **To change a value:** on kind `kubectl -n tenant-acme-vault delete secret github`, then step 2 again. In between, the copies keep the old value. On EKS `aws secretsmanager put-secret-value --secret-id …` instead of `create-secret --name …`.
 A pod that reads the secret only at its start has to be restarted.
 
-**To take one back:** take it out of the document and run `deploy-argo-cd.sh <env>`. The copy is deleted, and the value stays in the vault until you delete it. If somebody may have seen it, change it at its source.
+**To take one back:** take it out of the document and run `deploy-argo-cd.sh <env>`. The copy is deleted, and the value stays in the vault. To delete that too, on kind, delete what was saved with it:
+otherwise the next `deploy-argo-cd.sh` brings it back.
+
+```bash
+kubectl -n tenant-acme-vault delete secret github && rm -f local_mount/local-vaults/tenant-acme-vault.github.yaml
+```
+
+If somebody may have seen the value, change it at its source.
 With a whole tenant, `clean-tenant.sh tenant` deletes the vault on kind and what was saved of it. In AWS you delete the secrets yourself.
 
 **The platform's own secrets on EKS** are in the same Secrets Manager. Its store `aws-secrets-manager` accepts only the namespaces of the platform, by name. A new product adds its own ([ADDING-A-PRODUCT.md](../infrastructure/ADDING-A-PRODUCT.md)).
