@@ -1,6 +1,6 @@
 # 0019. Golden-path charts for tenants
 
-* **Status:** Proposed
+* **Status:** Accepted (owner, 2027-01-02)
 * **Date:** 2027-01-02
 * **Roadmap step:** 1.6
 * **Builds on:** [ADR 0014](0014-workload-tenancy-and-delivery-contract.md), which says what a tenant may have, and decision D31 in the [plan](../roadmap/PLAN.md) (§1.16): our configuration files, like `tenant.yaml`, aren't CRDs

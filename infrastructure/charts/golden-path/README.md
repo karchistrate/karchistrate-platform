@@ -2,7 +2,7 @@
 
 Charts for what a tenant runs most often. A chart knows the platform's addresses, certificates, identities and order of deployment, so the tenant only writes what is special about its program.
 They make claims, not rights: what a tenant may have is in its `tenant.yaml` ([TENANTS.md](../../TENANTS.md)), and policies in the cluster refuse everything beyond that, also when a chart made it.
-Nobody has to use them. Plain manifests work as before. Why charts, and the rules for them: [ADR 0019](../../../docs/adr/0019-golden-path-charts.md) (proposed).
+Nobody has to use them. Plain manifests work as before. Why charts, and the rules for them: [ADR 0019](../../../docs/adr/0019-golden-path-charts.md).
 
 | Chart | What it makes |
 |---|---|
