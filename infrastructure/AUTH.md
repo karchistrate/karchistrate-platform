@@ -2,7 +2,8 @@
 
 How every component in this repo proves **who** is calling (authentication) and
 decides **what** they may do (authorization), for both **humans** (SSO) and
-**machines** (M2M). Companion to [ADDING-A-PRODUCT.md](ADDING-A-PRODUCT.md).
+**machines** (M2M). Companion to [ADDING-A-PRODUCT.md](ADDING-A-PRODUCT.md) and
+[ADDING-A-TENANT.md](ADDING-A-TENANT.md).
 To create or recreate the identities themselves (break-glass, test users,
 your own user, M2M clients, agents), see [IDENTITIES.md](IDENTITIES.md).
 
@@ -217,6 +218,7 @@ redirect to Keycloak and authorize on the same realm groups/roles.
 | **Image pulls** | kubelet → GHCR / ECR | Node-level registry auth | kind: kubelet `config.json`; EKS: node IAM role (ECR read-only) | Registry permissions | — |
 | **CI** | GitHub Actions → AWS / GHCR | **GitHub OIDC** → `AWS_TERRAFORM_ROLE_ARN`; `GITHUB_TOKEN` → GHCR | GitHub | IAM role trust policy; `packages: write` | — |
 | **AWS controllers** (dev/prod) | ESO, EBS CSI, LB controller, cluster-autoscaler, external-dns, Argo Workflows | EKS Pod Identity | Terraform `modules/platform/main.tf` | Least-privilege IAM per ServiceAccount | — |
+| **Programs of a tenant** | tenant's pods and agents → the shared services | One identity for each service ([§4.14](#414-programs-of-a-tenant--one-identity-for-each-service)) | Generated in the cluster, or a token of the pod. None is in Git | The tenant's document: rights in the product, and policies for what the tenant writes itself | the tenant's own, within `keycloak.clients` |
 | **mock-oauth** (kind only) | Test tokens → any JWT consumer | Static RS256 keypair, JWKS served by kgateway | `mock-oauth/signing.key` + `mint-token.sh` | Whatever the consumer checks | — (no IdP) |
 
 ---
@@ -1102,6 +1104,26 @@ The same client is ClickHouse's identity at **Polaris** (principal
 namespace, so ClickHouse's own grants decide who sees which
 ([10-platform.sql](environments/kind/clickhouse/manifests/access/files/10-platform.sql)).
 
+### 4.14 Programs of a tenant — one identity for each service
+
+What a tenant may use is in its document, and the platform makes the rights from it. How a program signs in depends on the service. The fields and examples are in
+[TENANTS.md](TENANTS.md#data), and how to add a tenant in [ADDING-A-TENANT.md](ADDING-A-TENANT.md).
+
+| Service | Signs in with | Is the token's audience checked today? | Rights |
+| --- | --- | --- | --- |
+| Kafka | a token of the tenant's client in Keycloak (§4.1) | no (`oauth.check.audience="false"`) | a `KafkaUser` with the client's name, which the tenant writes. A policy checks it against the grant `kafka` |
+| Polaris | a token of the tenant's client, with the realm role `polaris-<client>` | no | `polaris.catalogs` |
+| OpenSearch | the token of the pod's ServiceAccount (§4.4, order 3) | yes: `opensearch` | `opensearch` |
+| Buckets (kind) | the token of the pod's ServiceAccount (§4.12) | yes: `rustfs-sts` | `buckets` |
+| ClickHouse | an SQL user with a generated password | – | `clickhouse.databases` |
+| Its own PostgreSQL database | a user with a password, from the grant `secrets` | – | the tenant's own database |
+| An MCP server of the tenant, called by its agents | the Actor JWT of the agent (§4.5) | yes: the server's `publicName` | `callers` of the chart `platform-mcp` |
+| Jaeger, to send traces | nothing | – | the network: `access: [traces]` |
+
+"No" means that the service also takes a token that Keycloak made for another client. It then goes by the client's name or the roles in the token. [§7](#7-known-gaps--hardening-backlog) has what follows from that for tenants.
+
+---
+
 ## 5. Platform & infrastructure auth
 
 ### 5.1 Keycloak operator ↔ Keycloak
@@ -1277,6 +1299,10 @@ See [platforms/cert-manager/README.md](../platforms/cert-manager/README.md) (CA 
   works only because agentgateway and OpenSearch accept any audience. Harden
   with Keycloak token exchange plus required audiences
   ([IDENTITIES.md §7.6](IDENTITIES.md#user-token-passthrough-is-not-oauth-obo)).
+- **A tenant's client can ask for the scope `microprofile-jwt`,** and its token then has all platform roles of the person who signs in. A
+  tenant's program that an OpenSearch administrator signs in to would hold a token that OpenSearch could take as an administrator's, if the tenant
+  has the network access to it. Read from the configuration, not tried. Until step 1.8 of the roadmap:
+  [ADDING-A-TENANT.md](ADDING-A-TENANT.md#tokens-as-they-work-today).
 - agentgateway East/West: `audiences` unset; CEL authorization on the kagent
   controller and OpenSearch MCP routes so far. The LLM-egress route accepts
   API keys (static-header clients) — keys are per client and revocable.
@@ -1338,6 +1364,8 @@ exercising JWT validation without Keycloak. Not used in dev/prod.
 ---
 
 ## 9. Adding a product — auth checklist
+
+For a tenant, this list doesn't apply: [ADDING-A-TENANT.md](ADDING-A-TENANT.md).
 
 1. **Classify** each caller: human (SSO) or machine (M2M), and whether the app
    can do OIDC natively.

@@ -163,6 +163,7 @@ deprecated/        retired material, kept for reference
 * **Roadmap:** [docs/roadmap/PLAN.md](docs/roadmap/PLAN.md). The master plan, with its phases and §8 status tracker.
 * **Decisions:** [docs/adr/](docs/adr/README.md).
 * **Playbooks:** [Adding a product](infrastructure/ADDING-A-PRODUCT.md) ·
+  [Adding and removing a tenant](infrastructure/ADDING-A-TENANT.md) ·
   [Upgrading a chart or image](infrastructure/UPGRADING.md) · [Repository layout](infrastructure/FOLDERS.md).
 * **Operator's manual:** [a placeholder so far](docs/OPERATORS-MANUAL.md), with who decides what, and where.
 * **Security model:** [Authentication & authorization](infrastructure/AUTH.md) ·

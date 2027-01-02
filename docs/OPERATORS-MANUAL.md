@@ -12,7 +12,7 @@ written down, and how it gets from there into the running products. The details 
 Where it belongs:
 * **Chapter 2, the ideas behind the platform:** A, B, C, J
 * **Chapter 5, daily work, with users and roles:** E, F, K
-* **Chapter 8, adding a tenant:** D, G, H, I
+* **Chapter 8, adding a tenant:** D, G, H, I. The steps, and the runbook for removing one, are in [ADDING-A-TENANT.md](../infrastructure/ADDING-A-TENANT.md)
 * **Chapter 11, security:** F, G, I
 * **The end of the manual:** the table of who may do what, which is in the plan with step 11.0b
 

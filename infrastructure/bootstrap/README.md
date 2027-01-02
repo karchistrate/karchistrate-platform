@@ -79,7 +79,7 @@ A tenant is a team or repo that brings its own workloads
 ([ADR 0014](../../docs/adr/0014-workload-tenancy-and-delivery-contract.md)). It is a document, `<tenant>/tenant.yaml`, in the
 configuration repo of the installation and never in this one. The schema and an example are in
 [`schemas/v1alpha1/`](../schemas/v1alpha1/). What a tenant may do with its grants, and how to read a refusal:
-[TENANTS.md](../TENANTS.md). Verified on kind (Step 1.3c), not on EKS yet.
+[TENANTS.md](../TENANTS.md). Step by step: [ADDING-A-TENANT.md](../ADDING-A-TENANT.md). Verified on kind (Step 1.3c), not on EKS yet.
 
 ```
 TENANTS_DIR=<configuration repo>/<env>/tenants \
@@ -111,7 +111,7 @@ TENANT_REPO_CREDENTIAL_<TENANT>=<read-only token> \
 - Can a tenant leave its limits? `scripts/staging/tenancy-test.sh run` tries it, on kind.
 
 **Cleaning up** is a second step, because taking something out of Git deletes nothing.
-[`scripts/bootstrap/clean-tenant.sh`](../../scripts/bootstrap/clean-tenant.sh) shows what it will delete, and asks:
+[`scripts/bootstrap/clean-tenant.sh`](../../scripts/bootstrap/clean-tenant.sh) shows what it will delete, and asks. The runbook, with what happens to the data: [ADDING-A-TENANT.md](../ADDING-A-TENANT.md#remove-a-tenant). In short:
 
 0. a single database: take its file out of the tenant's repo, then `clean-tenant.sh confirm <namespace> cluster/<name>`
    ([why](../TENANTS.md#deleting-a-database))
