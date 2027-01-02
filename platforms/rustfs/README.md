@@ -51,6 +51,8 @@ they use real S3 buckets (Terraform `modules/platform`) with EKS Pod Identity.
 >   `rustfs-admin` and `rustfs-viewer` map to RustFS policies of the same name
 >   through the `microprofile-jwt` `groups` claim
 >   ([platforms/keycloak](../keycloak/README.md#rustfs-console-sso-product-owned-client-kind-only)).
+>   RustFS gives credentials only for a token with its own audience, `rustfs`, and no other
+>   ([ADR 0020](../../docs/adr/0020-tokens-only-for-their-service.md)).
 > - **Network: default-deny.** The S3 API (`:9000`) is reachable only from the
 >   platform's consumer namespaces and those with the label
 >   `access.platform.karchistrate.dev/buckets: "true"`; the console (`:9001`) only through kgateway.

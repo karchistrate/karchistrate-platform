@@ -4,9 +4,9 @@
 # Run it with every upgrade of Keycloak, agentgateway, kgateway, OpenSearch, Polaris, RustFS and oauth2-proxy (infrastructure/UPGRADING.md).
 #
 # Usage:
-#   scripts/staging/token-test.sh check      # on any cluster with the platform. What isn't deployed is skipped. About a minute
+#   scripts/staging/token-test.sh check      # on any cluster with the platform. What isn't deployed is skipped. Half a minute
 #   scripts/staging/token-test.sh session    # kagent's and Agent Registry's sign-in stay usable while their tokens expire. 11 minutes
-#   scripts/staging/token-test.sh setup      # an empty kind cluster gets what the two need. About five minutes:
+#   scripts/staging/token-test.sh setup      # an empty kind cluster gets what the two need. About three minutes:
 #       kind create cluster --name tokens --kubeconfig /tmp/tokens.kubeconfig --config scripts/golden-path/chainsaw/kind.yaml
 #       export KUBECONFIG=/tmp/tokens.kubeconfig
 #
@@ -29,7 +29,9 @@ if [[ "$CONTEXT" != kind-* ]] || kubectl get namespace keycloak >/dev/null 2>&1;
 # shellcheck source=SCRIPTDIR/../lib/gateway-versions.sh
 source "$ROOT/scripts/lib/gateway-versions.sh"
 CHARTS="$ROOT/infrastructure/charts" KIND="$ROOT/infrastructure/environments/kind"
-DOMAIN=kind.example.test REGISTRY="${REGISTRY:-ghcr.io/karchistrate/images}"
+# shellcheck source=SCRIPTDIR/../lib/settings.sh
+REGISTRY="$(source "$ROOT/scripts/lib/settings.sh"; setting registry)" # in a shell of its own: that file has a function settings, too
+DOMAIN=kind.example.test
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK:?}"' EXIT
 
@@ -232,14 +234,16 @@ rustfs() {
   helm template rustfs "$CHARTS/rustfs" -n rustfs --no-hooks -f "$WORK/rustfs.yaml" | kubectl apply -n rustfs --server-side --force-conflicts -f -
 }
 up() {
-  local namespace
+  local namespace name
   kubectl -n keycloak wait keycloakrealmimport/platform-realm --for=condition=Done --timeout=400s
   again kubectl -n kgateway-system get deployment platform-gateway
   again kubectl -n agentgateway get deployment agentgateway
   for namespace in keycloak kgateway-system agentgateway-system agentgateway opensearch polaris spark; do kubectl -n "$namespace" wait deployment --all --for=condition=Available --timeout=300s; done
-  # RustFS stops looking for Keycloak if it is there without the realm. The others begin again until they get an answer.
-  kubectl -n rustfs rollout restart deployment rustfs
-  for namespace in kagent-system agentregistry rustfs; do kubectl -n "$namespace" wait deployment --all --for=condition=Available --timeout=400s; done
+  # These read Keycloak's public address when they start. The proxies try again at ever longer intervals, and RustFS gives up if the realm isn't there yet.
+  for namespace in kagent-system agentregistry rustfs; do kubectl -n "$namespace" rollout restart deployment; done
+  for namespace in kagent-system agentregistry rustfs; do
+    for name in $(kubectl -n "$namespace" get deployment -o name); do kubectl -n "$namespace" rollout status "$name" --timeout=300s; done
+  done
 }
 
 echo "==> $(date +%T) CRDs, certificates and namespaces..."; together crds more_crds certificates namespaces dns
