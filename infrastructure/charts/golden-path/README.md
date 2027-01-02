@@ -67,6 +67,7 @@ platform-agent:
 * **A program never has the account of its database.** That one can delete the backups. `platform-app` and `platform-mcp` give each program an account with its own name, and refuse the same name for both. The program gets the password and the
   certificate of the CA, and not the key.
 * **No route without a decision.** `route.callers` has no default. With `jwt`, the gateway checks the token, its audience and the role before the program sees a request. The route is made after its policy.
+  An audience is the name of a client in Keycloak that may call: its tokens carry it when `client` of a `platform-app` made it. The role is in a token only when the caller asks for the scope `microprofile-jwt`.
 * **The agent's identity comes from Substrate,** a token for each request, and no agent has a secret for an MCP server. The server gets the name of the agent as `x-caller-sub`, and not the token.
 * **Data stays** when it is taken out of Git: databases, their backups and Kafka topics have `Prune=false` and `Delete=false`. Argo CD then shows the unit as *OutOfSync*. The owner deletes them with `clean-tenant.sh` ([TENANTS.md](../../TENANTS.md#deleting-a-database)).
 * **Programs run** as an ordinary user, with a read-only file system, without a token for the Kubernetes API, and with limits.
@@ -88,6 +89,7 @@ platform-agent:
 scripts/golden-path/test.py          # seconds: each chart's cases, the rules for all, and the policies of a tenant on the result
 scripts/golden-path/chainsaw.sh run  # minutes, on a throwaway kind cluster (its help has the commands): gateways, tokens, a database
 scripts/staging/database-test.sh run # platform-db with Argo CD: backup, drill, restore, switch
+scripts/staging/tenancy-test.sh run  # with Argo CD: among others platform-app, with a token from the real Keycloak
 ```
 
 CI runs the first two on every pull request that touches the charts. **To publish,** the owner tags a commit of `main` with `charts-<version>` ([publish-charts.yml](../../../.github/workflows/publish-charts.yml)).
