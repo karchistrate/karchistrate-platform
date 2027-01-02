@@ -28,7 +28,8 @@ kubernetesToken: false
 metrics: {enabled: false, path: /metrics, port: null}
 # The variables of OpenTelemetry, for Jaeger. Needs `access: [traces]`.
 traces: false
-# Other namespaces that may connect to it. The same one and the platform may already.
+# Namespaces that may connect to it without the gateway, also the same one. Without this only agentgateway may, and Prometheus to the metrics.
+# Whoever may connect directly can call every tool, and send any x-caller-sub.
 allowFrom: []
 
 # --- who may call it ---

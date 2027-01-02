@@ -42,7 +42,9 @@ Options 2 and 3 were only compared, not built.
    **This changes what existing tenants have.** A tenant that needs direct connections writes a NetworkPolicy, and then lets in every agent of every tenant.
    * **Such a program has no gateway in front of it, so it has to check the agent's token itself.** That is a token of Substrate, not of Keycloak: the issuer `https://idp.ate-system.svc`, the program's own audience, and the namespace in `sub`
      (`actor/<namespace>/<actor>`).
-   * **`x-caller-sub` is as good as the pods that can connect.** The gateways replace what a caller sends under this name. But pods of the same namespace and of the platform's namespaces can connect without a gateway, and then send any name.
+   * **Nobody else goes around the gateway either.** The gateways replace what a caller sends as `x-caller-sub`, but a pod that connects directly could send any name. So an MCP server, and a program with `callers: jwt`, accept only their gateway, and Prometheus
+     for the metrics. The platform's rule lets in the same namespace and the platform, and rules add up, so it leaves out pods with the label `platform.karchistrate.dev/own-ingress`. The chart sets the label and brings the rule. `allowFrom` opens more, and
+     whoever is in it can send any name.
 7. **Data stays when it is taken out of Git.** Databases, their backups and Kafka topics have `Prune=false` and `Delete=false`. Argo CD shows the unit as *OutOfSync*, and the owner confirms the deletion.
 
 **When to look at CRDs again:** when something has to happen in the cluster that a chart can't do, for example to correct all tenants at once, or to react to a state. The values of the charts would then be a good start for the fields (D31).

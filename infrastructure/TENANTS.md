@@ -140,6 +140,8 @@ In `tenant.yaml` this needs `runs: [spark]` for the namespace, and for the datab
 * **Shared services:** which ones a namespace may connect to is in the document, [below](#shared-services)
 * **Who connects to a program:** the same namespace, and the platform (gateways, operators, Prometheus). Not the tenant's other namespaces, and not agents: they come through agentgateway, which knows each agent and its tools. A `NetworkPolicy` of
   the tenant can open more, also for agents (the namespace `ate-system`). Then every agent of every tenant can connect
+* **To let in less:** rules add up, so a `NetworkPolicy` can't take anything away from the platform's. Pods with the label `platform.karchistrate.dev/own-ingress` are left out of it: nobody can connect to them, except whom a `NetworkPolicy` of the tenant
+  lets in. A program that believes its gateway about who is calling needs that. `platform-mcp`, and `platform-app` with `callers: jwt`, do it by themselves
 * **The network:** a `NetworkPolicy` may open pods and namespaces. An `ipBlock` is for the internet and needs `egress.origins`. It can
   only say "the internet, on these ports", because a NetworkPolicy knows no hostnames
 * **Agents:** their models, MCP servers, skills and `EgressPolicy` lead to Services of the cluster or to `egress.origins`. The snapshots

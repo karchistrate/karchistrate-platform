@@ -12,7 +12,7 @@
 #
 #   app      a program behind the platform's gateway: only a token for it, from somebody with the role, comes in
 #   database a program with a database: it connects with what the chart gives it, checks the certificate, and has an account of its own
-#   mcp      a server behind agentgateway: each agent sees its own tools, and no agent can go around the gateway
+#   mcp      a server behind agentgateway: each agent sees its own tools, and nobody can go around the gateway
 #   schemas  the API server takes everything that the cases of test.py make (kubectl apply --dry-run=server)
 # Backups and restores need more than this: scripts/staging/database-test.sh.
 #
@@ -102,6 +102,13 @@ tenant() {
   kubectl apply --server-side --force-conflicts -f "$WORK/tenant.json"
   kubectl -n acme-shop create configmap substrate-ca-bundle --from-file=ca.crt="$WORK/ca.crt" --dry-run=client -o yaml | apply
   kubectl -n acme-shop create secret generic platform-ca-bundle --from-file=ca.crt="$WORK/ca.crt" --dry-run=client -o yaml | apply # RustFS isn't here, so nothing is archived
+  # Another program of the tenant in the same namespace, without a gateway.
+  kubectl -n acme-shop create configmap files --from-file="$FILES/server.py" --from-file="$FILES/client.py" --dry-run=client -o yaml | apply
+  { pod acme-shop neighbour 8080 '[python3, /files/server.py, shop]' '{name: none, emptyDir: {}}' '{name: none, mountPath: /none}'
+    printf -- '---\napiVersion: v1\nkind: Service\nmetadata: {name: neighbour, namespace: acme-shop}\nspec: {selector: {app: neighbour}, ports: [{port: 8080}]}\n'
+  } >"$WORK/neighbour.yaml"
+  kubectl delete --ignore-not-found --now -f "$WORK/neighbour.yaml" >/dev/null
+  again kubectl apply -f "$WORK/neighbour.yaml"
   kubectl -n acme-shop create secret generic acme-orders --type=kubernetes.io/basic-auth --from-literal=username=orders --from-literal=password=only-for-this-test --dry-run=client -o yaml | apply
 }
 pod() { # <namespace> <name> <port> <what it runs> <volumes> <mounts>
@@ -139,6 +146,7 @@ up() { # everything runs, and both gateways have an address
   again kubectl -n agentgateway get deployment agentgateway
   for namespace in cert-manager cnpg-system kgateway-system agentgateway-system agentgateway; do kubectl -n "$namespace" wait deployment --all --for=condition=Available --timeout=300s; done
   kubectl wait pod/keycloak -n keycloak --for=condition=Ready --timeout=120s
+  kubectl wait pod/neighbour -n acme-shop --for=condition=Ready --timeout=120s
   kubectl wait pod/idp pod/caller -n ate-system --for=condition=Ready --timeout=120s
 }
 

@@ -29,6 +29,8 @@ metrics: {enabled: false, path: /metrics, port: null}
 # The variables of OpenTelemetry, for Jaeger. Needs `access: [traces]`.
 traces: false
 # Other namespaces that may connect to it. The same one and the platform may already.
+# With route.callers: jwt only the gateway may, and Prometheus to the metrics. Then name the same namespace too, if its pods have to connect.
+# Whoever may connect directly can send any x-caller-sub.
 allowFrom: []
 
 # --- what it uses. Each part is off until you turn it on ---

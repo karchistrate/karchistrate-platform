@@ -12,6 +12,8 @@ unit() { # <release> <chart> <namespace>, and the values on stdin: as Argo CD de
 }
 program() { python3 -c 'import json, sys; print(json.dumps(open(sys.argv[1]).read()))' "$FILES/server.py"; } # as a value
 client() { kubectl -n ate-system exec caller -- python3 /files/client.py "$@" 2>&1 | tail -1; }
+# <namespace>/<pod> <host>: can that pod connect? neighbour is in the same namespace as the programs, and keycloak in one of the platform.
+from() { kubectl -n "${1%/*}" exec "${1#*/}" -- python3 /files/client.py open "$2" 8080 2>&1 | tail -1; }
 # <what> <expected> <command>...: until it says that. A rule of a gateway takes a moment.
 says() {
   local what="$1" expected="$2" got="" _; shift 2

@@ -3220,6 +3220,15 @@ add **kind → dev promotion**. prod stays design-only (D5) until you decide oth
 * A tenant's `buckets` work on kind only. On EKS, Terraform makes the bucket, and a Pod Identity role for each ServiceAccount that the document names. Taking a name out has to take the role away and keep the bucket.
 * `tenancy-test.sh` runs only on kind: say how the grants for Polaris, ClickHouse, OpenSearch and Grafana are tested on EKS. Until then they are only rendered there.
 
+**D.5c 🔒 ADR: encryption between pods (mTLS), and its first part** · M · R · deps: D.5 (owner, 2027-01-02)
+* **Today** the tokens of agents and people go to agentgateway's listener inside of the cluster, `:8080`, in plain HTTP, and from the gateways to the programs there is no TLS either. On EKS that is traffic between nodes.
+* **First, TLS at agentgateway's listener,** with a certificate of `platform-internal-ca`. List every client that then has to trust the CA: Substrate's egress, kagent, the programs of tenants, and OpenSearch, which reads Substrate's keys there. The same on
+  kind.
+* **Then the ADR: what about the rest?** Istio Ambient, encryption by the network plugin, TLS for each program from cert-manager, or nothing more. Compare the memory and the upkeep, whether NetworkPolicies and Substrate's gVisor workers go on working, and which
+  identity it shows: the connections of all agents come from Substrate's egress, so a mesh probably sees that one and not the agent. Try the favourite on a throwaway cluster.
+* **It doesn't replace the network rules of 1.6.** mTLS proves who connects. That only the gateway may connect is still a rule.
+* *Done when:* the ADR is accepted, and a test shows that no token goes over the network in plain text on its way to agentgateway.
+
 **D.6 dev backups and restore** · M · R · deps: D.5, 1.5
 * Enable the Step 1.5 GitOps-native CNPG backups to S3 for every dev database, and run one PITR drill.
 * Close the "no backups in dev/prod" gap.
@@ -3715,5 +3724,6 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
 | D.2 – D.4 | built (2026-12-30) | in 1.0d3; run again after the kind MVP |
 | D.5 | core built (2026-12-30) | in 1.0d4; runs again after the kind MVP, with the tiers that never ran on EKS |
+| D.5c | not started | encryption between pods (mTLS), added by the owner on 2027-01-02 |
 | D.6 – D.8 | not started | after the kind MVP |
 | S.0 – S.7 | not started | SaaS customer tenancy (added 2026-12-13); after Phase D, prod EKS and 11.4 |

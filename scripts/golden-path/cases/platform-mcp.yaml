@@ -2,9 +2,11 @@
   namespace: acme-shop
   values: {name: notes, image: "registry.example.test/platform/notes-mcp:1", callers: [{namespace: acme-bot, tools: [list_notes, add_note]}]}
   objects: [ServiceAccount/notes, Service/notes, Deployment/notes, AgentgatewayBackend/notes, AgentgatewayBackend/notes-substrate-idp, AgentgatewayPolicy/notes-tools,
-            AgentgatewayPolicy/notes-actors, HTTPRoute/notes-actors]
+            AgentgatewayPolicy/notes-actors, HTTPRoute/notes-actors, NetworkPolicy/notes]
   has:
-    Deployment/notes: {spec: {template: {spec: {serviceAccountName: notes, automountServiceAccountToken: false}}}}
+    # The platform's rule leaves it out, and the chart's own lets in the gateway.
+    NetworkPolicy/notes: {spec: {podSelector: {matchLabels: {app.kubernetes.io/name: notes}}, policyTypes: [Ingress], ingress: [{from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentgateway}}}], ports: [{port: http}]}]}}
+    Deployment/notes: {spec: {template: {metadata: {labels: {platform.karchistrate.dev/own-ingress: "true"}}, spec: {serviceAccountName: notes, automountServiceAccountToken: false}}}}
     AgentgatewayBackend/notes: {spec: {mcp: {targets: [{static: {host: notes.acme-shop.svc.cluster.local, port: 8080, path: /mcp, protocol: StreamableHTTP}}]}}}
     AgentgatewayPolicy/notes-tools:
       spec: {backend: {mcp: {authorization: {action: Allow, policy: {matchExpressions: ["jwt.sub.startsWith('actor/acme-bot/') && has(mcp.tool) && mcp.tool.name in ['list_notes', 'add_note']"]}}}}}

@@ -1,7 +1,8 @@
 {{- /*
 A program: its account, its Service and its Deployment, from the values that platform-app and platform-mcp share.
-  include "lib.program" (dict "root" $ "env" <list> "volumes" <list> "mounts" <list>)
-`env`, `volumes` and `mounts` are what the chart adds for the services that the program uses.
+  include "lib.program" (dict "root" $ "env" <list> "volumes" <list> "mounts" <list> "gateway" <namespace>)
+`env`, `volumes` and `mounts` are what the chart adds for the services that the program uses. `gateway` is for a program that relies on what
+its gateway has checked: then only that namespace may connect, and Prometheus to the metrics. Otherwise "".
 
   * The account has the program's name, so that the tenant's document can name it (buckets, opensearch). It is never that of a database,
     which can delete the backups (docs/adr/0016).
@@ -63,6 +64,10 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: {{ $name }}
+        {{- if .gateway }}
+        # The platform's rule, which lets in the same namespace and the platform, leaves out pods with this label.
+        platform.karchistrate.dev/own-ingress: "true"
+        {{- end }}
       {{- with $values.files }}
       annotations:
         checksum/files: {{ toJson . | sha256sum }}
@@ -168,10 +173,13 @@ spec:
 {{- include "lib.podMonitor" (dict "root" $root "name" $name "selector" (dict "matchLabels" (dict "app.kubernetes.io/name" $name))
       "port" ($ownPort | ternary "metrics" "http") "path" $values.metrics.path) }}
 {{- end }}
-{{- with $values.allowFrom }}
+{{- if or .gateway $values.allowFrom }}
 ---
-# The platform lets in the same namespace and the platform itself (NetworkPolicy platform-baseline). This adds namespaces. It can't take
-# anything away: the rules of a namespace add up.
+{{- if .gateway }}
+# Only the gateway. Everybody else could send the headers that say who calls.
+{{- else }}
+# The platform lets in the same namespace and the platform itself (NetworkPolicy platform-ingress). This adds namespaces.
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -184,11 +192,17 @@ spec:
   policyTypes: [Ingress]
   ingress:
     - from:
-        {{- range . }}
+        {{- range concat (.gateway | empty | ternary list (list .gateway)) $values.allowFrom | uniq }}
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ . }}}}
         {{- end }}
       ports:
         - {protocol: TCP, port: http}
+    {{- if and .gateway $values.metrics.enabled }}
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+      ports:
+        - {protocol: TCP, port: {{ $ownPort | ternary "metrics" "http" }}}
+    {{- end }}
 {{- end }}
 {{- end }}
 

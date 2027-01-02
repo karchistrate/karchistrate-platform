@@ -49,7 +49,12 @@
     KafkaTopic/acme.orders.v1: {metadata: {namespace: kafka, annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}}, spec: {replicas: 3, config: {min.insync.replicas: 2, retention.ms: "604800000"}}}
     KafkaTopic/acme.one.v1: {spec: {replicas: 1, config: {min.insync.replicas: 1}}}
     KafkaUser/acme-shop: {metadata: {namespace: kafka}, spec: {authorization: {acls: [{resource: {type: topic, name: acme.orders.v1, patternType: literal}, operations: [Write, Describe]}]}}}
-    NetworkPolicy/shop: {spec: {policyTypes: [Ingress], ingress: [{from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: acme-orders}}}]}]}}
+    NetworkPolicy/shop:
+      spec:
+        policyTypes: [Ingress]
+        ingress:
+          - {from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kgateway-system}}}, {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: acme-orders}}}], ports: [{port: http}]}
+          - {from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}}], ports: [{port: http}]}
     PodDisruptionBudget/shop: {spec: {maxUnavailable: 1}}
     PodMonitor/shop: {metadata: {labels: {release: kube-prometheus-stack}}, spec: {selector: {matchLabels: {app.kubernetes.io/name: shop}}}}
 - case: the program signs people in itself
@@ -57,6 +62,17 @@
   values: {name: shop, image: "registry.example.test/platform/shop:1.0", route: {host: shop, callers: app}, client: {enabled: true, redirectPaths: [/cb]}}
   objects: [ServiceAccount/shop, Service/shop, Deployment/shop, HTTPRoute/shop, KeycloakOIDCClient/acme-shop]
   has: {KeycloakOIDCClient/acme-shop: {metadata: {annotations: {platform.karchistrate.dev/token-audience: "true"}}, spec: {client: {loginFlows: [STANDARD], auth: {secretRef: {name: acme-shop}}}}}}
+- case: other namespaces may connect, and no gateway checks anything
+  namespace: acme-shop
+  values: {name: shop, image: "registry.example.test/platform/shop:1.0", allowFrom: [acme-orders]}
+  objects: [ServiceAccount/shop, Service/shop, Deployment/shop, NetworkPolicy/shop]
+  has: {NetworkPolicy/shop: {spec: {ingress: [{from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: acme-orders}}}]}]}}}
+- case: the gateway checks the callers, and the metrics have a port of their own
+  namespace: acme-shop
+  values: {name: shop, image: "registry.example.test/platform/shop:1.0", metrics: {enabled: true, port: 9090}, route: {host: acme-shop, callers: jwt, audiences: [acme-shop], roles: [acme-reader]}}
+  has:
+    Deployment/shop: {spec: {template: {metadata: {labels: {platform.karchistrate.dev/own-ingress: "true"}}}}}
+    NetworkPolicy/shop: {spec: {ingress: [{from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}}], ports: [{port: metrics}]}]}}
 - case: metrics on a port of their own
   namespace: acme-shop
   values: {name: shop, image: "registry.example.test/platform/shop:1.0", metrics: {enabled: true, port: 9090}}

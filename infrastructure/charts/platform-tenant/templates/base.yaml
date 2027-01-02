@@ -244,9 +244,7 @@ spec:
   podSelector: {}
   policyTypes: [Ingress]
 {{- else }}
-# In: the same namespace, and the platform (whatever isn't a tenant's: gateways, operators, Prometheus). Not ate-system, from where the
-# connections of all agents come, of every tenant: they come through agentgateway, which knows who they are and what they may call.
-# A tenant that wants them to come directly adds a rule.
+# In: nothing, for every pod. The next rule opens most of them. Without this one, a pod that no rule selects would be open to everybody.
 # Out: every pod of the cluster, whose own rules decide, the API server, and the internet only with the grant `egress`.
 # A NetworkPolicy doesn't know hostnames, so then it is all of the internet, on the ports of the origins. The tenant can add rules.
 apiVersion: networking.k8s.io/v1
@@ -261,13 +259,6 @@ metadata:
 spec:
   podSelector: {}
   policyTypes: [Ingress, Egress]
-  ingress:
-    - from:
-        - podSelector: {}
-        - namespaceSelector:
-            matchExpressions:
-              - {key: platform.karchistrate.dev/tenant, operator: DoesNotExist}
-              - {key: kubernetes.io/metadata.name, operator: NotIn, values: [ate-system]}
   egress:
     - to:
         - namespaceSelector: {}
@@ -290,6 +281,33 @@ spec:
         - {protocol: TCP, port: {{ . }}}
         {{- end }}
     {{- end }}
+---
+# In: the same namespace, and the platform (whatever isn't a tenant's: gateways, operators, Prometheus). Not ate-system, from where the
+# connections of all agents come, of every tenant: they come through agentgateway, which knows who they are and what they may call.
+# A tenant that wants them to come directly adds a rule.
+# Not for pods with the label own-ingress: only rules of the tenant open those. The golden-path charts set it for a program that relies on
+# its gateway, because rules add up, and a tenant couldn't take this one away.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: platform-ingress
+  namespace: {{ $namespace.name }}
+  labels:
+    {{- include "tenant.labels" $ | nindent 4 }}
+  annotations:
+    {{- include "tenant.keep" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: platform.karchistrate.dev/own-ingress, operator: DoesNotExist}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchExpressions:
+              - {key: platform.karchistrate.dev/tenant, operator: DoesNotExist}
+              - {key: kubernetes.io/metadata.name, operator: NotIn, values: [ate-system]}
 {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1

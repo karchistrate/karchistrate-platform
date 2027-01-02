@@ -46,3 +46,23 @@ spec:
               says "with an old token" 401 client get "$host" /whoami expired
               says "with a token that Keycloak didn't sign" 401 client get "$host" /whoami strange-key
               says "without the role" 403 client get "$host" /whoami other-role
+    - name: nobody goes around the gateway
+      try:
+        - script:
+            shell: bash
+            content: |
+              source "$FILES/lib.sh"
+              says "from another program in the same namespace" closed from acme-shop/neighbour shop.acme-shop.svc
+              says "from another namespace of the platform" closed from keycloak/keycloak shop.acme-shop.svc
+              unit shop platform-app acme-shop <<YAML
+              name: shop
+              image: python:3.13-slim
+              command: [python3, /srv/server.py, shop]
+              files: {/srv/server.py: $(program)}
+              replicas: 2
+              allowFrom: [acme-shop]
+              route: {host: acme-shop, callers: jwt, audiences: [acme-shop], roles: [acme-reader]}
+              YAML
+              says "with allowFrom, another program in the same namespace" open from acme-shop/neighbour shop.acme-shop.svc
+              says "and still not the platform" closed from keycloak/keycloak shop.acme-shop.svc
+              says "and the gateway still gets there" "200 1234 ada False" client get "acme-shop.$DOMAIN" /whoami reader

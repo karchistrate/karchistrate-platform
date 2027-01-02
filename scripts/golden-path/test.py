@@ -18,6 +18,7 @@ On everything that comes out:
   * a tenant may have the kind, and no policy refuses the object (docs/adr/0014)
   * every object has its labels and is in the namespace of the unit, in kafka or in keycloak
   * a route comes in a later wave than what protects it
+  * a program behind a gateway that checks the callers can only be reached through it, and has the rule for that
 
 On a cluster: chainsaw.sh. Needs helm, yq, git, and kyverno (scripts/prereqs/install-kyverno.sh).
 """
@@ -107,6 +108,12 @@ def rules(what, namespace, objects, kinds):
                 wrong.append(f"{pod} names no ServiceAccount")
             if account in databases:
                 wrong.append(f"{pod} runs as {account}, the account of a database")
+        if item["kind"] == "Deployment":
+            own = item["spec"]["template"].get("metadata", {}).get("labels", {}).get("platform.karchistrate.dev/own-ingress") == "true"
+            checked = any(other["kind"] in ("GatewayExtension", "AgentgatewayPolicy") for other in objects)
+            ruled = any(other["kind"] == "NetworkPolicy" and other["metadata"]["name"] == item["metadata"]["name"] for other in objects)
+            if own != checked or (own and not ruled):
+                wrong.append(f"{name}: callers checked by a gateway: {checked}, label own-ingress: {own}, a NetworkPolicy: {ruled}")
         for target in item.get("spec", {}).get("targetRefs", []):
             protected = f"{target['kind']}/{target['name']}"
             if target["kind"] == "HTTPRoute" and not wave[name] < wave.get(protected, -1):

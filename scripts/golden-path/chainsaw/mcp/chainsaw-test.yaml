@@ -46,5 +46,10 @@ spec:
             content: |
               source "$FILES/lib.sh"
               says "from where the agents' connections come, to the server itself" closed client open notes.acme-shop.svc 8080
-              says "another namespace of the platform reaches it" open kubectl -n keycloak exec keycloak -- python3 /files/client.py open notes.acme-shop.svc 8080
+              says "from another program in the same namespace" closed from acme-shop/neighbour notes.acme-shop.svc
+              says "from another namespace of the platform" closed from keycloak/keycloak notes.acme-shop.svc
+              # The controls: both can connect to a program that doesn't rely on a gateway.
+              says "a program without a gateway, from the same namespace" open from acme-shop/neighbour neighbour.acme-shop.svc
+              says "a program without a gateway, from the platform" open from keycloak/keycloak neighbour.acme-shop.svc
+              says "a program without a gateway, from where the agents' connections come" closed client open neighbour.acme-shop.svc 8080
               says "the same place reaches the gateway" open client open agentgateway.agentgateway.svc 8080
