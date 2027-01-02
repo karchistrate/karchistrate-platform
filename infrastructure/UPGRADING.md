@@ -124,6 +124,10 @@ Two charts + two images: `<chart>` = `cloudnative-pg-operator` /
 `environments/kind/postgres/`. The operator chart ships the CRDs (review the CRD
 diff in step 2). Bump only the track(s) you're changing.
 
+**With every upgrade of CloudNativePG, the Barman plugin or RustFS:** `scripts/staging/database-test.sh run` on a throwaway kind cluster (its help says which products it needs). It backs up a tenant's database,
+restores it and switches over through Argo CD. Two texts can change without a warning: the message of the condition `ContinuousArchiving`, which the health rule in
+[`bootstrap/values.yaml`](bootstrap/values.yaml) reads, and the phases of a stopped and a sleeping database. `scripts/staging/test-health.py` has them as examples: compare those with the new version.
+
 ## Special case — operator with NO Helm chart (Keycloak)
 
 The **Keycloak operator has no Helm chart**, so the chart track (A) does **not**
@@ -771,6 +775,9 @@ build` will refuse to run against a stale lock.
    and Spark it leaves out what needs them, and says so: a full test has all products. **If one
    line says `FAIL`, the upgrade doesn't go to `dev` or `prod`**: Argo CD may still work, but a tenant could have the
    rights of the platform.
+
+   Also `scripts/staging/test-health.py`, which needs no cluster: the switch from an old database to a restored one depends on what Argo CD
+   calls *Healthy*, and on the order of its waves ([ADR 0016](../docs/adr/0016-database-backups-and-restores-from-git.md)).
 
 **A new version of Kubernetes, or of a product whose kinds tenants use** (kagent, Strimzi, CloudNativePG, kgateway, agentgateway, Keycloak, Spark, Argo Workflows): a new field can let a tenant do more than its
 grants say, or have a new name that a policy doesn't know. Look at the changes of the CRDs against [`_policies*.tpl`](charts/platform-tenant/templates/), and run `scripts/staging/test-policies.py cli` and

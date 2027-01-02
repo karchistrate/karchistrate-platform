@@ -11,7 +11,7 @@ written down, and how it gets from there into the running products. The details 
 
 Where it belongs:
 * **Chapter 2, the ideas behind the platform:** A, B, C, J
-* **Chapter 5, daily work, with users and roles:** E, F
+* **Chapter 5, daily work, with users and roles:** E, F, K
 * **Chapter 8, adding a tenant:** D, G, H, I
 * **Chapter 11, security:** F, G, I
 * **The end of the manual:** the table of who may do what, which is in the plan with step 11.0b
@@ -180,7 +180,7 @@ Keycloak says **who** it is and which roles they have. **What** a role may do is
 | Polaris (the lakehouse catalog) | a tenant's: `polaris.catalogs` in its document. The platform's: [`polaris.json`](../infrastructure/environments/kind/polaris/manifests/config/files/polaris.json): which principal has which role, and which privileges the role has on a catalog | the same file, and the group for the realm role. **Both** are needed |
 | ClickHouse | a tenant's: `clickhouse.databases` in its document. The platform's: SQL files in [`access/files/`](../infrastructure/environments/kind/clickhouse/manifests/access/files/), with one SQL user per workload, and its role | in Grafana by group. Each organization in Grafana reads through **one** ClickHouse user, so everybody in it sees the same databases |
 | OpenSearch | a tenant's: `opensearch` in its document. The platform's: roles in the product's configuration | roles in the product's configuration, mapped from realm roles |
-| Buckets | a tenant's: `buckets` in its document (on kind). The platform's: [`iam.yaml`](../infrastructure/environments/kind/rustfs/manifests/iam.yaml) | – |
+| Buckets | a tenant's: `buckets` in its document (on kind). Under `databases`, accounts that only a database may use. The platform's: [`iam.yaml`](../infrastructure/environments/kind/rustfs/manifests/iam.yaml) | – |
 | Web pages behind a sign-in | – | the group, yes or no |
 
 ### Polaris
@@ -332,3 +332,38 @@ A tenant may have a private repo, and its document is in the operator's private 
 * **Labels and annotations.** Kubernetes can select by a label, but not by an annotation. `requires` and `confirm-delete` are annotations.
 * **How to look:** the `kubectl` commands that show who has a label, and what selects it.
 * **To check first:** whether something reads each label. Nothing in this repo selects by `platform.karchistrate.dev/agent-namespace` or `app-namespace`, so they only describe.
+
+## K. Backups of databases
+
+Every PostgreSQL database copies its changes into a bucket all the time, and all of its data once a day. Why it works the way it does: [ADR 0016](adr/0016-database-backups-and-restores-from-git.md).
+
+| | The platform's own on kind | Those of tenants |
+| --- | --- | --- |
+| Which backup belongs to which database | [`cnpg-backups.sh`](../scripts/bootstrap/cnpg-backups.sh) chooses a folder for each lifetime | the name of the database is its folder: `orders-g1`, `orders-g2` |
+| Who restores | you, with the script | the tenant, with pull requests in its repo ([TENANTS.md](../infrastructure/TENANTS.md#restore-to-a-point-in-time)) |
+| After a rebuild of the cluster | they come back by themselves | the tenant merges a pull request ([TENANTS.md](../infrastructure/TENANTS.md#when-the-cluster-was-made-again)) |
+| Who deletes | you | only you, after the tenant has taken it out of Git |
+
+The platform's own databases on EKS have no backups yet, and neither have buckets for tenants there (step D.6).
+
+### When the alert comes
+Every hour the job `database-backups` in `cnpg-system` looks at all databases. If it fails, the alert is `KubeJobFailed`, and the log says what is wrong: `kubectl -n cnpg-system logs -l app.kubernetes.io/name=database-backups --tail=50`
+
+* **It comes 15 minutes after the job has failed. On kind nobody gets a message:** it is only in Alertmanager and Prometheus ([monitoring](../platforms/monitoring/README.md)).
+* **It ends within about a minute when the failed job is gone.** That happens by itself after 90 minutes. Or delete the job when the cause is fixed: `kubectl -n cnpg-system get jobs`, then `kubectl -n cnpg-system delete job <name>`.
+
+| What it says | What it is, and what to do |
+| --- | --- |
+| `has no backup` | nobody has set one up. Set it up, or write down why it needs none: the annotation `platform.karchistrate.dev/no-backup: "<reason>"` |
+| `can't archive`, and the log of the container `plugin-barman-cloud` says `Expected empty archive` | its name was used before, for example before the cluster was rebuilt. It is **probably empty, and the data is in the old folder**. Don't delete the folder. The tenant makes the pull request of *When the cluster was made again* |
+| `can't archive`, for another reason | the bucket can't be reached, or its rights are missing: `kubectl -n <namespace> logs <database>-1 -c plugin-barman-cloud`. The changes stay in the database's volume until it works again, and can fill it |
+| `has no ScheduledBackup`, `has no base backup`, `has no new base backup since …` | `kubectl -n <namespace> get backups,scheduledbackups`, and look at the last one that failed |
+| `the last restore drill …` failed, or is too old | **the backup may be useless.** `kubectl -n <namespace> get workflows -l platform.karchistrate.dev/restore-drill`, then the message of the step that failed |
+
+### Before and after a rebuild of the cluster
+1. Before: to lose nothing, a tenant puts its database to sleep first. Otherwise the last 5 minutes can be missing.
+2. After: `deploy-argo-cd.sh kind` names the databases of tenants that have a backup from before. They need their pull request. To look at any time: `scripts/bootstrap/check-database-names.sh <folder with the tenants' documents>`.
+3. On EKS the tenants come last: first the platform without `TENANTS_DIR`, then the pull requests and this check, and then the tenants.
+
+### Delete old backups
+Nothing deletes the folder of an old generation by itself. `scripts/bootstrap/clean-tenant.sh backups <namespace> <ObjectStore>/<database>` does, on kind, and only when the next generation has backups for the whole retention time.

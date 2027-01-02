@@ -7,6 +7,7 @@
 #   Application, ApplicationSet, AppProject   everything of Argo CD
 #   ServiceMonitor                 can send Prometheus's own token to the tenant. PodMonitor can't
 #   DaemonSet                      runs on every node
+#   ClusterIssuer, CertificateRequest   the platform's CA. A request names any issuer, and cert-manager makes them for a Certificate
 
 # In every namespace of the tenant.
 everywhere:
@@ -49,6 +50,10 @@ workloads:
     ScheduledBackup: scheduledbackups
   barmancloud.cnpg.io:
     ObjectStore: objectstores
+  # For a certificate that outlives a generation of a database (ADR 0016). Only with a CA of the tenant's own: policy.certificates.
+  cert-manager.io:
+    Issuer: issuers
+    Certificate: certificates
   argoproj.io:
     EventBus: eventbus
     EventSource: eventsources

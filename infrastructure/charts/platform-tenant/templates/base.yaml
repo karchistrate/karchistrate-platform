@@ -4,7 +4,7 @@
 {{- $quota := $grants.namespaces.quota }}
 {{- /* Before the account and its rights. In a later wave than these nothing of the tenant exists. */}}
 {{- include "tenant.policies" (dict "root" $ "wave" "-4" "namespaces" (dict "platform.karchistrate.dev/tenant" $tenant)
-      "names" (list "platform" "pods" "images" "network" "monitoring" "routes" "gateway" "agents" "spark" "databases")) }}
+      "names" (list "platform" "pods" "images" "network" "monitoring" "routes" "gateway" "agents" "spark" "databases" "certificates")) }}
 {{- range $grants.namespaces.names }}
 {{- if .gate }}
 {{- include "tenant.policies" (dict "root" $ "gate" . "wave" "-4" "namespaces" (dict "kubernetes.io/metadata.name" .name) "names" (list "submit" "decide" "results")) }}

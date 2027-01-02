@@ -10,6 +10,8 @@ message: "An image isn't from an allowed registry: allowed are {{ $repositories 
 {{- define "policy.pods" }}
 {{- $agents := list }}
 {{- range .Values.tenant.spec.grants.namespaces.names }}{{ if has "agents" (.runs | default list) }}{{ $agents = append $agents .name }}{{ end }}{{ end }}
+{{- $databases := list }}
+{{- range .Values.tenant.spec.grants.buckets }}{{ $databases = concat $databases (.databases | default list) }}{{ end }}
 matchConstraints:
   resourceRules:
     - {apiGroups: [""], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [pods, pods/ephemeralcontainers], scope: Namespaced}
@@ -38,6 +40,18 @@ validations:
   # The scheduler sets it later, with another request.
   - expression: variables.spec.?nodeName.orValue("") == "" || (object.kind == "Pod" && request.operation == "UPDATE")
     message: "A tenant's pod may not choose its node (nodeName), and no grant changes that."
+  {{- if $databases }}
+  # Whoever has this account can delete the backups (docs/adr/0016). CloudNativePG makes the pods of a database, and the jobs that
+  # begin one; their pods are from the job controller. So a job of anybody else is refused, and not its pods. An existing pod can't change it.
+  - expression: >-
+      (object.kind == "Pod" && request.operation == "UPDATE")
+      || !(request.namespace + "/" + variables.spec.?serviceAccountName.orValue("default") in {{ $databases | uniq | sortAlpha | toJson }})
+      || request.userInfo.username.startsWith("system:serviceaccount:cnpg-system:")
+      || (object.kind == "Pod" && request.userInfo.username == "system:serviceaccount:kube-system:job-controller")
+    messageExpression: >-
+      "The ServiceAccount " + variables.spec.?serviceAccountName.orValue("default") + " is only for a database (grant buckets.databases), because whoever has it can delete the backups: give this " + object.kind + " an account of its own"
+    message: "This ServiceAccount is only for a database (grant buckets.databases): give the program an account of its own."
+  {{- end }}
 {{- end }}
 
 {{- /* The same rule where an operator makes the pods: refused here, and not only later, where nobody sees it. */ -}}

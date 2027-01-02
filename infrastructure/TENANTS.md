@@ -60,6 +60,9 @@ Argo CD tries a refused sync again up to ten times. After a fix in Git it starts
 * **Agents:** their models, MCP servers, skills and `EgressPolicy` lead to Services of the cluster or to `egress.origins`. The snapshots
   of a `Harness` are in the folder of its own namespace: `<location of the installation>/<namespace>/`
 * **An approval gate** has only what it needs: [below](#an-approval-gate)
+* **Databases** keep the archive of their backups, and `cnpg.io/skipEmptyWalArchiveCheck` is refused: [below](#what-the-platform-refuses)
+* **Certificates** come from a CA of the tenant's own, in the same namespace: an `Issuer` with `selfSigned` or `ca`, and no `ClusterIssuer`. They are for
+  traffic inside the cluster, like that between a program and its database
 * **The label `app.kubernetes.io/name`** on `Deployment`, `StatefulSet`, `Job`, `CronJob`, `Cluster`, `KafkaConnect` and
   `SparkApplication`
 * **Not possible:** a priority class, a chosen node, a Service of type `ExternalName` or with `externalIPs`, a dashboard in the
@@ -270,6 +273,77 @@ with an account that the document has already, needs no change of the document.
 * **If it doesn't work:** the jobs are `tenant-<tenant>-buckets` in `rustfs`, `-polaris` in `polaris`, `-clickhouse` in `clickhouse` and `-grafana` in `monitoring`. Their logs say what they did. One that failed is also what makes the Application
   `tenant-<tenant>-delivery` Degraded. To run one again, delete it: Argo CD makes it again.
 
+## A database and its backups
+
+A tenant brings its databases itself, as CloudNativePG `Cluster`s in its repo. Copy the example: [`examples/tenant-database/`](examples/tenant-database/README.md). It has the
+database, its backups, the restore drill, and every pull request below as a patch. Why it is built like this: [ADR 0016](../docs/adr/0016-database-backups-and-restores-from-git.md).
+
+In the tenant's document:
+
+```yaml
+buckets:
+  - {name: acme-orders-db, databases: [acme-orders/orders]}    # <namespace>/<ServiceAccount> of the database
+secrets:
+  - {name: orders-db, namespaces: [acme-orders]}               # its first user: username and password
+```
+
+* **The name of the `Cluster` is the generation,** `orders-g1`, and also its folder in the bucket. **Never use a name twice:** not for a restored database, and not after the cluster was made again.
+* **Programs connect to the Service `orders`,** never to `orders-g1-rw`: the next generation has another name. They run with a ServiceAccount of their own.
+* **Nothing else may have the name of a database,** no `Role` and no `RoleBinding`: CloudNativePG makes its own with this name, and then a restore waits without an end.
+* **Backups** are the write-ahead log (WAL) all the time, and a base backup every day. Before the first base backup, nothing can be restored. A change is in the archive after at most 5 minutes.
+* **On EKS** buckets for tenants don't work yet (step D.6).
+
+### What the platform refuses
+* **Another archive for a database that has one,** also none at all, and another address in its `ObjectStore`. The write-ahead logs of two databases in one folder destroy the backups of both, and nothing reports it. A new archive needs a new generation.
+* **`cnpg.io/skipEmptyWalArchiveCheck`,** which turns off the check for that.
+* **A program with the database's ServiceAccount,** if the document has it in `buckets[].databases`. Whoever has it can delete the backups. Only CloudNativePG starts pods with it. An account in `readWrite` has the same rights without this
+  protection, so use `databases` for a database.
+
+### Is there a backup?
+* **In Argo CD,** the unit is *Degraded* when its database can't archive, and says why.
+* **Every hour** the platform looks at all databases: no backup at all, none in the last 50 hours, archiving fails, or the last restore drill failed. Then the operator gets an alert. A database that needs no backup says so, with the annotation
+  `platform.karchistrate.dev/no-backup: "<reason>"`.
+* **The restore drill** is the proof. Every Sunday a workflow restores the newest backup into a copy, asks it something and deletes it:
+  `kubectl -n acme-orders get workflows -l platform.karchistrate.dev/restore-drill`. Write a query whose answer shows that the data is there. Change `serverName` in it with every switch.
+
+### Restore to a point in time
+Three pull requests in the tenant's repo, with a look at the database after each, and later one that deletes. Nobody needs a script or rights in the cluster until the deletion.
+
+1. **Restore** (`1-restore.patch`). Add `orders-g2`, with `recovery` from `orders-g1` and a `targetTime` just before the mistake, at least 5 minutes ago. `orders-g1` runs on and isn't touched. The namespace needs room for both: `quota`.
+   Before you go on:
+   * `orders-g2` is *Healthy*, and its data is right: `kubectl -n acme-orders exec orders-g2-1 -c postgres -- psql -d orders -c '<query>'`
+   * it has its first backup: `kubectl -n acme-orders get backups`
+2. **Switch** (`2-switch.patch`). `orders-g1` stops, and then the Service leads to `orders-g2`. Programs lose their connections and have to connect again. **What was written to `orders-g1` after the `targetTime` isn't in `orders-g2`.**
+   It also works if `orders-g1` is broken or can't archive any more.
+3. **Sleep** (`3-sleep.patch`), as soon as the programs work. `orders-g1` keeps its volume and uses no CPU and no memory. The unit then shows *Suspended*. The fence (`fencedInstances`) has to go in the same pull request, because a fenced
+   database never falls asleep. So `orders-g1` starts once more for about half a minute, and no program notices: the Service leads to `orders-g2`.
+4. **Remove** (`4-remove.patch`), days later. Argo CD is refused, and the platform's owner confirms it: [Deleting a database](#deleting-a-database). Then the same for its backups.
+
+**Back to the old one,** instead of step 3: `back.patch`. What was written to `orders-g2` is lost. Don't use `git revert`: it would start `orders-g1` last, after the Service has changed.
+
+**To move a database without losing anything:** stop the programs, put the old one to sleep, and restore without a `targetTime`. It is down for as long as the restore takes.
+
+**The waves matter.** Argo CD waits for everything in a wave before it starts the next, except in the last one. So databases are in the last wave, and only during a switch in an earlier one. A sleeping database in an earlier wave would stop every later sync.
+
+### When the cluster was made again
+The bucket outlives the cluster, and Git still says `orders-g1`. That name has a folder already, so **the database doesn't come back by itself:**
+
+| How that generation began | What you see |
+| --- | --- |
+| with `initdb` | the database runs, but it is **empty**. It can't archive, so the unit is *Degraded*. The reason is in the log of its container `plugin-barman-cloud`: `Expected empty archive` |
+| with `recovery` | it doesn't start. The unit stays *Progressing*, with "Setting up primary" |
+
+The old backups are safe in both cases. On kind, `deploy-argo-cd.sh` names these databases before it deploys the tenants, and so does this command, on EKS too:
+
+```bash
+scripts/bootstrap/check-database-names.sh <folder with the tenants' documents>
+```
+
+**What to do:** a pull request with the next generation, as in `1-restore.patch` but without a `targetTime`, and the Service and the drill on the new name. Best is to merge it before the tenant is deployed: then no program ever writes
+into the empty database. If that has happened already, do the restore and the switch above. What was written to the empty one is lost.
+
+If several people deploy the same repo on clusters of their own, a restore of one of them can't be in it: the others don't have that backup.
+
 ## Deleting a database
 
 A database, its backup schedule, its volumes and the `ObjectStore` of its backups are only deleted after the platform's owner has
@@ -279,6 +353,8 @@ confirmed it, one by one. That applies to the tenant, to Argo CD, and to an admi
    Application shows the reason.
 2. The owner runs `scripts/bootstrap/clean-tenant.sh confirm <namespace> cluster/<name>`. It shows the database, asks for its name, and
    deletes it. While the file is still in the repo it refuses, because the database would come back, empty.
+3. **The backups of an old generation** stay in the bucket, and nothing deletes them by itself. When the next generation has backups for the whole `retentionPolicy`, the owner runs
+   `scripts/bootstrap/clean-tenant.sh backups <namespace> <ObjectStore>/<name>`. It shows the folder, asks for its name, and refuses if it is too early. On kind only; EKS comes with step D.6.
 
 `clean-tenant.sh unit`, `namespace` and `tenant` ask once for everything, and a deleted namespace takes its databases with it. **A deleted
 database is gone.** Its backups stay in their bucket.
@@ -305,6 +381,9 @@ kubectl --as="$USER" --as-group=karchistrate:break-glass --as-group=system:maste
 If a policy itself is the problem, take away its binding. Argo CD puts it back, so also stop the sync of `tenant-<tenant>-base`:
 `kubectl delete validatingadmissionpolicybinding tenant-<tenant>-databases`.
 
+**One exception: the copy of a restore drill.** A database with the label `platform.karchistrate.dev/restore-drill` can be deleted without the owner, because it only has what is in the backup. It can get the label only when it is made, its name
+ends with `-drill`, it starts from a backup, and it has no backups of its own. No other database can get the label later.
+
 The platform's own databases aren't in a tenant's namespace, and none of this applies to them.
 
 ## What the policies don't do
@@ -313,7 +392,8 @@ The platform's own databases aren't in a tenant's namespace, and none of this ap
 * **What was there before.** They check a request, not what exists. After a grant is taken back, its objects stay until somebody
   changes or deletes them, and for those in `kafka` and `keycloak` that is `clean-tenant.sh`.
 * **Emptying a database.** They protect the object. Whoever has its password can delete the data in it, and stopping its backups
-  (`suspend: true`) isn't refused.
+  (`suspend: true`) isn't refused. The hourly check sees it after 50 hours.
+* **The files in a bucket.** Whoever can write the tenant's manifests can also delete its backups. The rule for the database's ServiceAccount helps against mistakes, and against a program that was taken over.
 * **An image's content.** They check where it comes from, not who built it.
 * **The hostname of a connection** out of ordinary pods. Only agents have that, through Substrate.
 
@@ -333,6 +413,8 @@ scripts/staging/test-policies.py cli                # every case that creates so
 scripts/staging/test-policies.py manifests <folder> # nothing of the platform is refused; the folder is from render-apps.sh
 scripts/staging/test-policies.py live               # also changes and deletions: on a small kind cluster, see its help
 scripts/staging/tenancy-test.sh run                 # with Argo CD, on a kind cluster with the platform
+scripts/staging/database-test.sh run                # the same for a database: backup, restore, switch, drill, and a rebuilt cluster
+scripts/staging/test-health.py                      # when Argo CD calls a database Degraded, in seconds
 ```
 
 The kyverno CLI treats every request as a creation, so **changes and deletions are only tested on a cluster**. Nothing of Kyverno runs in

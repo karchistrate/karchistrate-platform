@@ -1,0 +1,38 @@
+- case: a CA of its own
+  as: acme
+  object: &issuer {apiVersion: cert-manager.io/v1, kind: Issuer, metadata: {name: self, namespace: acme-shop}, spec: {selfSigned: {}}}
+- case: an issuer with that CA
+  as: acme
+  object: {<<: *issuer, metadata: {name: orders-ca, namespace: acme-shop}, spec: {ca: {secretName: orders-ca}}}
+- case: an issuer that connects to an address
+  as: acme
+  object: {<<: *issuer, metadata: {name: vault, namespace: acme-shop}, spec: {vault: {server: "https://evil.example.test", path: pki/sign/x, auth: {tokenSecretRef: {name: token, key: token}}}}}
+  refused: may only be of the type selfSigned or ca
+- case: an issuer of Let's Encrypt
+  as: acme
+  object: {<<: *issuer, metadata: {name: acme, namespace: acme-shop}, spec: {acme: {server: "https://acme.example.test/directory", privateKeySecretRef: {name: account}, solvers: []}}}
+  refused: may only be of the type selfSigned or ca
+- case: a certificate for a database
+  as: acme
+  object: &certificate {apiVersion: cert-manager.io/v1, kind: Certificate, metadata: {name: orders-tls, namespace: acme-shop}, spec: {secretName: orders-tls, dnsNames: [orders, orders.acme-shop.svc], issuerRef: {name: orders-ca, kind: Issuer}, secretTemplate: {labels: {cnpg.io/reload: "true"}}}}
+- case: a certificate without the kind of its issuer
+  as: acme
+  object: {<<: *certificate, metadata: {name: short, namespace: acme-shop}, spec: {secretName: short, dnsNames: [orders], issuerRef: {name: orders-ca}}}
+- case: a certificate of the platform's CA
+  as: acme
+  object: {<<: *certificate, metadata: {name: platform, namespace: acme-shop}, spec: {secretName: platform, dnsNames: [keycloak.kind.example.test], issuerRef: {name: platform-ca, kind: ClusterIssuer}}}
+  refused: "is from a ClusterIssuer: a tenant may only use an Issuer in its own namespace"
+- case: a certificate of another controller
+  as: acme
+  object: {<<: *certificate, metadata: {name: group, namespace: acme-shop}, spec: {secretName: group, dnsNames: [orders], issuerRef: {name: x, kind: Issuer, group: awspca.cert-manager.io}}}
+  refused: may only use an Issuer in its own namespace
+- case: a Secret that looks like one of the platform
+  as: acme
+  object: {<<: *certificate, metadata: {name: label, namespace: acme-shop}, spec: {secretName: label, dnsNames: [orders], issuerRef: {name: orders-ca}, secretTemplate: {labels: {platform.karchistrate.dev/tenant: globex}}}}
+  refused: may not have labels or annotations of the platform
+- case: change it to the platform's CA
+  as: acme
+  operation: update
+  old: {<<: *certificate, metadata: {name: change, namespace: acme-shop}}
+  object: {<<: *certificate, metadata: {name: change, namespace: acme-shop}, spec: {secretName: orders-tls, dnsNames: [orders], issuerRef: {name: platform-ca, kind: ClusterIssuer}}}
+  refused: may only use an Issuer in its own namespace

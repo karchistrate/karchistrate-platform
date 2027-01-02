@@ -32,6 +32,8 @@ jobs:
       - run: scripts/lib/tests/settings_test.sh
       - name: The realm reconciler (docs/adr/0015)
         run: python3 -m unittest discover -s infrastructure/products/keycloak/realm-reconciler/tests
+      - name: Test the check for databases without a backup
+        run: python3 -m unittest discover -s infrastructure/products/postgres/backup-check/tests
 
   installation:
     runs-on: ubuntu-latest

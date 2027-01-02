@@ -9,6 +9,9 @@
 #   scripts/bootstrap/clean-tenant.sh confirm <namespace> <kind>/<name>
 #       One database, its backup schedule, its volume or the ObjectStore of its backups (cluster/ledger-db). Without this,
 #       the platform refuses to delete it, also for an administrator. First take its file out of the tenant's repo.
+#   scripts/bootstrap/clean-tenant.sh backups <namespace> <ObjectStore>/<database>
+#       The backups of an old generation of a database, which nobody deletes otherwise: its folder in the bucket (orders/orders-g1). Only
+#       when the database itself is gone, and when the next generation has backups for the whole retention time (docs/adr/0016). On kind.
 #   scripts/bootstrap/clean-tenant.sh unit <tenant> <unit>
 #       An Application of the tenant with everything that it made, also topics and clients in namespaces of products.
 #       First take its folder out of the tenant's repo, or it comes back.
@@ -207,18 +210,18 @@ delete_realm_content() {
 }
 # <tenant>: the jobs of its data grants, one line of JSON each (charts/platform-tenant/templates/_data.tpl).
 data_jobs() { kubectl get jobs -A -l "$TENANT_LABEL=$1,platform.karchistrate.dev/grant" -o json | jq -c '.items[]'; }
-# <list|delete> <job>: the same job once more, for this. Prints what it found or did.
+# <list|delete|...> <job> [<FOLDER>]: the same job once more, for this. Prints what it found or did.
 data_job() {
-  local action="$1" job="$2" name namespace state="" said deadline=$((SECONDS + 300))
+  local action="$1" job="$2" folder="${3:-}" name namespace state="" said deadline=$((SECONDS + 300))
   name="$(jq -r .metadata.name <<<"$job")-$action" namespace="$(jq -r .metadata.namespace <<<"$job")"
   kubectl -n "$namespace" delete job "$name" --ignore-not-found >/dev/null || return 1
   # Without the label of the grant: it isn't one of those jobs itself. And without passwords, which may be gone already.
-  jq --arg name "$name" --arg action "$action" --arg key "$TENANT_LABEL" '{apiVersion, kind,
+  jq --arg name "$name" --arg action "$action" --arg folder "$folder" --arg key "$TENANT_LABEL" '{apiVersion, kind,
       metadata: {name: $name, namespace: .metadata.namespace, labels: {($key): .metadata.labels[$key]}},
       spec: {backoffLimit: 2, ttlSecondsAfterFinished: 600, template: (.spec.template
         | .metadata = {labels: (.metadata.labels | with_entries(select(.key | test("controller-uid|job-name") | not)))}
         | .spec.volumes |= map(if .name | IN("passwords", "lake", "user") then {name, emptyDir: {}} else . end)
-        | .spec.containers[0].env += [{name: "ACTION", value: $action}])}}' <<<"$job" \
+        | .spec.containers[0].env += [{name: "ACTION", value: $action}] + if $folder == "" then [] else [{name: "FOLDER", value: $folder}] end)}}' <<<"$job" \
     | kubectl create -f - >/dev/null || return 1
   until [[ -n "$state" ]]; do
     sleep 1
@@ -318,6 +321,51 @@ case "${1:-}:$#" in
     confirm "$name"
     kubectl -n "$namespace" annotate --overwrite "$kind" "$name" "$CONFIRM=$name" >/dev/null
     kubectl -n "$namespace" delete "$kind" "$name" --ignore-not-found --timeout="${TIMEOUT}s"
+    echo "Done."
+    ;;
+  backups:3)
+    namespace="$2" store="${3%%/*}" old="${3#*/}"
+    [[ "$3" == */* && -n "$store" && "$old" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || usage
+    tenant="$(kubectl get namespace "$namespace" -o json | jq -r --arg key "$TENANT_LABEL" '.metadata.labels[$key] // ""')"
+    [[ -n "$tenant" ]] || die "$namespace isn't a namespace of a tenant."
+    object="$(kubectl -n "$namespace" get objectstores.barmancloud.cnpg.io "$store" -o json)"
+    databases="$(kubectl -n "$namespace" get clusters.postgresql.cnpg.io -o json)"
+    ! jq -e --arg old "$old" 'any(.items[]; .metadata.name == $old)' <<<"$databases" >/dev/null \
+      || die "the database $old is still there. First take it out of the repo, and then: $0 confirm $namespace cluster/$old"
+    drills=""
+    if [[ -n "$(kubectl get crd cronworkflows.argoproj.io --ignore-not-found -o name)" ]]; then
+      drills="$(kubectl -n "$namespace" get cronworkflows.argoproj.io -o json | jq -r --arg old "$old" '[.items[]
+        | select(any(.. | strings; test("serverName: *[\"\u0027]?" + ($old | gsub("\\."; "[.]")) + "[\"\u0027]?\\s"))) | .metadata.name] | join(", ")')"
+    fi
+    [[ -z "$drills" ]] || die "$drills still restores from $old. Let it restore from the newest generation first."
+    # The next generation: orders-g2 for orders-g1. It runs, archives there, and can be restored since:
+    next="$(jq -r --arg old "$old" --arg store "$store" --argjson window "$(jq '.status.serverRecoveryWindow // {}' <<<"$object")" '
+      def generation: capture("^(?<base>.+?)(-g(?<number>[0-9]+))?$") | {base, number: (.number // "0" | tonumber)};
+      ($old | generation) as $before
+      | [.items[] | . as $database | select((.metadata.annotations // {}) | (."cnpg.io/hibernation" == "on" or (."cnpg.io/fencedInstances" // "" | contains("*"))) | not)
+        | select(any(.status.conditions[]?; .type == "ContinuousArchiving" and .status == "True"))
+        | .spec.plugins[]? | select(.name == "barman-cloud.cloudnative-pg.io" and .isWALArchiver and .enabled != false and .parameters.barmanObjectName == $store)
+        | {name: $database.metadata.name, folder: (.parameters.serverName // $database.metadata.name)} | . + (.name | generation) | select(.base == $before.base and .number > $before.number)]
+      | sort_by(.number) | last // empty | "\(.name) \($window[.folder].firstRecoverabilityPoint // "-")"' <<<"$databases")"
+    [[ -n "$next" ]] || die "no newer generation of $old runs in $namespace and archives into $store. So these may be the only backups, and they stay."
+    read -r next since <<<"$next"
+    retention="$(jq -r '.spec.retentionPolicy // ""' <<<"$object")"
+    [[ "$retention" =~ ^([1-9][0-9]*)([dwm])$ ]] || die "the ObjectStore $store has no retentionPolicy: it keeps everything, so these backups stay, too."
+    days="${BASH_REMATCH[1]}"
+    case "${BASH_REMATCH[2]}" in w) days=$((days * 7)) ;; m) days=$((days * 30)) ;; esac
+    [[ "$since" != - ]] || die "$next has no backup yet. The backups of $old stay."
+    jq -en --arg since "$since" --argjson days "$days" 'now - ($since | sub("\\.[0-9]+"; "") | fromdate) >= $days * 86400' >/dev/null \
+      || die "$next can be restored only since $since, and not for the whole retention time ($retention). Until then the backups of $old are needed."
+    job="$(data_jobs "$tenant" | jq -c 'select(.metadata.labels["platform.karchistrate.dev/grant"] == "buckets")')"
+    [[ -n "$job" ]] || die "the platform doesn't manage the buckets of $tenant here. On EKS, roadmap step D.6 adds this."
+    folder="$(jq -r '.spec.configuration.destinationPath | sub("^s3://"; "") | sub("/+$"; "")' <<<"$object")/$old/"
+    found="$(data_job folder "$job" "$folder")" || die "$found"
+    ! grep -q "is empty$" <<<"$found" || die "$found. There is nothing to delete."
+    echo "This deletes the backups of $old in $namespace, of the tenant $tenant:"
+    awk '{print "      " $0}' <<<"$found"
+    echo "  $next goes on from it, and can be restored to any time since $since."
+    confirm "$old"
+    data_job delete-folder "$job" "$folder" || die "not all of it is deleted. Run this again."
     echo "Done."
     ;;
   unit:3)

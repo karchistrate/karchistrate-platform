@@ -178,11 +178,30 @@ were tiny and had one instance. Manifests were applied with server-side apply, a
 ### Assumptions
 * **Nothing of this ran on EKS.** That one Pod Identity association is enough for all generations follows from the ServiceAccount and from CNPG's documentation.
 * **Argo CD wasn't in the trial.** In the trial, CNPG reported `Cluster in healthy state` for the fenced database. That Argo CD makes *Healthy* of it, and *Suspended* of a sleeping one, was read in our health rule, and the order of
-  the waves in Argo CD's source. 1.5b has to prove both.
+  the waves in Argo CD's source. 1.5b has proven both: see "As built".
 * **The controller was only thought through,** not built. The realm reconciler of ADR 0015 has about 250 lines for a much smaller task.
 * That the plugin doesn't clean up old folders was read in its source (`retention.go`), not waited for.
 * A restore takes longer with real data. Nobody has measured how long. For large databases on EKS, volume snapshots may be better (D.6).
 * Databases with a standby weren't tried.
+
+## As built (1.5b)
+The decision stands. `scripts/staging/database-test.sh` proves it on a kind cluster with Argo CD: backup, drill, restore, the switch and back, clean-up, and the same repos on a cluster that was made again. In the switch, the old database had stopped
+before the Service changed, and a program with an open connection wrote into the new one about a second later. This is what the build has added to the decision or made more precise:
+
+* **A grant of its own for the account of a database:** `buckets[].databases` in the tenant's document. So a policy can refuse every pod with that account that CloudNativePG didn't make. With only `readWrite`, nothing says which account belongs to a
+  database and which to a program.
+* **The archive of a database is checked for everybody,** the tenant, Argo CD and administrators, and it can't be removed either. An `ObjectStore` can't get another address, because that moves the archives of all its databases.
+  Only CloudNativePG and the group for emergencies are left out.
+* **Certificates:** a tenant may have an `Issuer` (`selfSigned` or `ca`) and `Certificate`s from it. Not from the platform's issuer: it would make one for any name.
+* **The databases are in the last wave.** Only during a switch the new one is in wave 0 and the old one in wave 1, before the Service. So a restore that takes an hour, or a database that fails, holds up nothing else.
+* **Argo CD waits until the old database has really stopped.** The health rule calls a fenced one *Healthy* only when no instance is ready any more, and *Progressing* before that. So the Service never moves while the old one still takes writes.
+* **A fenced database never falls asleep.** CloudNativePG 1.30 first waits until its pod is ready, and a fenced one never is. So the pull request that puts the old database to sleep also takes the fence away. It then runs once more for about half a
+  minute, while the Service leads to the new one.
+* **CloudNativePG doesn't show why the archive is refused,** only `exit status 1`. `Expected empty archive` is in the log of the container `plugin-barman-cloud`. Argo CD and the hourly check say to look there.
+* **No object may have the name of a database.** CloudNativePG makes a Role and a RoleBinding with it. The drill's workflow had a Role with the same name at first, and the restore waited without an end.
+* **The way back is a pull request of its own.** `git revert` of the switch has the wrong order: the old database would be in the last wave, and the Service would lead to one that is still stopped.
+* **The check for databases without backups** is a job every hour in `cnpg-system`. It looks at the platform's and the tenants', and at the last restore drill. It is the alert for the platform's own databases, where *Degraded* would stop the rollout.
+* **The check for names that were used before** only names them, on kind at the beginning of `deploy-argo-cd.sh`. It doesn't stop the deployment: one tenant would keep all others out.
 
 ## Consequences
 * A restore is a reviewed change with a history, the same on kind and on EKS, and nobody needs a laptop or rights in the cluster for it. Only the deletion needs the owner.

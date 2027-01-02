@@ -10,6 +10,8 @@
 #   ACTION=list    the tenant's buckets, by its prefixes
 #   ACTION=delete  delete them with all that is in them, its policies, and the files of its catalogs in Polaris, which are in
 #                  the platform's bucket: lakehouse/tenants/<catalog>/
+#   ACTION=folder, delete-folder   say what is in FOLDER (<bucket>/<path>/<database>/, in a bucket of the tenant), or delete it. For the
+#                  backups of an old generation of a database (docs/adr/0016): clean-tenant.sh backups
 set -eu
 TENANT="$(cat /grants/tenant)" ACTION="${ACTION:-apply}"
 i=0
@@ -34,7 +36,22 @@ buckets() { rc bucket list root --json | jq -r '.. | objects | .key? // .name? /
 # Without a lakehouse there are none.
 catalogs() { { rc object list root/lakehouse/tenants/ --json 2>/dev/null || true; } | jq -r '.. | objects | .key? // empty' | sed 's|^tenants/||' | grep -v '^$' | own; }
 
+# FOLDER, if it is a folder in a bucket of this tenant. Never a whole bucket.
+folder() {
+  case "$FOLDER" in *..* | *//* | /* | *[!a-zA-Z0-9./_-]*) echo "FAILED: $FOLDER isn't a folder" >&2; return 1 ;; ?*/?*/) ;; *) echo "FAILED: $FOLDER isn't a folder in a bucket" >&2; return 1 ;; esac
+  buckets | grep -qxF "${FOLDER%%/*}" || { echo "FAILED: ${FOLDER%%/*} isn't a bucket of the tenant $TENANT" >&2; return 1; }
+}
+objects() { rc object list "root/$FOLDER" --recursive --json </dev/null | jq -s '[.. | objects | select(has("size_bytes") or has("size"))]'; }
+
 case "$ACTION" in
+  folder)
+    folder; objects | jq -r --arg folder "$FOLDER" 'if length == 0 then "the folder \($folder) is empty" else
+      "the folder \($folder) has \(length) objects, \(map(.size_bytes // .size | numbers) | add // 0 | . / 1048576 | ceil) MiB",
+      ([.[].key | capture("(^|/)base/(?<id>[^/]+)/").id] | unique[] | "  a base backup: \(.)") end' ;;
+  delete-folder)
+    folder; rc object remove --recursive --force "root/$FOLDER" </dev/null >/dev/null
+    [ "$(objects | jq length)" = 0 ] || { echo "FAILED: $FOLDER isn't empty"; exit 1; }
+    echo "deleted the folder $FOLDER" ;;
   apply)
     policies >/tmp/there
     while read -r name; do # first what goes

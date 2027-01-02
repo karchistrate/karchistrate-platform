@@ -285,6 +285,16 @@ fi
 
 tenants_credentials "$TENANTS_FILE"
 
+# --- kind: databases of tenants whose name was used before -------------------
+# The platform's own come back by themselves (below). A tenant's would start empty: somebody has to restore it with a pull request
+# (docs/adr/0016). Named now, because afterwards the database is there, and its name says nothing any more.
+NAMES_USED=""
+if [[ "$ENVIRONMENT" == "kind" && -n "$TENANTS_DIR" ]]; then
+  echo "==> Looking for databases of tenants whose name was used before..."
+  NAMES_USED="$(tenants_names_used "$TENANTS_FILE")" || true
+  [[ -z "$NAMES_USED" ]] || echo "$NAMES_USED"
+fi
+
 # --- kind: where the databases archive, and what they restore ----------------
 # Chosen before Argo CD runs: a database created without it starts EMPTY instead
 # of restored.
@@ -343,6 +353,7 @@ kubectl -n argocd rollout status deploy/argocd-server --timeout=300s
 if [[ -n "$OUT_OF_SYNC" ]]; then "$SCRIPT_DIR/sync-changed-apps.sh" sync "$ENVIRONMENT" "$OUT_OF_SYNC"; fi
 
 tenants_report
+[[ -z "$NAMES_USED" ]] || printf 'Databases, before they were deployed:\n%s\n' "$NAMES_USED"
 echo "Done. Argo CD manages the environment from Git, through the root Application ${ENVIRONMENT}-applicationsets:"
 echo "  merge a change and it is deployed. Run this script again only for a changed setting, selection or tenant."
 echo "Admin password:"

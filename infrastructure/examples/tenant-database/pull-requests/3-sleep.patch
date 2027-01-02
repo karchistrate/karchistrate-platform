@@ -1,0 +1,28 @@
+diff --git a/deploy/envs/kind/orders-g1.yaml b/deploy/envs/kind/orders-g1.yaml
+index ca16b2a..55403d3 100644
+--- a/deploy/envs/kind/orders-g1.yaml
++++ b/deploy/envs/kind/orders-g1.yaml
+@@ -7,8 +7,8 @@ metadata:
+   labels: {app.kubernetes.io/name: orders}
+   annotations:
+     # The last wave, for which Argo CD doesn't wait. A database that fails, or one that is being restored, would hold up everything after it.
+-    argocd.argoproj.io/sync-wave: "1" # then: this one stops, before the Service changes (wave 2)
+-    cnpg.io/fencedInstances: '["*"]'
++    argocd.argoproj.io/sync-wave: "3" # the last wave: Argo CD would wait for a sleeping one without an end
++    cnpg.io/hibernation: "on" # instead of fencedInstances: a fenced one never falls asleep
+ spec:
+   instances: 1
+   enablePDB: false # with one instance it would only block the node
+diff --git a/deploy/envs/kind/orders-g2.yaml b/deploy/envs/kind/orders-g2.yaml
+index 5b0d3fd..fe23351 100644
+--- a/deploy/envs/kind/orders-g2.yaml
++++ b/deploy/envs/kind/orders-g2.yaml
+@@ -5,7 +5,7 @@ metadata:
+   name: orders-g2
+   labels: {app.kubernetes.io/name: orders}
+   annotations:
+-    argocd.argoproj.io/sync-wave: "0" # first: it has to run
++    argocd.argoproj.io/sync-wave: "3"
+ spec:
+   instances: 1
+   enablePDB: false

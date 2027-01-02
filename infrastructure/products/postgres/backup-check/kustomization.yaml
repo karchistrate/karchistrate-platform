@@ -1,0 +1,14 @@
+# ---------------------------------------------------------------------------
+# database-backups: environment-agnostic Kustomize BASE. Each environment that has backups adds an overlay
+# (environments/<env>/postgres/manifests/backup-check/) with the image.
+# ---------------------------------------------------------------------------
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cnpg-system
+resources:
+  - cronjob.yaml
+  - rbac.yaml
+configMapGenerator:
+  - name: database-backups-script
+    files:
+      - database_backups.py

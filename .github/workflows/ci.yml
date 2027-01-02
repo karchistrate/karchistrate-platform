@@ -50,7 +50,7 @@ jobs:
             echo "helm=$(match '^(infrastructure/charts/|infrastructure/environments/|scripts/staging/validate-helm\.sh$|\.github/workflows/(helm-validate|ci)\.yml$)')"
             echo "render=$(match '^(infrastructure/(charts|environments|products|bootstrap)/|kind/|scripts/|\.github/workflows/(render|ci)\.yml$)')"
             # Also what the platform deploys itself: the policies of tenants may not refuse it.
-            echo "tenants=$(match '^(infrastructure/(schemas|charts|environments|products|bootstrap)/|scripts/lib/gateway-versions\.sh$|scripts/prereqs/install-kyverno\.sh$|scripts/staging/(check-tenants\.py$|test-(policies|grants)\.py$|render-apps\.sh$|tenancy-test/)|\.github/workflows/(tenants|ci)\.yml$)')"
+            echo "tenants=$(match '^(infrastructure/(schemas|charts|environments|examples|products|bootstrap)/|scripts/lib/gateway-versions\.sh$|scripts/prereqs/install-kyverno\.sh$|scripts/staging/(check-tenants\.py$|test-(policies|grants|health)\.py$|render-apps\.sh$|tenancy-test/)|\.github/workflows/(tenants|ci)\.yml$)')"
             echo "terraform=$(match '^(infrastructure/terraform/|\.github/workflows/(terraform-validate|ci)\.yml$)')"
           } | tee -a "$GITHUB_OUTPUT"
 

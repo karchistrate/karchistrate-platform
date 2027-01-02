@@ -196,9 +196,30 @@ lakehouse files, Substrate with its `ate-snapshots`. Keycloak: the master admin
 and the operator's service account come back with the database. Their
 credentials are the committed kind mock values, so they still match.
 
-dev/prod: not wired yet. Use the same plugin with an S3 bucket per cluster and a
+dev/prod: not wired yet (step D.6). Use the same plugin with an S3 bucket per cluster and a
 Pod Identity role (`s3.inheritFromIAMRole`). A restore there is a reviewed
 change to the cluster values, not this script.
+
+**Databases of tenants** aren't in this script and never will be. Their restores are
+pull requests in the tenant's repo:
+[TENANTS.md](../../infrastructure/TENANTS.md#a-database-and-its-backups).
+
+### Which databases have no backup?
+
+CNPG reports `ContinuousArchiving: True` for a database that archives nothing. So
+every hour the CronJob `database-backups` in `cnpg-system`
+([products/postgres/backup-check](../../infrastructure/products/postgres/backup-check/))
+looks at all databases, the platform's and the tenants'. It only reads. Its job
+fails when a database has no backup, none in the last 50 hours, can't archive, or
+when its last restore drill failed. Then the alert `KubeJobFailed` comes.
+
+```bash
+kubectl -n cnpg-system create job --from=cronjob/database-backups now   # don't wait for the hour
+kubectl -n cnpg-system logs job/now
+```
+
+A database that needs no backup says why, as `argo-workflows-db` does: the annotation
+`platform.karchistrate.dev/no-backup: "<reason>"`.
 
 ## Related docs
 

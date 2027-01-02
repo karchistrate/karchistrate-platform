@@ -23,6 +23,10 @@ version:
   postgresql: "18"
 
 cluster:
+  annotations:
+    # For the check in products/postgres/backup-check.
+    platform.karchistrate.dev/no-backup: "it has only the archive of finished workflows, and a rebuilt cluster begins without it"
+
   # Single instance for a lightweight local dependency.
   instances: 1
 

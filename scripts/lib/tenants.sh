@@ -11,6 +11,10 @@
 #   tenants_secrets <values file>             kind: name the secrets that have no value in their vault yet, and those that no document has
 #   tenants_credentials <values file>         create the repository Secret of each private repo whose credential is given
 #   tenants_unreadable <values file>          name the repos that can't be read from this machine
+#   tenants_names_used <values file>          name the databases in the repos that aren't on the cluster and whose folder in the bucket is
+#                                             in use already (docs/adr/0016). On kind it looks at RustFS's files, in its pod or, if it
+#                                             doesn't run yet, on the machine of the cluster; otherwise it asks S3, with the AWS CLI.
+#                                             Status 1: it found one, 3: it couldn't look at everything
 #   tenant_git <tenant> <URL> <arguments>...  git with the credential of this repo
 #
 # The credential of a tenant's private repos is never in its document. It is in the variable
@@ -124,6 +128,106 @@ tenant_git() (
   export GIT_SSH_COMMAND="ssh -F /dev/null -i $dir/credential -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
   git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=15 "$@" </dev/null
 )
+
+# <folder> <name of the release> <namespace>: what Argo CD would make of a folder: Kustomize, Helm or plain files.
+_rendered() {
+  local file
+  if [[ -f "$1/kustomization.yaml" || -f "$1/kustomization.yml" || -f "$1/Kustomization" ]]; then kubectl kustomize "$1"
+  elif [[ -f "$1/Chart.yaml" ]]; then
+    [[ ! -f "$1/Chart.lock" ]] || helm dependency build "$1" >/dev/null || return 1
+    helm template "$2" "$1" --namespace "$3"
+  else
+    for file in "$1"/*.yaml "$1"/*.yml "$1"/*.json; do [[ ! -f "$file" ]] || { echo ---; cat "$file"; echo; }; done
+  fi
+}
+# One line per database in the repos that has an archive: <tenant> <namespace>/<name> <s3://bucket/path> <its folder there>. What can't be read is
+# "! <tenant> <why>".
+_tenants_archives() {
+  local tenant url revision units environment prefix dir folder unit objects
+  dir="$(mktemp -d)"
+  while IFS=$'\t' read -r tenant url revision units environment prefix; do
+    rm -rf "$dir/repo" "$dir/tree"; mkdir -p "$dir/tree" "$dir/found"
+    # Without symbolic links: one in a tenant's repo could lead to a file of this machine.
+    if ! { git init -q --bare "$dir/repo" && tenant_git "$tenant" "$url" -C "$dir/repo" fetch -q --depth 1 "$url" "$revision" \
+      && GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git --git-dir "$dir/repo" --work-tree "$dir/tree" -c core.bare=false -c core.symlinks=false checkout -q -f FETCH_HEAD -- .; } 2>/dev/null; then
+      echo "! $tenant $url can't be read from here"; continue
+    fi
+    while read -r folder; do
+      [[ -n "$folder" ]] || continue
+      unit="${folder#"$dir/tree/"}"; unit="$(cut -d/ -f2 <<<"$unit")"
+      if ! _rendered "$folder" "$unit" "$prefix$unit" >"$dir/rendered.yaml" 2>/dev/null || ! yq -o json -I 0 '.' "$dir/rendered.yaml" >"$dir/objects.json" 2>/dev/null; then
+        echo "! $tenant the unit $unit can't be rendered here"; continue
+      fi
+      jq -c --arg namespace "$prefix$unit" 'select(type == "object") | if .kind == "List" then .items[] else . end | .metadata.namespace //= $namespace
+        | select(.kind == "Cluster" or .kind == "ObjectStore")' "$dir/objects.json" >>"$dir/found/$tenant.json"
+    done < <(for unit in $units; do compgen -G "$dir/tree/$unit/deploy/envs/$environment" || true; done)
+  done < <(_tenants "$1" | jq -r '.[] | .metadata.name as $tenant | .spec as $spec | .spec.sources[]
+    | [$tenant, .repoURL, .revision, (.units | join(" ")), $spec.environment, $spec.grants.namespaces.prefixes[0]] | @tsv')
+  # The ObjectStore can be in another unit of the tenant.
+  for objects in "$dir"/found/*.json; do
+    [[ -f "$objects" ]] || continue
+    tenant="$(basename "$objects" .json)"
+    jq -rs --arg tenant "$tenant" '(map(select(.kind == "ObjectStore") | {key: "\(.metadata.namespace)/\(.metadata.name)", value: .spec.configuration.destinationPath}) | from_entries) as $stores
+      | .[] | select(.kind == "Cluster" and (.apiVersion | startswith("postgresql.cnpg.io/"))) | .metadata as $meta
+      | ((.spec.plugins // [])[] | select(.name == "barman-cloud.cloudnative-pg.io" and .isWALArchiver and .enabled != false) | .parameters
+          | {path: $stores["\($meta.namespace)/\(.barmanObjectName)"], store: .barmanObjectName, folder: (.serverName // $meta.name)}),
+        (.spec.backup.barmanObjectStore // empty | {path: .destinationPath, folder: (.serverName // $meta.name)})
+      | if .path then "\($tenant) \($meta.namespace)/\($meta.name) \(.path | sub("/+$"; "")) \(.folder)"
+        else "! \($tenant) the ObjectStore \(.store) of \($meta.namespace)/\($meta.name) isn\u0027t in its repos" end' "$objects"
+  done
+  rm -rf "$dir"
+}
+# Where to look for RustFS's files: "pod" if it runs, which is right from every machine. On a new cluster it doesn't run yet: then the folder on this
+# machine, but only if the cluster is here. Another machine's cluster could have other files. Nothing: nobody can look.
+_rustfs_files() {
+  local name ca
+  if [[ -n "${RUSTFS_DATA:-}" ]]; then echo "$RUSTFS_DATA"; return; fi
+  if [[ "$(kubectl -n rustfs get deployment rustfs --ignore-not-found -o jsonpath='{.status.readyReplicas}' 2>/dev/null)" == [1-9]* ]]; then echo pod; return; fi
+  name="$(kubectl config current-context 2>/dev/null)" || return 0
+  ca="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' 2>/dev/null)" || return 0
+  [[ -n "$ca" && "$(kind get kubeconfig --name "${name#kind-}" 2>/dev/null | yq '.clusters[0].cluster.certificate-authority-data')" == "$ca" ]] || return 0
+  echo "${LOCAL_MOUNT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/local_mount}/rustfs-data"
+}
+# <environment> <s3://bucket/path> <folder>: is there something in it? "yes", "no", or nothing if nobody can say.
+_folder_used() {
+  local path="${2#s3://}" files count look
+  path="${path%/}/$3"
+  if [[ "$1" == kind ]]; then
+    # RustFS keeps each object as a folder with the file xl.meta.
+    # shellcheck disable=SC2016 # $1 and $2 are those of sh
+    look='[ -d "$1" ] && [ -r "$1" ] || exit 0; [ -d "$1/$2" ] || { echo no; exit 0; }
+      if found="$(find "$1/$2" -name xl.meta)"; then all=1; else all=""; fi
+      if [ -n "$found" ]; then echo yes; elif [ -n "$all" ]; then echo no; fi'
+    files="$(_rustfs_files)"
+    case "$files" in
+      "") ;;
+      pod) kubectl -n rustfs exec deployment/rustfs -c rustfs -- sh -c "$look" sh /data "$path" </dev/null 2>/dev/null || true ;;
+      *) sh -c "$look" sh "$files" "$path" 2>/dev/null || true ;;
+    esac
+  elif count="$(aws s3api list-objects-v2 --bucket "${path%%/*}" --prefix "${path#*/}/" --max-keys 1 --output json 2>&1)"; then
+    jq -r 'if (.Contents // []) == [] then "no" else "yes" end' <<<"${count:-"{}"}"
+  elif grep -q NoSuchBucket <<<"$count"; then echo no; fi
+}
+tenants_names_used() {
+  local environment there tenant database path folder rest found=0 unknown=0
+  environment="$(_tenants "$1" | jq -r '.[0].spec.environment // ""')"
+  [[ -n "$environment" ]] || return 0
+  # What runs already has this folder itself. Argo CD and the health rule look after it.
+  there="$(kubectl get crd clusters.postgresql.cnpg.io --ignore-not-found -o name)" || return 2
+  [[ -z "$there" ]] || there="$(kubectl get clusters.postgresql.cnpg.io -A -o json | jq -r '.items[].metadata | "\(.namespace)/\(.name)"')" || return 2
+  while read -r tenant database path folder rest; do
+    if [[ "$tenant" == "!" ]]; then unknown=3; echo "    $database: $path $folder $rest: nobody has looked if the names of its databases were used before"; continue; fi
+    ! grep -qxF "$database" <<<"$there" || continue
+    case "$(_folder_used "$environment" "$path" "$folder")" in
+      no) ;;
+      yes) found=1
+        echo "    $tenant: the name of the database $database was used before: $path/$folder/ has the backups of that one. This one would start EMPTY and have no backup."
+        echo "      First a pull request with the next name, restored from $folder: infrastructure/TENANTS.md, \"When the cluster was made again\"" ;;
+      *) unknown=3; echo "    $tenant: nobody can say from here if the name of the database $database was used before: $path/$folder/ can't be read" ;;
+    esac
+  done < <(_tenants_archives "$1")
+  return "$((found ? found : unknown))"
+}
 
 tenants_unreadable() {
   local tenant url error

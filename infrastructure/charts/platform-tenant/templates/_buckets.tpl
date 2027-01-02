@@ -11,7 +11,9 @@ A pod gets in with the token of its ServiceAccount: a policy of the cluster give
 {{- $sid := printf "tenant-%s" $tenant }}
 {{- range $bucket := $buckets }}
 {{-   $names = append $names .name }}
-{{-   range $field, $actions := dict "read" (list "s3:GetObject") "readWrite" (list "s3:GetObject" "s3:PutObject" "s3:DeleteObject" "s3:AbortMultipartUpload" "s3:ListMultipartUploadParts") }}
+{{- /* `databases` has the rights of readWrite. What is different is who gets a pod with that ServiceAccount: policy.pods. */}}
+{{-   $write := list "s3:GetObject" "s3:PutObject" "s3:DeleteObject" "s3:AbortMultipartUpload" "s3:ListMultipartUploadParts" }}
+{{-   range $field, $actions := dict "read" (list "s3:GetObject") "readWrite" $write "databases" $write }}
 {{-     range get $bucket $field | default list }}
 {{-       $_ := set $statements . (concat (get $statements . | default list) (list
             (dict "Sid" $sid "Effect" "Allow" "Action" (list "s3:ListBucket" "s3:GetBucketLocation" "s3:ListBucketMultipartUploads") "Resource" (list (printf "arn:aws:s3:::%s" $bucket.name)))

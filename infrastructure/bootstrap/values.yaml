@@ -178,10 +178,24 @@ argo-cd:
       # (no status yet). The crash fails the database app's sync, and the
       # retry re-runs PreSync: BeforeHookCreation deletes the chart's
       # ObjectStore hook and the retry never re-creates it, so the Cluster
-      # never bootstraps (seen with keycloak-db). Identical to upstream except
-      # the nil guard; drop it once argoproj/argo-cd#29055 ships in our
-      # Argo CD version.
+      # never bootstraps (seen with keycloak-db). argoproj/argo-cd#29055 has
+      # the nil guard upstream.
+      #
+      # The rest is ours, for the databases of tenants (docs/adr/0016). Their
+      # Applications don't begin with the name of an environment:
+      #   * archiving fails: Degraded. A database that is empty after a rebuild
+      #     of the cluster is ready and looks healthy otherwise
+      #   * fenced, which stops the old one in a switch to a restored one:
+      #     Healthy as soon as Postgres has stopped, also if its archiving
+      #     fails. Then the sync goes on and moves the Service
+      #   * on its way into hibernation: Progressing
+      # For a database of the platform only the message says that archiving
+      # fails: Degraded would stop the rollout of all products after it. The
+      # CronJob database-backups in cnpg-system looks at those.
+      # Test: scripts/staging/test-health.py
       # -------------------------------------------------------------------
+      # Argo CD runs a health rule without Lua's `string` otherwise, and the rule fails.
+      resource.customizations.useOpenLibs.postgresql.cnpg.io_Cluster: "true"
       resource.customizations.health.postgresql.cnpg.io_Cluster: |
         local hs = {}
         local cnpgStatus = {
@@ -216,16 +230,50 @@ argo-cd:
           hs.message = "Waiting for the CloudNativePG operator"
           return hs
         end
+        local annotations = obj.metadata and obj.metadata.annotations or {}
+        local app = string.match(annotations["argocd.argoproj.io/tracking-id"] or "", "^([^:]*):") or ""
+        local tenant = app ~= "" and not string.match(app, "^kind%-") and not string.match(app, "^dev%-") and not string.match(app, "^prod%-")
         if obj.status.conditions ~= nil then
+          local archiving = nil
           for i, c in pairs(obj.status.conditions) do
             if c.type == "cnpg.io/hibernation" then
-              hs.status = c.status == "True" and "Suspended" or "Degraded"
+              hs.status = c.status == "True" and "Suspended" or (tenant and "Progressing" or "Degraded")
               hs.message = c.message
               return hs
             end
+            if c.type == "ContinuousArchiving" and c.status == "False" then
+              archiving = "Archiving fails, so what is written now has no backup: " .. (c.message or "")
+              -- Barman says "Expected empty archive" only in its log. What comes here is its exit code: 1 is a refused check, 2 the network.
+              if string.find(c.message or "", "exit status 1$") then
+                archiving = archiving .. ". If the log of its container plugin-barman-cloud says `Expected empty archive`, another database had this name before. Its backups are safe, and this one is a new, empty database: take the next name (infrastructure/TENANTS.md)"
+              end
+            end
+          end
+          if tenant and string.find(annotations["cnpg.io/fencedInstances"] or "", '"*"', 1, true) then
+            if (obj.status.readyInstances or 0) > 0 then
+              hs.status = "Progressing"
+              hs.message = "Fenced: waiting until Postgres has stopped"
+            else
+              hs.status = "Healthy"
+              hs.message = "Fenced: Postgres is stopped, and its volume is kept"
+            end
+            return hs
+          end
+          -- Without a phase CloudNativePG has only begun, or can't begin: for example, the quota has no room for its volume. Unknown would
+          -- hide another database of the same Application that is Degraded.
+          if (obj.status.phase or "") == "" then
+            hs.status = "Progressing"
+            hs.message = "Waiting for the first instance"
+            return hs
           end
           hs.status = cnpgStatus[obj.status.phase] or "Unknown"
           hs.message = obj.status.phaseReason
+          if archiving then
+            hs.message = archiving
+            if tenant then
+              hs.status = "Degraded"
+            end
+          end
           return hs
         end
         hs.status = "Progressing"

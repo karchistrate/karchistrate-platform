@@ -1,0 +1,52 @@
+# ---------------------------------------------------------------------------
+# database-backups: looks every hour if each database has a working backup, and if its last restore drill went well
+# (docs/adr/0016). Script: database_backups.py (stdlib only; offline tests in tests/).
+#
+# - A failed job is the alert: KubeJobFailed, after 15 minutes. It is gone after 90 minutes, and the next one is there by then:
+#   so the alert stays as long as something is wrong, and ends by itself.
+# - Argo CD leaves it out of the health of its Application (ignore-healthcheck). Otherwise one database without a backup would stop the
+#   rollout of everything that comes after the operator.
+# ---------------------------------------------------------------------------
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: database-backups
+  labels: { app.kubernetes.io/name: database-backups, app.kubernetes.io/part-of: postgres-platform }
+  annotations:
+    argocd.argoproj.io/ignore-healthcheck: "true"
+spec:
+  schedule: "20 * * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    metadata:
+      labels: { app.kubernetes.io/name: database-backups, app.kubernetes.io/part-of: postgres-platform }
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      ttlSecondsAfterFinished: 5400
+      template:
+        metadata:
+          labels: { app.kubernetes.io/name: database-backups, app.kubernetes.io/part-of: postgres-platform }
+        spec:
+          restartPolicy: Never
+          serviceAccountName: database-backups
+          securityContext: { runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, seccompProfile: { type: RuntimeDefault } }
+          containers:
+            - name: check
+              image: python:3.13-slim
+              command: ["python3", "/scripts/database_backups.py"]
+              env:
+                - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+              volumeMounts:
+                - { name: script, mountPath: /scripts, readOnly: true }
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { cpu: 200m, memory: 128Mi }
+              securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+          volumes:
+            - name: script
+              configMap: { name: database-backups-script }

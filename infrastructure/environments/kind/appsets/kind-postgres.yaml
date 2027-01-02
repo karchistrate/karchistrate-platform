@@ -62,6 +62,12 @@ spec:
             chart: infrastructure/charts/plugin-barman-cloud
             releaseName: barman-cloud
             valuesFile: infrastructure/environments/kind/postgres/barman-cloud-values.yaml
+          # Looks every hour for databases without a working backup, also those of tenants.
+          - name: kind-postgres-backup-check
+            namespace: cnpg-system
+            wave: "0"
+            type: path
+            path: infrastructure/environments/kind/postgres/manifests/backup-check
   template:
     metadata:
       name: kind-postgres-placeholder
