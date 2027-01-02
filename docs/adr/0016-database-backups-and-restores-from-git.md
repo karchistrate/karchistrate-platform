@@ -184,6 +184,20 @@ were tiny and had one instance. Manifests were applied with server-side apply, a
 * A restore takes longer with real data. Nobody has measured how long. For large databases on EKS, volume snapshots may be better (D.6).
 * Databases with a standby weren't tried.
 
+## As built (1.5b)
+The decision stands. This is what the build has added to it or made more precise:
+
+* **A grant of its own for the account of a database:** `buckets[].databases` in the tenant's document. So a policy can refuse every pod with that account that CloudNativePG didn't make. With only `readWrite`, nothing says which account belongs to a
+  database and which to a program.
+* **The archive of a database is checked for everybody,** the tenant, Argo CD and administrators, and it can't be removed either. An `ObjectStore` can't get another address, because that moves the archives of all its databases.
+  Only CloudNativePG and the group for emergencies are left out.
+* **Certificates:** a tenant may have an `Issuer` (`selfSigned` or `ca`) and `Certificate`s from it. Not from the platform's issuer: it would make one for any name.
+* **The databases are in the last wave.** Only during a switch the new one is in wave 0 and the old one in wave 1, before the Service. So a restore that takes an hour, or a database that fails, holds up nothing else.
+* **Argo CD waits until the old database has really stopped.** The health rule calls a fenced one *Healthy* only when no instance is ready any more, and *Progressing* before that. So the Service never moves while the old one still takes writes.
+* **The way back is a pull request of its own.** `git revert` of the switch has the wrong order: the old database would be in the last wave, and the Service would lead to one that is still stopped.
+* **The check for databases without backups** is a job every hour in `cnpg-system`. It looks at the platform's and the tenants', and at the last restore drill. It is the alert for the platform's own databases, where *Degraded* would stop the rollout.
+* **The check for names that were used before** only names them, on kind at the beginning of `deploy-argo-cd.sh`. It doesn't stop the deployment: one tenant would keep all others out.
+
 ## Consequences
 * A restore is a reviewed change with a history, the same on kind and on EKS, and nobody needs a laptop or rights in the cluster for it. Only the deletion needs the owner.
 * During a restore there are two databases, so the quota of the namespace needs room for both.

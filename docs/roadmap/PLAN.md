@@ -2940,7 +2940,9 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * **Harvested from the Phase E examples:** their manifests become chart templates, and their `verify.sh` checks become
   chart tests.
 * **A program never runs with the ServiceAccount of its database** (owner, 2027-01-01): whoever has that one can delete the backups in the bucket ([ADR 0016](../adr/0016-database-backups-and-restores-from-git.md)). `platform-app` and `platform-mcp` give each
-  program an account of its own, and only `platform-db` uses the one with access to the bucket. A chart test checks it.
+  program an account of its own, and only `platform-db` uses the one with access to the bucket. A chart test checks it. A policy refuses it too, when the tenant's document has the account in `buckets[].databases` (1.5b).
+* **`platform-db` starts from [`infrastructure/examples/tenant-database/`](../../infrastructure/examples/tenant-database/README.md)** (1.5b): the waves, the fixed objects and the drill are proven there with Argo CD. Each pull request of a restore should become one
+  or two values, like `generations: [{name: g1, stopped: true}, {name: g2, from: g1, targetTime: …}]` and `inUse: g2`. `database-test.sh` then tests the chart instead of the example.
 * `platform-app`: Deployment/Service, HTTPRoute, KeycloakOIDCClient + ESO, CNPG via `platform-db`, KafkaTopic/User,
   OpenSearch index/ISM via a tenant-scoped config Job, ServiceMonitor (capability-guarded), OTLP env, NetworkPolicies.
 * `platform-agent`: Agent, RemoteMCPServers, EgressPolicy, AgentgatewayPolicy.
@@ -3217,6 +3219,7 @@ add **kind → dev promotion**. prod stays design-only (D5) until you decide oth
 **D.6 dev backups and restore** · M · R · deps: D.5, 1.5
 * Enable the Step 1.5 GitOps-native CNPG backups to S3 for every dev database, and run one PITR drill.
 * Close the "no backups in dev/prod" gap.
+* **From 1.5b, for EKS:** the hourly check (`products/postgres/backup-check`) gets its overlay for dev and prod; `clean-tenant.sh backups` learns to delete a folder in S3; and `check-database-names.sh`, which has asked S3 only in a container so far, runs against real buckets.
 * **The checklist for a new cluster after the loss of the old one** (owner, 2027-01-01): the platform first, without `TENANTS_DIR`; then the pull requests with the next generations; then the check of 1.5b that no name was used before; and only then the
   tenants. Otherwise programs write into empty databases that have no backup ([ADR 0016](../adr/0016-database-backups-and-restores-from-git.md#eks)). Go through it once, as a part of the drill.
 
