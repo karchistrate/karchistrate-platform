@@ -1,0 +1,31 @@
+# It reads, in all namespaces, and nothing that is secret.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: database-backups
+  labels: { app.kubernetes.io/name: database-backups, app.kubernetes.io/part-of: postgres-platform }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: database-backups
+  labels: { app.kubernetes.io/name: database-backups, app.kubernetes.io/part-of: postgres-platform }
+rules:
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters, scheduledbackups, backups]
+    verbs: [list]
+  - apiGroups: [barmancloud.cnpg.io]
+    resources: [objectstores]
+    verbs: [list]
+  - apiGroups: [argoproj.io]
+    resources: [workflows, cronworkflows]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: database-backups
+  labels: { app.kubernetes.io/name: database-backups, app.kubernetes.io/part-of: postgres-platform }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: database-backups }
+subjects:
+  - { kind: ServiceAccount, name: database-backups, namespace: cnpg-system }
