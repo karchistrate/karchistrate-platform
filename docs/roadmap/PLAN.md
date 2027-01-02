@@ -3103,6 +3103,20 @@ tenancy).
 * Each server: `ae-mcp` scaffold, actor-JWT auth behind agentgateway, a tool allow-list, contract tests, and a
   golden-path deploy.
 
+**6.5 Trials: token exchange (RFC 8693)** (owner, 2027-01-02). Only trials on a throwaway cluster, each with a handoff. **Nothing of them goes into the platform;** the owner decides afterwards.
+* **Why:** where the person counts, an agent passes on the person's own token today ([IDENTITIES.md §7.6](../../infrastructure/IDENTITIES.md#user-token-passthrough-is-not-oauth-obo)). It works at every service that takes it, and doesn't say that an agent is calling.
+
+**6.5a Standard exchange** · S · R · deps: 1.6
+* Keycloak supports it fully. agentgateway 1.7.0 has the fields (`oauthTokenExchange` in an `AgentgatewayPolicy`), and nobody here has tried them. The gateway exchanges the person's token for one that is only for the service behind it.
+* Try it with `examples/03-per-user-tools` or the agent `opensearch-obo-agent`: the service refuses the old token and takes the new one, somebody without the role is still refused, and what happens when Keycloak is down or the token is old.
+* *The handoff says:* whether to build it, which clients and settings it needs, and what changes in `platform-mcp`. It needn't wait for 6.5b.
+
+**6.5b Delegated exchange: the person and the agent in one token (`act`)** · S · R · deps: 6.5a, an upgrade of Keycloak to 26.8 or later
+* In Keycloak it is experimental in 26.7, which we run, and a preview in 26.8, off by default. It also needs fine-grained admin permissions v2, a second feature and the consent of the person.
+* **The questions that decide:** does Keycloak take a token of Substrate as the actor? If not, every agent needs a client in Keycloak, which [ADR 0003](../adr/0003-actor-jwt-mcp-auth.md) avoids. And how do both tokens get to the gateway? kagent 1.0.0 sends either the
+  person's or the agent's to one address.
+* *The handoff says:* what works, what is missing upstream, and how much there would be to change.
+
 ### Phase 7: Agentic software developer (sub-plan)
 * **Where it lives:** the private `karchistrate-autonomous` (§3.5, D59), created at 7.0. General pieces, such as MCP servers
   and golden-path templates, stay in karchistrate-workloads.
@@ -3507,6 +3521,9 @@ tenant (§1.5 terminology note).
 * Note: starting registration only at this step means SMS arrives weeks after the rest. Pull just the
   *registration* earlier if you change your mind.
 
+**12.2 🔒 Reassess delegated token exchange** · S · R · deps: 6.5b (owner, 2027-01-02)
+* Is it fully supported in Keycloak now (GA), and are the two questions of 6.5b answered? Then an ADR that adds to ADR 0003, and a build step. If not: write down what is missing, and when to look again.
+
 
 ---
 
@@ -3535,7 +3552,7 @@ tenant (§1.5 terminology note).
 13. **Contract versioning between repos** (`platform-contract.lock`), so platform changes can't silently break
     workloads.
 14. **Data retention:** chat transcripts, traces and approval records, especially for the product story.
-15. **SMS 10DLC lead time** (weeks). It's deliberately the last step (12.1), so pull the registration earlier if you
+15. **SMS 10DLC lead time** (weeks). It's deliberately one of the last steps (12.1), so pull the registration earlier if you
     change your mind.
 16. **Example teardown completeness:** the Keycloak clients and roles, registry entries, Kafka topics, Substrate actors
     and snapshots, and RustFS buckets that a quick script forgets. `_lib/leftovers.sh` makes "clean" testable (Phase E).
@@ -3719,7 +3736,7 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 1.5a | done (2027-01-01) | branch `se3/1.5a-cnpg-backup-design`, #51, only docs. [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md) is accepted: the generation of a database is its name in Git, a restored one starts next to the old one, and the switch is a pull request. Tried on a throwaway kind cluster without Argo CD; not on EKS. See [handoffs/1.5a.md](handoffs/1.5a.md). Next: 1.5b, after 1.4c and 1.4d |
 | 1.5b | done (2027-01-02) | branch `se3/1.5b-cnpg-backups`, #54. A tenant's database is backed up, restored to a point in time and switched over with pull requests, and a weekly drill restores the newest backup. The archive of a database can't change, and its account is only for it. Argo CD shows a database that can't archive, and an hourly job finds those without a backup. The contract is `v1alpha1.5`. On the Mac, commit `dd0664c`: 169 applications Synced and Healthy, `database-test.sh run` 57 checks, `tenancy-test.sh run` 188 checks, `verify-all.sh --quick` 14 suites, 0 failed, and the alert came and went. A cluster that was made again: only on a throwaway one. Not on EKS. See [handoffs/1.5b.md](handoffs/1.5b.md). Next: 1.6 |
 | 1.6 | built, verify pending (2027-01-02) | branch `se3/1.6-product-charts`, draft PR #56 against `main`, **not merged**, no chart published. [ADR 0019](../adr/0019-golden-path-charts.md) is proposed. `platform-db`, `platform-app`, `platform-mcp` and `platform-agent` in `infrastructure/charts/golden-path`, and the workflow that publishes them with a tag. The contract is `v1alpha1.6`. Proven on throwaway kind clusters with Argo CD and Keycloak; not with a real agent, and not on EKS. See [handoffs/1.6.md](handoffs/1.6.md). Next: a verify session on the Mac, then the tags, then 1.7 |
-| 1.7 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
+| 1.7 – 12.2 | not started | update as sessions complete. 6.5 (trials of token exchange) and 12.2 (look at it again) added 2027-01-02. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
 | D.2 – D.4 | built (2026-12-30) | in 1.0d3; run again after the kind MVP |
