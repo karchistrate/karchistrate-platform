@@ -125,6 +125,10 @@ validations:
       "The client asks for the realm role " + string(variables.roles[0]) + ", and the grant keycloak.realmRoles has {{ $grant.realmRoles | default (list "none") | join ", " }}"
       + (string(variables.roles[0]).startsWith("polaris-") ? ". A client of the grant polaris.catalogs may have polaris-<its own name>" : "")
     message: "The client asks for a realm role that the grant keycloak.realmRoles doesn't have."
+  # Otherwise its program would get these roles in the tokens of people who have them, too (docs/adr/0020).
+  - expression: >-
+      variables.client.?serviceAccountRoles.orValue([]).size() == 0 || variables.client.?loginFlows.orValue([]) == ["SERVICE_ACCOUNT"]
+    message: "A client with serviceAccountRoles may only have the login flow SERVICE_ACCOUNT. Make a second client for the people who sign in."
   # All tenants' secrets and the platform's are in this namespace. Those of this one begin with its name (delivery.yaml), and
   # check-tenants.py sees to it that no other name begins like this.
   - expression: >-

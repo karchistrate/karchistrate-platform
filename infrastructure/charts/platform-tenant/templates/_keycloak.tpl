@@ -47,9 +47,7 @@ spec:
 {{-   $roles = append $roles (dict "name" (printf "polaris-%s" .) "description" (printf "The client %s in Polaris. Only for its service account" .)) }}
 {{- end }}
 {{- if or $roles $grant.groups }}
-{{- $names := list }}
 {{- $groups := list }}
-{{- range $roles }}{{ $names = append $names .name }}{{ end }}
 {{- range $grant.groups }}{{ $groups = append $groups (dict "name" .name "realmRoles" .roles) }}{{ end }}
 # keycloak-realm-reconciler brings this into the realm, and never takes it away again (docs/adr/0015).
 apiVersion: v1
@@ -61,8 +59,8 @@ metadata:
     {{- include "tenant.labels" . | nindent 4 }}
     platform.karchistrate.dev/realm-content: "true"
 data:
-  # The scope microprofile-jwt puts realm roles into the claim `groups`.
-  realm.json: {{ dict "roles" $roles "groups" $groups "scopeMappings" ($names | empty | ternary list (list (dict "clientScope" "microprofile-jwt" "roles" $names))) | toJson | quote }}
+  # clients: the prefixes of the tenant's clients. Their tokens may have the tenant's own roles, and no others (docs/adr/0020).
+  realm.json: {{ dict "roles" $roles "groups" $groups "clients" ($grant.clients | default list) | toJson | quote }}
 ---
 {{- end }}
 {{- if $grant.clientSecrets }}

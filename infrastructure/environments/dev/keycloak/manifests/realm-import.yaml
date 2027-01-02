@@ -218,35 +218,8 @@ spec:
         realmRoles:
           - agentregistry-user
           - agentregistry-publisher
-    # Operator-created clients have fullScopeAllowed=false, so a role only reaches
-    # the token if a scope maps it; without this `groups` is omitted entirely.
-    scopeMappings:
-      - clientScope: microprofile-jwt
-        roles:
-          - argo-workflows-admin
-          - argo-workflows-viewer
-          - approval-gate-approver
-          - agentgateway-ui-viewer
-          - kagent-user
-          - opensearch-admin
-          - opensearch-user
-          - opensearch-rag-reader
-          - opensearch-rag-writer
-          - opensearch-agent-memory
-          - polaris-lakehouse-admin
-          - polaris-lakehouse-writer
-          - polaris-lakehouse-reader
-          - polaris-clickhouse
-          - spark-history-viewer
-          - spark-connect-user
-          - grafana-admin
-          - grafana-editor
-          - grafana-viewer
-          - clickhouse-admin
-          - clickhouse-user
-          - jaeger-viewer
-          - agentregistry-user
-          - agentregistry-publisher
+    # No scopeMappings: a role is in a token only if the client has it. Which client has which roles is in
+    # products/keycloak/realm-reconciler/clients.yaml (docs/adr/0020). A new role needs a line there too.
     # NOTE (dev/prod): prefer federating real admins from a corporate IdP into
     # the `argocd-admins` group over seeding a static-password user. A seeded
     # break-glass user, if kept, must have its password sourced from AWS Secrets

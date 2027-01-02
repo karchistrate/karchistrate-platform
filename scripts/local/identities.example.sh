@@ -14,12 +14,15 @@
 #       create only, RESET_PASSWORDS=1 also resets existing users), profile
 #       kept in sync, joined to the groups. Prints the Keycloak user id, which
 #       is the token `sub` (Agent Substrate grants people by `user:<sub>`).
-#   m2m_client <clientId> <secret> <realm-role>...
+#   m2m_client <clientId> <secret> aud:<service>... <realm-role>...
 #       Machine (client credentials). Confidential client with ONLY the service
 #       account flow and fullScopeAllowed=false (same as operator-created
-#       clients, so roles reach tokens only through the microprofile-jwt scope
-#       mappings). The secret is set explicitly so it survives a rebootstrap.
-#       Its service account (`service-account-<clientId>`) gets the realm roles.
+#       clients). The secret is set explicitly so it survives a rebootstrap.
+#       Its service account (`service-account-<clientId>`) gets the realm roles,
+#       and the client may have them in its tokens (scope microprofile-jwt).
+#       aud:<service> says where its tokens work (docs/adr/0020): agentgateway
+#       (also for OpenSearch's tools behind it), opensearch or polaris. Kafka
+#       needs none.
 #       Refuses to touch a client this script did not create (product-owned
 #       KeycloakOIDCClients are managed by the operator from Git).
 #   polaris_principal <name> <principal-role>...
@@ -180,10 +183,11 @@ user() {
   echo "      sub (Keycloak id): $uid"
 }
 
-# m2m_client <clientId> <secret> <realm-role>...
+# m2m_client <clientId> <secret> aud:<service>... <realm-role>...
 m2m_client() {
   local client="$1" secret="$2"; shift 2
-  local r cid owner sa_uid live
+  local r cid owner sa_uid live service mappers services=()
+  while [[ "${1:-}" == aud:* ]]; do services+=("${1#aud:}"); shift; done
   for r in "$@"; do
     has_role "$r" || die "client $client: realm role '$r' not in realm $REALM (add it to realm-import.yaml; keycloak-realm-reconciler brings it in)"
   done
@@ -215,6 +219,17 @@ m2m_client() {
     else
       kc add-roles -r "$REALM" --uid "$sa_uid" --rolename "$r" >/dev/null
       echo "      + service-account-$client -> $r"
+    fi
+    kc create "clients/$cid/scope-mappings/realm" -r "$REALM" -b "$(kc get "roles/$r" -r "$REALM" | jq -c '[{id, name}]')" >/dev/null
+  done
+  mappers="$(kc get "clients/$cid/protocol-mappers/models" -r "$REALM" --fields name)"
+  for service in ${services[@]+"${services[@]}"}; do
+    if [[ -n "$(jq -r --arg m "audience-$service" '.[] | select(.name == $m) | .name' <<<"$mappers")" ]]; then
+      echo "      = its tokens are for $service"
+    else
+      kc create "clients/$cid/protocol-mappers/models" -r "$REALM" -b "$(jq -cn --arg s "$service" '{name: "audience-\($s)", protocol: "openid-connect",
+        protocolMapper: "oidc-audience-mapper", config: {"included.client.audience": $s, "access.token.claim": "true", "id.token.claim": "false"}}')" >/dev/null
+      echo "      + its tokens are for $service"
     fi
   done
 }
@@ -312,7 +327,7 @@ kafka_user() {
 
 # A machine identity (client credentials), e.g. a laptop RAG ingestion tool.
 # m2m_client rag-ingest "${RAG_INGEST_SECRET:?export RAG_INGEST_SECRET}" \
-#   opensearch-rag-writer
+#   aud:agentgateway opensearch-rag-writer
 
 # Polaris principals (only if the identity uses the lakehouse catalog).
 # polaris_principal jdoe lakehouse-admin

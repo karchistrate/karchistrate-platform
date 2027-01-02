@@ -6,6 +6,7 @@ namespace: keycloak
 resources:
   - deployment.yaml
   - networkpolicy.yaml
+  - clients.yaml
 configMapGenerator:
   - name: keycloak-realm-reconciler
     files:

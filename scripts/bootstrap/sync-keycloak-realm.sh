@@ -12,10 +12,6 @@
 # WHAT (all idempotent, ADDITIVE ONLY — nothing is ever deleted):
 #   spec.realm.roles.realm[]   create missing realm roles (+ description)
 #   spec.realm.groups[]        create missing groups; grant their realmRoles
-#   spec.realm.scopeMappings[] map realm roles into client scopes (e.g.
-#                              microprofile-jwt — operator-created clients have
-#                              fullScopeAllowed=false, so without this the
-#                              `groups` claim never reaches the app)
 #   spec.realm.clients[]       create a missing client with a service account
 #                              (realm-reconciler), set its secret, and grant the
 #                              clientRoles of its user in spec.realm.users[]
@@ -34,7 +30,9 @@
 #                              attribute oauth2.device.authorization.grant.enabled
 #                              (the operator's admin API v2 ignores DEVICE).
 # NOT managed here: client registration itself (every product owns its
-# KeycloakOIDCClient), the realm roles of their service accounts (the operator
+# KeycloakOIDCClient), which roles and audiences the tokens of a client have
+# (only the reconciler, from products/keycloak/realm-reconciler/clients.yaml),
+# the realm roles of their service accounts (the operator
 # grants spec.client.serviceAccountRoles), realm settings, deletions/renames
 # (remove stale roles/groups/grants by hand with kcadm).
 #
@@ -274,35 +272,7 @@ for i in $(seq 0 $((n - 1))); do
   done < <(yq -r ".spec.realm.groups[$i].realmRoles // [] | .[]" "$REALM_FILE")
 done
 
-# --- 3) client-scope role mappings --------------------------------------------
-echo "--> scope mappings"
-scopes="$(kc get client-scopes -r "$REALM" --fields id,name)"
-n="$(yq -r '.spec.realm.scopeMappings // [] | length' "$REALM_FILE")"
-for i in $(seq 0 $((n - 1))); do
-  scope="$(yq -r ".spec.realm.scopeMappings[$i].clientScope // \"\"" "$REALM_FILE")"
-  if [[ -z "$scope" ]]; then
-    echo "    ! scopeMappings[$i] has no clientScope (client scope mappings are not synced) — skipped"; continue
-  fi
-  sid="$(S="$scope" yq -p json -r '.[] | select(.name == strenv(S)) | .id' <<<"$scopes")"
-  [[ -n "$sid" ]] || { echo "    ! client scope $scope not found in realm $REALM — skipped"; continue; }
-  live_mapped="$(kc get "client-scopes/$sid/scope-mappings/realm" -r "$REALM" --fields name)"
-  while IFS= read -r role; do
-    [[ -z "$role" ]] && continue
-    if [[ -n "$(R="$role" yq -p json -r '.[] | select(.name == strenv(R)) | .name' <<<"$live_mapped")" ]]; then
-      echo "    = $scope <- $role"
-    else
-      echo "    + $scope <- $role"; changes=$((changes + 1))
-      if [[ "$DRY_RUN" == "1" ]]; then
-        echo "    [dry-run] kcadm create client-scopes/$sid/scope-mappings/realm -b [role $role]"
-      else
-        kc create "client-scopes/$sid/scope-mappings/realm" -r "$REALM" \
-          -b "[$(kc get "roles/$role" -r "$REALM" --fields id,name)]" >/dev/null
-      fi
-    fi
-  done < <(yq -r ".spec.realm.scopeMappings[$i].roles // [] | .[]" "$REALM_FILE")
-done
-
-# --- 3b) URLs of import-defined clients (Git is authoritative) ---------------
+# --- 3) URLs of import-defined clients (Git is authoritative) ---------------
 echo "--> import-defined client URLs"
 yq -i 'del(.spec.realm.clients[] | select(.serviceAccountsEnabled == true)) | del(.spec.realm.users[] | select(.serviceAccountClientId))' "$REALM_FILE" # done above
 n="$(yq -r '.spec.realm.clients // [] | length' "$REALM_FILE")"

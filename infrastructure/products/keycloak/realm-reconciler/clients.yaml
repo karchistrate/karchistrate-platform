@@ -1,0 +1,44 @@
+# Which realm roles and audiences the tokens of each client may have (docs/adr/0020). The same for every environment.
+#
+# A role is in a token only if the person has it AND its client has it here. So each program gets only the roles that it needs, and
+# a tenant's client none of the platform's. Without an entry a client gets no role, and the sign-in fails.
+#
+#   roles          realm roles of keycloak/manifests/realm-import.yaml
+#   audiences      the services that take this client's access tokens. Each of them refuses every other token:
+#                  agentgateway, opensearch, polaris, spark-connect
+#   tokenExchange  it may exchange a token that is meant for it, for one that is meant for another service
+#   tenantRoles    also the roles that tenants made: an agent, a dashboard or an approval of a tenant works with them
+#
+# Not here:
+#   * a client with which only its service account can sign in (spark, clickhouse, a tenant's program). It has the roles of its
+#     spec.client.serviceAccountRoles in its tokens, and the audience polaris for a role of Polaris
+#   * a tenant's own clients: they have the tenant's own roles (TENANTS.md, "Keycloak for a tenant")
+#   * argocd, which goes by groups, and kafka-app, substrate and data-prepper, which need no roles
+# An entry for a client that an environment doesn't have does nothing. tests/test_clients.py compares this file with the realms.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-clients
+  labels:
+    platform.karchistrate.dev/realm-content: "true"
+data:
+  realm.json: |
+    {"clients": [
+      {"clientId": "kagent", "tenantRoles": true, "audiences": ["agentgateway"],
+       "roles": ["kagent-user", "opensearch-admin", "opensearch-rag-reader", "opensearch-rag-writer", "opensearch-agent-memory"]},
+      {"clientId": "agentgateway", "tokenExchange": true, "audiences": ["agentgateway", "opensearch"],
+       "roles": ["opensearch-admin", "opensearch-rag-reader", "opensearch-rag-writer", "opensearch-agent-memory"]},
+      {"clientId": "agentgateway-ui", "roles": ["agentgateway-ui-viewer"]},
+      {"clientId": "agentregistry", "audiences": ["agentgateway"], "roles": ["agentregistry-user", "agentregistry-publisher"]},
+      {"clientId": "agentregistry-cli", "audiences": ["agentgateway"], "roles": ["agentregistry-user", "agentregistry-publisher"]},
+      {"clientId": "opensearch-dashboards",
+       "roles": ["opensearch-admin", "opensearch-user", "opensearch-rag-reader", "opensearch-rag-writer"]},
+      {"clientId": "argo-workflows", "tenantRoles": true,
+       "roles": ["argo-workflows-admin", "argo-workflows-viewer", "approval-gate-approver"]},
+      {"clientId": "grafana", "tenantRoles": true,
+       "roles": ["grafana-admin", "grafana-editor", "grafana-viewer", "clickhouse-admin", "clickhouse-user"]},
+      {"clientId": "jaeger", "roles": ["jaeger-viewer"]},
+      {"clientId": "spark-history", "roles": ["spark-history-viewer"]},
+      {"clientId": "spark-connect", "audiences": ["spark-connect"], "roles": ["spark-connect-user"]},
+      {"clientId": "rustfs", "roles": ["rustfs-admin", "rustfs-viewer"]}
+    ]}
