@@ -9,8 +9,9 @@
 # Usage:
 #   scripts/bootstrap/check-database-names.sh <folder with the tenants' documents>
 #
-# It reads the tenants' repos, and the buckets: on kind RustFS's files on this machine (RUSTFS_DATA, default local_mount/rustfs-data),
-# otherwise S3 with the AWS CLI. What runs on the cluster of KUBECONFIG already is left out. It changes nothing.
+# It reads the tenants' repos, and the buckets. On kind these are RustFS's files: in its pod, or on a new cluster without RustFS in
+# local_mount/rustfs-data, and then it has to run on the machine of the cluster (or RUSTFS_DATA=<folder>). Otherwise S3, with the AWS CLI.
+# What runs on the cluster of KUBECONFIG already is left out. It changes nothing.
 # Ends with 0: no name was used before. 1: it names them. 3: it couldn't look at everything, and says at what.
 # deploy-argo-cd.sh runs the same check on kind, and only names them.
 # A private repo needs its credential, as for deploy-argo-cd.sh: TENANT_REPO_CREDENTIAL_<TENANT>.

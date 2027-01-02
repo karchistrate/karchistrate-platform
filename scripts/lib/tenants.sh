@@ -12,9 +12,9 @@
 #   tenants_credentials <values file>         create the repository Secret of each private repo whose credential is given
 #   tenants_unreadable <values file>          name the repos that can't be read from this machine
 #   tenants_names_used <values file>          name the databases in the repos that aren't on the cluster and whose folder in the bucket is
-#                                             in use already (docs/adr/0016). On kind it reads RustFS's files on this machine, because
-#                                             RustFS may not run yet; otherwise it asks S3, with the AWS CLI. Status 1: it found one,
-#                                             3: it couldn't look at everything
+#                                             in use already (docs/adr/0016). On kind it looks at RustFS's files, in its pod or, if it
+#                                             doesn't run yet, on the machine of the cluster; otherwise it asks S3, with the AWS CLI.
+#                                             Status 1: it found one, 3: it couldn't look at everything
 #   tenant_git <tenant> <URL> <arguments>...  git with the credential of this repo
 #
 # The credential of a tenant's private repos is never in its document. It is in the variable
@@ -177,16 +177,33 @@ _tenants_archives() {
   done
   rm -rf "$dir"
 }
+# Where to look for RustFS's files: "pod" if it runs, which is right from every machine. On a new cluster it doesn't run yet: then the folder on this
+# machine, but only if the cluster is here. Another machine's cluster could have other files. Nothing: nobody can look.
+_rustfs_files() {
+  local name ca
+  if [[ -n "${RUSTFS_DATA:-}" ]]; then echo "$RUSTFS_DATA"; return; fi
+  if [[ "$(kubectl -n rustfs get deployment rustfs --ignore-not-found -o jsonpath='{.status.readyReplicas}' 2>/dev/null)" == [1-9]* ]]; then echo pod; return; fi
+  name="$(kubectl config current-context 2>/dev/null)" || return 0
+  ca="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' 2>/dev/null)" || return 0
+  [[ -n "$ca" && "$(kind get kubeconfig --name "${name#kind-}" 2>/dev/null | yq '.clusters[0].cluster.certificate-authority-data')" == "$ca" ]] || return 0
+  echo "${LOCAL_MOUNT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/local_mount}/rustfs-data"
+}
 # <environment> <s3://bucket/path> <folder>: is there something in it? "yes", "no", or nothing if nobody can say.
 _folder_used() {
-  local path="${2#s3://}" files count
+  local path="${2#s3://}" files count look
   path="${path%/}/$3"
   if [[ "$1" == kind ]]; then
-    files="${RUSTFS_DATA:-${LOCAL_MOUNT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/local_mount}/rustfs-data}"
-    [[ -d "$files" && -r "$files" ]] || return 0
-    [[ -d "$files/$path" ]] || { echo no; return; }
-    # RustFS keeps each object as a folder with this file.
-    if [[ -n "$(find "$files/$path" -name xl.meta 2>/dev/null | head -1)" ]]; then echo yes; elif find "$files/$path" >/dev/null 2>&1; then echo no; fi
+    # RustFS keeps each object as a folder with the file xl.meta.
+    # shellcheck disable=SC2016 # $1 and $2 are those of sh
+    look='[ -d "$1" ] && [ -r "$1" ] || exit 0; [ -d "$1/$2" ] || { echo no; exit 0; }
+      if found="$(find "$1/$2" -name xl.meta)"; then all=1; else all=""; fi
+      if [ -n "$found" ]; then echo yes; elif [ -n "$all" ]; then echo no; fi'
+    files="$(_rustfs_files)"
+    case "$files" in
+      "") ;;
+      pod) kubectl -n rustfs exec deployment/rustfs -c rustfs -- sh -c "$look" sh /data "$path" </dev/null 2>/dev/null || true ;;
+      *) sh -c "$look" sh "$files" "$path" 2>/dev/null || true ;;
+    esac
   elif count="$(aws s3api list-objects-v2 --bucket "${path%%/*}" --prefix "${path#*/}/" --max-keys 1 --output json 2>&1)"; then
     jq -r 'if (.Contents // []) == [] then "no" else "yes" end' <<<"${count:-"{}"}"
   elif grep -q NoSuchBucket <<<"$count"; then echo no; fi

@@ -295,8 +295,8 @@ clean_up() {
   is "the folder of orders-g2 is there, that of orders-g1 isn't" "$(folders orders)" "orders-g2"
 }
 refused() { argo annotate --overwrite applications.argoproj.io "$T-$1" argocd.argoproj.io/refresh=normal >/dev/null; grep -m1 -oE "$2" <<<"$(says "$1")"; }
-# <unit>: the folders in its bucket, from RustFS's files on this machine.
-folders() { (cd "${RUSTFS_DATA:-${LOCAL_MOUNT:-$REPO_ROOT/local_mount}/rustfs-data}/$T-$1-db" && find . -name xl.meta | cut -d/ -f2 | sort -u | paste -sd' ' -); }
+# <unit>: the folders in its bucket, from RustFS's files.
+folders() { kubectl -n rustfs exec deployment/rustfs -c rustfs -- find "/data/$T-$1-db" -name xl.meta | cut -d/ -f4 | sort -u | paste -sd' ' -; }
 backup_check() { # <what> <pattern>...: what the hourly check of all databases says
   local job said what="$1" pattern; shift
   job="database-backups-test-$RANDOM"
