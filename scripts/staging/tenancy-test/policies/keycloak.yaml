@@ -13,19 +13,9 @@
         appUrl: https://acme-shop.kind.example.test
         auth: {method: client-secret, secretRef: {name: acme-shop-oidc-client, key: client-secret}}
         loginFlows: [STANDARD, SERVICE_ACCOUNT, DEVICE]
+        serviceAccountRoles: [polaris-lakehouse-reader]
         redirectUris: ["https://acme-shop.kind.example.test/oauth2/callback", "https://shop.kind.example.test/*"]
         webOrigins: ["+", "https://acme-shop.kind.example.test"]
-- case: a client for a program, with a role of the grant realmRoles
-  as: acme
-  object: {<<: *client, metadata: {name: acme-job, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, loginFlows: [SERVICE_ACCOUNT], serviceAccountRoles: [polaris-lakehouse-reader]}}}
-- case: the same role in a client with which people sign in too
-  as: acme
-  object: {<<: *client, metadata: {name: acme-both, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, loginFlows: [SERVICE_ACCOUNT, DEVICE], serviceAccountRoles: [polaris-lakehouse-reader]}}}
-  refused: may only have the login flow SERVICE_ACCOUNT
-- case: the same role in a client that doesn't say who signs in
-  as: acme
-  object: {<<: *client, metadata: {name: acme-nobody, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, serviceAccountRoles: [polaris-lakehouse-reader]}}}
-  refused: may only have the login flow SERVICE_ACCOUNT
 - case: a client without addresses
   as: globex
   object: {<<: *client, metadata: {name: globex-job, namespace: keycloak}, spec: {keycloakCRName: keycloak, realm: platform, client: {enabled: true, loginFlows: [SERVICE_ACCOUNT]}}}

@@ -275,8 +275,8 @@ keycloak:
   gets such a role only if `realmRoles` has it too
 * **A route that takes only tokens for its own program** needs an audience in them. A client with the annotation `platform.karchistrate.dev/token-audience: "true"` has its own name as `aud` in
   its access tokens, within 30 seconds. `platform-app` writes it
-* **A program that signs in as itself** has the roles in `serviceAccountRoles`, which have to be in `realmRoles`. Its client has only the flow `SERVICE_ACCOUNT`: if people signed in with it too, it would
-  get these roles in their tokens. For them, make a second client. A role that begins with `polaris-` also gives the tokens the audience `polaris`. Otherwise no service of the platform takes a token of a tenant
+* **A program that signs in as itself** has the roles in `serviceAccountRoles`, which have to be in `realmRoles`. **Its client needs `SERVICE_ACCOUNT` as its only flow, or the
+  token has no roles:** if people signed in with it too, the program would get these roles in their tokens. For them, make a second client. A role that begins with `polaris-` also gives the tokens the audience `polaris`. Otherwise no service of the platform takes a token of a tenant
 * **`clientSecrets`** are generated in the cluster, in no repo and no vault. In this example the tenant `workloads` gets the Secret `workloads-ledger`, key
   `client-secret`, in `keycloak` and in `wl-ledger`. The client names it, and so does the tenant's pod:
 

@@ -150,7 +150,7 @@ A pull request for the document, then the same two commands as in step 4. The te
 A token is **for** the service that is named in it, its *audience*. agentgateway, OpenSearch, Polaris, Spark Connect, RustFS, and the gateway for a `platform-app` with `callers: jwt` refuse every other token ([ADR 0020](../docs/adr/0020-tokens-only-for-their-service.md)). Kafka doesn't look at the audience, but at the client's name.
 
 * **When somebody signs in to a tenant's program,** the program gets a token with only the tenant's own roles, also if it is an administrator of the platform. No service of the platform takes it. So a tenant's program can't act as an administrator.
-* **A program that signs in to Polaris as itself** gets the right token with the grant `polaris.catalogs`. Its client may only have the login flow `SERVICE_ACCOUNT`. For people who sign in, the tenant makes a second client.
+* **A program that signs in to Polaris as itself** gets the right token with the grant `polaris.catalogs`. Its client has to have `SERVICE_ACCOUNT` as its only login flow, or the token has no roles. For people who sign in, the tenant makes a second client.
 * **An agent uses its own identity,** and not that of the person who talks to it. Everybody in the group `kagent-users` can use every agent of the installation, also this tenant's, and so can do what the agent can do.
 * **On an installation that is older than step 1.8:** first deploy the platform, and wait until the pod `keycloak-realm-reconciler` is ready. `scripts/staging/token-test.sh check` shows that it works.
 
