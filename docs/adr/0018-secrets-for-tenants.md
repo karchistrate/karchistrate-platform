@@ -72,7 +72,7 @@ secrets:
 ### People in ClickHouse
 9. **`global.settings.clickhouse.people`** is a list of `{name, admin}`, empty by default. Everybody in it is a reader, and who has `admin` may switch to `clickhouse_admin` for a session. So nothing changed for the person, only the place.
 10. **A job in the small chart [`products/clickhouse/people`](../../infrastructure/products/clickhouse/people/)** makes these users and drops who left the list. It knows them by a role without rights, `platform_people`. It never changes a user without that
-    role, so it can't take over one of the platform or of somebody who was there before.
+    role, so it can't take over one of the platform or of somebody who was there before. With such a name in the list it does everybody else, and then fails.
 11. **The cluster makes the password,** in the Secret `clickhouse-person-<name>`. It is in no repo and no vault, and a new cluster makes a new one.
 12. **Names have only letters and digits.** SQL users of the platform and of tenants have `_` in them, except three, which the schema refuses. So no person can get the name of a tenant's user that comes later.
 
@@ -84,7 +84,13 @@ secrets:
 * **For an installation from before:** the SQL user of a person from `15-people.sql` stays in ClickHouse until somebody drops it ([README §14](../../platforms/clickhouse/README.md#14-desktop-sql-clients)).
 
 ## Verification
-@@VERIFICATION@@
+On 2027-01-01, on a throwaway kind cluster with Argo CD. Not on the Mac yet, and never on EKS.
+* **Secrets of tenants** ([`tenancy-test.sh`](../../scripts/staging/tenancy-test.sh), with Keycloak and RustFS, 0 failed): with two dummy tenants, each value is looked for in every Secret of the cluster. It is where the document says and
+  nowhere else, also with the same name in both tenants. Taken out of the document, its copy is gone, even while the tenant's repo can't be read. `clean-tenant.sh` leaves no vault and nothing that was saved of it.
+* **The store's conditions,** with the list of dev and a provider of External Secrets for tests: `keycloak` got its secret, and a namespace made by hand was refused (`denied by spec.condition`).
+* **People in ClickHouse:** the job against the real server in a container ([`test-grants.py`](../../scripts/staging/test-grants.py), also in CI), and through Argo CD with two people: sign-in, the admin's role, a new password, somebody who leaves
+  the list, and an old user with the same name. There a mistake came out: because of such a user, somebody who had left the list kept the access. Now the job does everybody else before it fails.
+* **Only rendered, or read in the source of External Secrets 2.8.0:** all of EKS, so also that the prefix of a tenant's store holds there.
 
 ## References
 * [OPERATORS-MANUAL.md](../OPERATORS-MANUAL.md#g-secrets): how the operator writes a value. [TENANTS.md](../../infrastructure/TENANTS.md#secrets-from-outside), for whoever writes a document
