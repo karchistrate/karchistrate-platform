@@ -52,7 +52,8 @@ route:
   timeout: 60s
 
 # A client in Keycloak, for people who sign in and for the program itself. Grants: keycloak.clients, keycloak.clientSecrets
-# Gives the program OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET, and on kind OIDC_CA_FILE.
+# Gives the program OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET, and on kind OIDC_CA_FILE: a CA to trust IN ADDITION to the public
+# ones, never instead of them. Keycloak's address can have a certificate from either. The file can be missing.
 client:
   enabled: false
   # Default: the namespace.
