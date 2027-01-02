@@ -164,7 +164,7 @@ class Test:
                 value = self.secrets[f"{reference['name']}/{reference['key']}"]
             variables += ["-e", f"{item['name']}={value}"]
         image = IMAGES[re.sub(r":.*", "", container["image"].removeprefix(f"{REGISTRY}/"))]
-        out = run("docker", "run", "--rm", "--network", self.network, "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        out = run("docker", "run", "--quiet", "--rm", "--network", self.network, "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
                   "-u", f"{security['runAsUser']}:{security['runAsGroup']}", *mounts, *variables,
                   *[part for item in env for part in ("-e", item)], "--entrypoint", container["command"][0], image, *container["command"][1:], check=False, timeout=400)
         said = (out.stdout + out.stderr).strip()
@@ -324,7 +324,7 @@ until rc alias set root http://storage:9000 root-access-key root-secret-key >/de
 rc bucket create -p root/lakehouse
 echo '{"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": ["s3:*"], "Resource": ["arn:aws:s3:::lakehouse", "arn:aws:s3:::lakehouse/*"]}]}' >/tmp/p.json
 rc admin policy create root polaris-rw /tmp/p.json; rc admin user add root polaris polaris-secret-key; rc admin policy attach root polaris-rw --user polaris'''
-    run("docker", "run", "--rm", "--network", test.network, "--entrypoint", "/bin/sh", IMAGES["rc"], "-c", setup)
+    run("docker", "run", "--quiet", "--rm", "--network", test.network, "--entrypoint", "/bin/sh", IMAGES["rc"], "-c", setup)
 
     def sign_in(name, secret, scope):
         status, text = http("POST", f"{url}/api/catalog/v1/oauth/tokens", form={"grant_type": "client_credentials", "client_id": name, "client_secret": secret, "scope": scope})
