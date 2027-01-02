@@ -819,7 +819,7 @@ one and rendering dev in CI continuously. A short **proof of concept (1.0d)** th
 | Secrets | in-cluster mock vault | AWS SM via `ClusterSecretStore` | ✅ ExternalSecret names stay the same; tenant prefix `karchistrate-<env>/tenants/<t>/*`. ⚠ The platform's store needs `conditions` first: today any namespace can read every secret through it (1.1) |
 | Images | GHCR (multi-arch) | GHCR ★ or an ECR mirror (D64) | ✅ with GHCR; ⚠ ECR needs a mirror target (D.3) |
 | Hostnames / TLS / ingress | `*.kind.karchistrate.dev`, Let's Encrypt DNS-01, Cloudflare Tunnel | `*.dev.karchistrate.dev` delegated to Route 53, ACM or cert-manager, ALB/NLB, ExternalDNS | ✅ by design; Step 0.7 already plans the `aws.`/`dev.` delegation |
-| CNPG backups/restore | Barman → RustFS, `cnpg-backups.sh` generations | Barman → S3 (Pod Identity) | ⚠ one design for both is decided in [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md) (1.5a), and built in 1.5b and D.6; dev/prod have none today |
+| CNPG backups/restore | Barman → RustFS, `cnpg-backups.sh` generations | Barman → S3 (Pod Identity) | ⚠ one design for both is decided in [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md) (1.5a). Built for tenants on kind in 1.5b; D.6 brings it to dev/prod, which have none today |
 | Agents on Substrate | gVisor on kind nodes | gVisor on EKS nodes; assets mirrored to S3; with ECR, pulls via the credential provider | ✅ an agent answered from a sandbox on EKS (1.0d4); ⚠ not tested with ECR |
 | Coder harness | Copilot subscription | same harness in **BYOK** mode (Anthropic/OpenAI or **Bedrock**) | ✅ by design (D30, D34) |
 | Optional Ollama | native on the Mac | not used (Bedrock instead) | ✅ profile override per env |
@@ -2934,6 +2934,7 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * Docs: TENANTS.md (restore, switch, and what a rebuilt cluster means) and OPERATORS-MANUAL.md.
 * *Done when:* a tenant DB can be backed up, PITR-restored into a new generation, and switched over through pull requests, with no laptop script; the drill has run on its schedule; and with Argo CD, a rebuilt cluster shows
   that the database isn't the old one.
+* *Result:* built and tested on throwaway kind clusters, see [handoffs/1.5b.md](handoffs/1.5b.md) and "As built" in [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md). Contract `v1alpha1.5`. The verify session on the Mac is next.
 
 **1.6 Golden-path charts v1** · L · E (R for review) · deps: 1.0b, 1.2–1.5, E.1–E.4
 * The charts take domains and names from the central settings (1.0b) from the start.
@@ -3704,7 +3705,8 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 1.4c | done (2027-01-01) | branch `se3/1.4c-tenant-data-grants`, #52. Buckets, OpenSearch, Polaris, ClickHouse and Grafana for tenants, and revoked when they leave the document. Verified on the Mac with 1.4d in one deployment: `tenancy-test.sh run` with 188 checks and all 14 suites, 0 failed. See [handoffs/1.4c.md](handoffs/1.4c.md) and [ADR 0017](../adr/0017-data-grants-for-tenants.md) |
 | 1.4d | done (2027-01-01) | branch `se3/1.4d-tenant-secrets`, #53 against the branch of 1.4c. A tenant's document says which namespace gets which secret; the operator writes the value into a vault namespace, or on EKS into Secrets Manager, and the platform copies it. The store `aws-secrets-manager` is only for 14 namespaces. The SQL users of people in ClickHouse are in the settings of an installation. Verified on the Mac with 1.4c, 0 failed; not on EKS. See [handoffs/1.4d.md](handoffs/1.4d.md) and [ADR 0018](../adr/0018-secrets-for-tenants.md) |
 | 1.5a | done (2027-01-01) | branch `se3/1.5a-cnpg-backup-design`, #51, only docs. [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md) is accepted: the generation of a database is its name in Git, a restored one starts next to the old one, and the switch is a pull request. Tried on a throwaway kind cluster without Argo CD; not on EKS. See [handoffs/1.5a.md](handoffs/1.5a.md). Next: 1.5b, after 1.4c and 1.4d |
-| 1.5b – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
+| 1.5b | built, verify pending (2027-01-01) | branch `se3/1.5b-cnpg-backups`, #54 against `main`, **not merged**. A tenant's database is backed up, restored to a point in time and switched over with pull requests, and a weekly drill restores the newest backup. The archive of a database can't change, and its account is only for it. Argo CD shows a database that can't archive, and an hourly job finds those without a backup. The contract is `v1alpha1.5`. Proven on throwaway kind clusters with Argo CD, also on one that was made again; not on EKS. See [handoffs/1.5b.md](handoffs/1.5b.md). Next: a verify session on the Mac, then 1.6 |
+| 1.6 – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
 | D.2 – D.4 | built (2026-12-30) | in 1.0d3; run again after the kind MVP |

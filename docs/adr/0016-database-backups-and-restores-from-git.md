@@ -178,14 +178,15 @@ were tiny and had one instance. Manifests were applied with server-side apply, a
 ### Assumptions
 * **Nothing of this ran on EKS.** That one Pod Identity association is enough for all generations follows from the ServiceAccount and from CNPG's documentation.
 * **Argo CD wasn't in the trial.** In the trial, CNPG reported `Cluster in healthy state` for the fenced database. That Argo CD makes *Healthy* of it, and *Suspended* of a sleeping one, was read in our health rule, and the order of
-  the waves in Argo CD's source. 1.5b has to prove both.
+  the waves in Argo CD's source. 1.5b has proven both: see "As built".
 * **The controller was only thought through,** not built. The realm reconciler of ADR 0015 has about 250 lines for a much smaller task.
 * That the plugin doesn't clean up old folders was read in its source (`retention.go`), not waited for.
 * A restore takes longer with real data. Nobody has measured how long. For large databases on EKS, volume snapshots may be better (D.6).
 * Databases with a standby weren't tried.
 
 ## As built (1.5b)
-The decision stands. This is what the build has added to it or made more precise:
+The decision stands. `scripts/staging/database-test.sh` proves it on a kind cluster with Argo CD: backup, drill, restore, the switch and back, clean-up, and the same repos on a cluster that was made again. In the switch, the old database had stopped
+before the Service changed, and a program with an open connection wrote into the new one about a second later. This is what the build has added to the decision or made more precise:
 
 * **A grant of its own for the account of a database:** `buckets[].databases` in the tenant's document. So a policy can refuse every pod with that account that CloudNativePG didn't make. With only `readWrite`, nothing says which account belongs to a
   database and which to a program.
