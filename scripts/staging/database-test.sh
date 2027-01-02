@@ -374,6 +374,8 @@ case "$ACTION" in
     unit orders; unit stock
     # No pod comes of it, because the quota has no room for its volume.
     printf 'apiVersion: postgresql.cnpg.io/v1\nkind: Cluster\nmetadata: {name: bare, labels: {app.kubernetes.io/name: bare}, annotations: {argocd.argoproj.io/sync-wave: "3"}}\nspec: {instances: 1, imageName: "%s/postgresql:18.4", storage: {size: 100Gi}}\n' "$REGISTRY" >"$(folder stock)/templates/bare.yaml"
+    # A tenant may write anything into this file, also what the ApplicationSet calls its own values. The unit is deployed from where it is.
+    printf 'path: {path: other, segments: [apps, other]}\nvalues: {repoURL: "https://example.test/other.git", revision: other, folder: other}\n' >>"$(folder stock)/Chart.yaml"
     git_server; push "The units"; document; deploy with
     password orders; password stock
     begin

@@ -15,6 +15,27 @@ A tenant can't write any of this: in the namespace keycloak it may only write Ke
 */ -}}
 {{- define "tenant.keycloak" }}
 {{- $tenant := .Values.tenant.metadata.name }}
+{{- if and (has "keycloak" .Values.products) (.Values.tenant.spec.grants.gateway | default dict).hostnames }}
+# The gateway checks Keycloak's tokens at the tenant's routes, and gets the keys from the Service in the cluster. Without this it answers every
+# request there with 500. Only for the keys: no route of the tenant can lead here.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: tenant-{{ $tenant }}-jwks
+  namespace: keycloak
+  labels:
+    {{- include "tenant.labels" . | nindent 4 }}
+spec:
+  from:
+    {{- range .Values.tenant.spec.grants.namespaces.names }}
+    {{- if not (or .gate (has "agents" (.runs | default list))) }}
+    - {group: gateway.kgateway.dev, kind: GatewayExtension, namespace: {{ .name }}}
+    {{- end }}
+    {{- end }}
+  to:
+    - {group: "", kind: Service, name: keycloak-service}
+---
+{{- end }}
 {{- $grant := .Values.tenant.spec.grants.keycloak | default dict }}
 {{- if has "keycloak" (include "tenant.shared" . | fromJsonArray) }}
 {{- $roles := $grant.roles | default list }}

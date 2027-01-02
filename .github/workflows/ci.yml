@@ -27,6 +27,7 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
+      golden: ${{ steps.diff.outputs.golden }}
       helm: ${{ steps.diff.outputs.helm }}
       render: ${{ steps.diff.outputs.render }}
       tenants: ${{ steps.diff.outputs.tenants }}
@@ -47,10 +48,12 @@ jobs:
           printf '%s\n' "$changed"
           match() { grep -qE "$1" <<<"$changed" && echo true || echo false; }
           {
+            # With the operators and gateways that they run on, and the policies that look at what they make.
+            echo "golden=$(match '^(infrastructure/(charts|examples)/|infrastructure/environments/kind/agentgateway/|infrastructure/products/keycloak/|infrastructure/images/|scripts/golden-path/|scripts/lib/gateway-versions\.sh$|scripts/prereqs/install-(kyverno|chainsaw)\.sh$|scripts/staging/(test-policies\.py$|tenancy-test/policies/)|\.github/workflows/(golden-path|publish-charts|ci)\.yml$)')"
             echo "helm=$(match '^(infrastructure/charts/|infrastructure/environments/|scripts/staging/validate-helm\.sh$|\.github/workflows/(helm-validate|ci)\.yml$)')"
             echo "render=$(match '^(infrastructure/(charts|environments|products|bootstrap)/|kind/|scripts/|\.github/workflows/(render|ci)\.yml$)')"
             # Also what the platform deploys itself: the policies of tenants may not refuse it.
-            echo "tenants=$(match '^(infrastructure/(schemas|charts|environments|examples|products|bootstrap)/|scripts/lib/gateway-versions\.sh$|scripts/prereqs/install-kyverno\.sh$|scripts/staging/(check-tenants\.py$|test-(policies|grants|health)\.py$|render-apps\.sh$|tenancy-test/)|\.github/workflows/(tenants|ci)\.yml$)')"
+            echo "tenants=$(match '^(infrastructure/(schemas|charts|environments|examples|products|bootstrap)/|scripts/lib/gateway-versions\.sh$|scripts/prereqs/install-kyverno\.sh$|scripts/golden-path/package\.sh$|scripts/staging/(check-tenants\.py$|test-(policies|grants|health)\.py$|render-apps\.sh$|tenancy-test/)|\.github/workflows/(tenants|ci)\.yml$)')"
             echo "terraform=$(match '^(infrastructure/terraform/|\.github/workflows/(terraform-validate|ci)\.yml$)')"
           } | tee -a "$GITHUB_OUTPUT"
 
@@ -66,6 +69,11 @@ jobs:
             echo "::error::Generate the value in scripts/bootstrap/deploy-<product>.sh or seed-aws-secrets.sh instead."
             exit 1
           fi
+
+  golden-path:
+    needs: changes
+    if: needs.changes.outputs.golden == 'true'
+    uses: ./.github/workflows/golden-path.yml
 
   helm-validate:
     needs: changes
@@ -88,7 +96,7 @@ jobs:
     uses: ./.github/workflows/terraform-validate.yml
 
   ci-ok:
-    needs: [changes, no-default-credentials, helm-validate, render, tenants, terraform-validate]
+    needs: [changes, no-default-credentials, golden-path, helm-validate, render, tenants, terraform-validate]
     if: always()
     runs-on: ubuntu-latest
     steps:

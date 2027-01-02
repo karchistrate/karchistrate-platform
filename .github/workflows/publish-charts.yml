@@ -1,0 +1,58 @@
+# ---------------------------------------------------------------------------
+# Publish the golden-path charts to oci://ghcr.io/<owner>/charts, all with the same version.
+#
+# Only for a tag charts-<version> on a commit of main, which the owner sets by hand:
+#   git tag charts-0.1.0 && git push origin charts-0.1.0
+# A version is published once and never changes: tenants pin it. The next change gets the next version.
+# A new package on GHCR is private. Make each one public once, in its settings, or Argo CD can't read it.
+# ---------------------------------------------------------------------------
+name: publish-charts
+
+on:
+  push:
+    tags: ["charts-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/golden-path.yml
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      HELM_VERSION: v4.1.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag is the charts' version, on main
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME isn't on main"; exit 1; }
+          for file in infrastructure/charts/golden-path/*/Chart.yaml; do
+            grep -qxF "version: ${GITHUB_REF_NAME#charts-}" "$file" || { echo "::error::$file has another version than $GITHUB_REF_NAME"; exit 1; }
+          done
+      - name: Install helm
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" | sudo tar -xz -C /usr/local/bin --strip-components=1 linux-amd64/helm
+      - name: Package and push
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          registry="oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"
+          helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+          scripts/golden-path/package.sh packages
+          # All of them, before the first one is pushed.
+          for package in packages/*.tgz; do
+            chart="$(basename "$package" "-${GITHUB_REF_NAME#charts-}.tgz")"
+            if helm show chart "$registry/$chart" --version "${GITHUB_REF_NAME#charts-}" >/dev/null 2>&1; then echo "::error::$chart ${GITHUB_REF_NAME#charts-} is published already"; exit 1; fi
+          done
+          for package in packages/*.tgz; do helm push "$package" "$registry"; done

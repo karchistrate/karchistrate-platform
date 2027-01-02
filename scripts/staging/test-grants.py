@@ -470,14 +470,36 @@ def polaris(test):
 
 
 # --- opensearch -------------------------------------------------------------------
+# OpenSearch's image has a certificate for other names: this is its address in the cluster, with one that the chart's job can check.
+FRONT = '''
+import socket, ssl, threading
+inside, outside = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER), ssl._create_unverified_context()
+inside.load_cert_chain("/tls/tls.crt", "/tls/tls.key")
+def copy(a, b):
+    try:
+        while data := a.recv(65536): b.sendall(data)
+    except OSError: pass
+    finally:
+        for end in (a, b): end.close()
+def serve(client):
+    try: client, server = inside.wrap_socket(client, server_side=True), outside.wrap_socket(socket.create_connection(("opensearch", 9200)))
+    except OSError: return
+    threading.Thread(target=copy, args=(client, server), daemon=True).start(); copy(server, client)
+listener = socket.create_server(("", 9200))
+while True: threading.Thread(target=serve, args=(listener.accept()[0],), daemon=True).start()
+'''
+
+
 def opensearch(test):
-    tls = test.certificate("kubernetes.default.svc")
+    tls = test.certificate("kubernetes.default.svc", "opensearch.opensearch.svc.cluster.local")
     _, token = service_accounts(test, tls, "kubernetes.default.svc")
     # Which indices a document makes by itself, as on kind.
     with open("infrastructure/environments/kind/opensearch/cluster-values.yaml", encoding="utf-8") as file:
         automatic = re.search(r'^ *action\.auto_create_index: "(.+)"$', file.read(), re.M)[1]
     port = test.start("opensearch", IMAGES["opensearch"], "-e", "discovery.type=single-node", "-e", f"action.auto_create_index={automatic}", "-e", "OPENSEARCH_JAVA_OPTS=-Xms768m -Xmx768m", "-e", "OPENSEARCH_INITIAL_ADMIN_PASSWORD=Grants-test-1!",
-                      "-e", "DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI=true", "-v", f"{tls}/ca.crt:/usr/share/opensearch/config/kube-root-ca/ca.crt:ro", port=9200)
+                      "-e", "DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI=true", "-v", f"{tls}/ca.crt:/usr/share/opensearch/config/kube-root-ca/ca.crt:ro", port=9200, alias=["opensearch"])
+    database = test.containers[-1]
+    test.start("front", IMAGES["python"], "-v", f"{tls}:/tls:ro", alias=["opensearch.opensearch.svc.cluster.local"], command=["python3", "-c", FRONT])
     url = f"https://127.0.0.1:{port}"
     until("OpenSearch", lambda: http("GET", url, ca=False, timeout=3)[0] == 401, 120)
 
@@ -488,7 +510,7 @@ def opensearch(test):
         folder = f"security-{time.monotonic_ns()}"
         for name in ("config.yml", "roles.yml", "roles_mapping.yml"):
             test.write(f"{folder}/{name}", files[name])
-        container = test.containers[-1]
+        container = database
         run("docker", "cp", f"{test.folder}/{folder}", f"{container}:/tmp/{folder}")
         where = "/usr/share/opensearch/config"
         out = run("docker", "exec", container, "bash", "-c", f"set -e; cp -r {where}/opensearch-security /tmp/{folder}-all; cp /tmp/{folder}/* /tmp/{folder}-all/; cd /usr/share/opensearch/plugins/opensearch-security/tools; "
@@ -508,6 +530,26 @@ def opensearch(test):
            ask(writer, "PUT", "tt-a-notes/_mapping", {"properties": {"y": {"type": "keyword"}}}), ask(writer, "POST", "tt-a-new/_doc?refresh=true", {"x": "y"}), ask(writer, "GET", "tt-a-notes/_search"),
            ask(writer, "POST", "tt-a-notes/_bulk", None), ask(writer, "PUT", "tt-a-notes/_settings", {"index": {"refresh_interval": "5s"}})]
     test.check("its ServiceAccount makes an index, writes and searches, and a document alone makes no index", got[:5] == [200, 201, 200, 404, 200] and got[5] == 400 and got[6] == 200, got)
+
+    # The job of the chart platform-app, with the same grant.
+    chart = run(f"{ROOT}/scripts/golden-path/package.sh", f"{test.folder}/packages", "platform-app").stdout.strip()
+    test.mounts |= {"platform-ca": tls, "opensearch": os.path.dirname(test.write("writer/token", token("tt-a-ok", "writer", "opensearch")))}
+
+    def indices(mappings, expected=0):
+        values = test.write(f"app-{time.monotonic_ns()}.json", json.dumps({
+            "global": {"platform": {"environment": "kind", "tenant": A, "domain": DOMAIN, "registry": REGISTRY}}, "name": "writer", "image": f"{REGISTRY}/x:1",
+            "opensearch": {"enabled": True, "indices": [{"name": "tt-a-orders", "settings": {"number_of_replicas": 0}, "mappings": {"properties": mappings}}]}}))
+        objects = {(item["kind"], item["metadata"]["name"]): item for item in documents(run("helm", "template", "x", chart, "-n", "tt-a-ok", "-f", values).stdout)}
+        name = next(name for kind, name in objects if kind == "Job")
+        return name, test.run_job(objects, name, expected=expected)
+
+    first, made = indices({"at": {"type": "date"}})
+    second, there = indices({"at": {"type": "date"}, "city": {"type": "keyword"}})
+    fields = http("GET", f"{url}/tt-a-orders/_mapping", {"Authorization": f"Bearer {token('tt-a-ok', 'writer', 'opensearch')}"}, ca=False)[1]
+    test.check("platform-app makes the index of a program, and adds a field later with another job", "tt-a-orders: made" in made and "tt-a-orders: was there" in there and first != second
+               and json.loads(fields)["tt-a-orders"]["mappings"]["properties"] == {"at": {"type": "date"}, "city": {"type": "keyword"}}, (made, there, fields))
+    _, refused = indices({"at": {"type": "keyword"}}, expected=1)
+    test.check("and its job fails if a field can't change", "can't be changed to these" in refused, refused)
     got = [ask(reader, "GET", "tt-a-notes/_search"), ask(reader, "GET", "tt-a-notes/_doc/1"), ask(reader, "GET", "tt-a-notes/_mapping"), ask(reader, "GET", "tt-a-*/_count")]
     test.check("the one that reads reads", got == [200] * 4, got)
     got = [ask(reader, "POST", "tt-a-notes/_doc", {"x": "z"}), ask(reader, "PUT", "tt-a-more"), ask(reader, "DELETE", "tt-a-notes"), ask(reader, "DELETE", "tt-a-notes/_doc/1")]

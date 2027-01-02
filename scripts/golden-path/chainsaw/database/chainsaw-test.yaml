@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata: {name: database}
+spec:
+  description: platform-app with platform-db
+  steps:
+    - name: a program with a database
+      try:
+        - script:
+            shell: bash
+            content: |
+              source "$FILES/lib.sh"
+              unit report platform-app acme-shop <<YAML
+              name: report
+              image: ghcr.io/cloudnative-pg/postgresql:18.4
+              command: [sleep, infinity]
+              probes: {readiness: "", liveness: ""}
+              postgres: {enabled: true, name: orders, metrics: {enabled: false}, drill: {enabled: false}}
+              YAML
+        - assert:
+            resource:
+              apiVersion: postgresql.cnpg.io/v1
+              kind: Cluster
+              metadata: {name: orders-g1, namespace: acme-shop}
+              status: {readyInstances: 1}
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata: {name: report, namespace: acme-shop}
+              status: {availableReplicas: 1}
+              spec: {template: {spec: {serviceAccountName: report, automountServiceAccountToken: false}}}
+        - script:
+            shell: bash
+            content: |
+              source "$FILES/lib.sh"
+              ask() { kubectl -n acme-shop exec deployment/report -- psql -Atqc "$1" 2>&1 | tail -1; }
+              says "the program reaches it with what the chart gives it, and checks the certificate" "orders orders on, verify-full" \
+                ask "SELECT current_user || ' ' || current_database() || ' ' || current_setting('ssl') || ', verify-full' FROM pg_stat_ssl WHERE pid = pg_backend_pid() AND ssl"
+              says "the database finds damaged pages" on ask "SHOW data_checksums"
+              says "the program has no file with a key of the database" "ca.crt" kubectl -n acme-shop exec deployment/report -- ls /etc/platform/database-ca
+              account="$(kubectl -n acme-shop get pod -l app.kubernetes.io/name=report -o jsonpath='{.items[0].spec.serviceAccountName}') $(kubectl -n acme-shop get pod orders-g1-1 -o jsonpath='{.spec.serviceAccountName}')"
+              says "the accounts of the program and of its database" "report orders" echo "$account"
+      catch:
+        - script:
+            shell: bash
+            content: kubectl -n acme-shop get clusters,pods,events; kubectl -n acme-shop describe cluster orders-g1 | tail -40

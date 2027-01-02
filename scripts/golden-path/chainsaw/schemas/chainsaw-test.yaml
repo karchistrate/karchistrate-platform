@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata: {name: schemas}
+spec:
+  description: everything that the cases of test.py make, in the real CRDs
+  steps:
+    - name: the API server takes it
+      try:
+        - script:
+            shell: bash
+            content: |
+              source "$FILES/lib.sh"
+              failed=0
+              for file in "$WORK"/objects/*.json; do
+                if said="$(kubectl apply --server-side --force-conflicts --dry-run=server -f "$file" 2>&1)"; then echo "ok    $(basename "$file" .json): $(wc -l <<<"$said") objects"
+                else failed=1; echo "FAIL  $(basename "$file" .json): $said"; fi
+              done
+              exit "$failed"

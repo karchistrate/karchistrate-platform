@@ -3,6 +3,7 @@
 
   test.py            All of it. CRDS=<file> keeps the downloaded CRDs for the next run, as for test-policies.py
   test.py render     Without the policies, so without kyverno and without a download
+  test.py objects <folder>   Write what the cases make into files, for chainsaw.sh
 
 The charts are packaged as they would be published, and rendered for the tenant acme of scripts/staging/tenancy-test/policies:
   * the cases in cases/<chart>.yaml, which are a list of
@@ -200,7 +201,22 @@ def cases(chart):
     return yaml(None, f"{ROOT}/scripts/golden-path/cases/{chart}.yaml")[0]
 
 
+def write(out):
+    os.makedirs(out, exist_ok=True)
+    with tempfile.TemporaryDirectory() as folder:
+        for package in run(f"{ROOT}/scripts/golden-path/package.sh", f"{folder}/packages").stdout.split():
+            chart = os.path.basename(package).rpartition("-")[0]
+            for number, case in enumerate(case for case in cases(chart) if "refused" not in case):
+                objects, error = render(folder, package, case.get("namespace", "acme-shop"), case["values"])
+                if error:
+                    sys.exit(f"Error: {chart}, {case['case']}: {error}")
+                with open(f"{out}/{chart}-{number}.json", "w", encoding="utf-8") as file:
+                    json.dump({"apiVersion": "v1", "kind": "List", "items": objects}, file)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["objects"] and len(sys.argv) == 3:
+        sys.exit(write(sys.argv[2]))
     if sys.argv[1:] not in ([], ["render"]):
         sys.exit(__doc__)
     sys.exit(main(not sys.argv[1:]))
