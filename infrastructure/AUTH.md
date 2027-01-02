@@ -711,6 +711,10 @@ passes the verified token to kagent's controller, which verifies nothing itself.
 The platform owns that last route and the two ReferenceGrants
 ([kind/kagent/manifests/edge-agents.yaml](environments/kind/kagent/manifests/edge-agents.yaml)).
 
+**The same check for a tenant's program:** `route.callers: jwt` in the chart [`platform-app`](charts/golden-path/README.md). The platform's
+`ReferenceGrant tenant-<tenant>-jwks` in `keycloak` lets the gateway get Keycloak's keys for the tenant's `GatewayExtension`s. Without it every request
+is answered with 500, and none reaches the program.
+
 ## 4. Machine-to-machine (M2M) patterns
 
 ### 4.1 Kafka — client credentials + SASL/OAUTHBEARER
@@ -864,7 +868,7 @@ sequenceDiagram
 | OpenSearch | `openid_substrate_actor_auth_domain` (order 4); `platform_rag_read` users `actor/kagent/*`; keys from `http://agentgateway…:8080/substrate-idp/openid/v1/jwks` (route `substrate-idp-jwks`; agentgateway does the TLS), so no CA file and no startup ordering | [kind/opensearch/manifests/security/securityconfig.yaml](environments/kind/opensearch/manifests/security/securityconfig.yaml), [cluster-values.yaml](environments/kind/opensearch/cluster-values.yaml) |
 | MCP server | no own credentials; `OPENSEARCH_DYNAMIC_CONNECTION=false` so callers can't redirect the forwarded token | [kind/opensearch/manifests/mcp-server.yaml](environments/kind/opensearch/manifests/mcp-server.yaml) |
 | Other actor-JWT servers | `RemoteMCPServer agentregistry` (`/mcp/actors/agentregistry`, `actorJwt.audiences: [agentregistry]`, same route/policy shape; the identical-settings rule applies per Agent, so keep it and the `opensearch`-audience servers on separate Agents or give all of them both audiences) | [kind/agentregistry/manifests/kagent.yaml](environments/kind/agentregistry/manifests/kagent.yaml), [agentgateway.yaml](environments/kind/agentregistry/manifests/agentgateway.yaml) |
-| Application-owned servers | the same shape in an application's own agent namespace, for its own atespace. The platform only labels the namespace for `substrate-ca-bundle` (kagent README §3). First one: karchistrate-workloads `examples/02-mcp-actor-jwt`, which also allows one tool per rule (layer 4) and passes the server only the verified `sub`, not the token | [kind/kagent/manifests/prereq/namespaces.yaml](environments/kind/kagent/manifests/prereq/namespaces.yaml) |
+| Application-owned servers | the same shape in an application's own agent namespace, for its own atespace. The platform only labels the namespace for `substrate-ca-bundle` (kagent README §3). First one: karchistrate-workloads `examples/02-mcp-actor-jwt`, which also allows one tool per rule (layer 4) and passes the server only the verified `sub`, not the token. A tenant gets all of it from the chart [`platform-mcp`](charts/golden-path/README.md), and the platform labels each of its namespaces without agents. There the network also refuses a direct connection from `ate-system`, so no agent gets around the gateway and its list of tools | [kind/kagent/manifests/prereq/namespaces.yaml](environments/kind/kagent/manifests/prereq/namespaces.yaml) |
 
 The trust boundary is the **atespace**: any actor in atespace `kagent` (the
 Agents in namespace `kagent`) is authorized. Each request, though, carries a

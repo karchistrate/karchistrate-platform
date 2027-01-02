@@ -32,6 +32,13 @@ hostname iam.example.com, and the grant gateway.hostnames has only acme-*.exampl
 
 Argo CD tries a refused sync again up to ten times. After a fix in Git it starts again by itself.
 
+## The charts
+
+[`charts/golden-path/`](charts/golden-path/README.md) has charts for a program, a database, an MCP server and an agent. They know the platform's addresses and certificates, and what they make fits the policies below. Nobody has to use them.
+
+Argo CD gives every unit that is a Helm chart (a `Chart.yaml` in `<unit>/deploy/envs/<environment>/`) these values, as `global.platform`: `environment`, `tenant`, `domain`, `registry` and `snapshots`. So no domain has to be in the tenant's repo.
+They win over what the unit has there itself. A `Chart.yaml` that isn't YAML stops changes for all units of this tenant until it is repaired. What runs goes on running.
+
 ## What the policies allow
 
 **In `kafka`** (needs the grant `kafka`)
@@ -55,6 +62,8 @@ Argo CD tries a refused sync again up to ten times. After a fix in Git it starts
 * **Backends and policies of the gateways** have only the fields that can't reach further than the tenant itself. A backend leads to
   a Service of the tenant or to an address of `egress.origins`
 * **Shared services:** which ones a namespace may connect to is in the document, [below](#shared-services)
+* **Who connects to a program:** the same namespace, and the platform (gateways, operators, Prometheus). Not the tenant's other namespaces, and not agents: they come through agentgateway, which knows each agent and its tools. A `NetworkPolicy` of
+  the tenant can open more, also for agents (the namespace `ate-system`). Then every agent of every tenant can connect
 * **The network:** a `NetworkPolicy` may open pods and namespaces. An `ipBlock` is for the internet and needs `egress.origins`. It can
   only say "the internet, on these ports", because a NetworkPolicy knows no hostnames
 * **Agents:** their models, MCP servers, skills and `EgressPolicy` lead to Services of the cluster or to `egress.origins`. The snapshots
@@ -275,8 +284,8 @@ with an account that the document has already, needs no change of the document.
 
 ## A database and its backups
 
-A tenant brings its databases itself, as CloudNativePG `Cluster`s in its repo. Copy the example: [`examples/tenant-database/`](examples/tenant-database/README.md). It has the
-database, its backups, the restore drill, and every pull request below as a patch. Why it is built like this: [ADR 0016](../docs/adr/0016-database-backups-and-restores-from-git.md).
+A tenant brings its databases itself, in its repo. The chart [`platform-db`](charts/golden-path/README.md) makes the database with its backups and the restore drill, and [`examples/tenant-database/`](examples/tenant-database/README.md) uses it, with
+every pull request below as a patch of a few lines. Why it is built like this: [ADR 0016](../docs/adr/0016-database-backups-and-restores-from-git.md).
 
 In the tenant's document:
 
@@ -284,7 +293,7 @@ In the tenant's document:
 buckets:
   - {name: acme-orders-db, databases: [acme-orders/orders]}    # <namespace>/<ServiceAccount> of the database
 secrets:
-  - {name: orders-db, namespaces: [acme-orders]}               # its first user: username and password
+  - {name: orders, namespaces: [acme-orders]}                  # its first user: username (orders) and password
 ```
 
 * **The name of the `Cluster` is the generation,** `orders-g1`, and also its folder in the bucket. **Never use a name twice:** not for a restored database, and not after the cluster was made again.
@@ -304,26 +313,26 @@ secrets:
 * **Every hour** the platform looks at all databases: no backup at all, none in the last 50 hours, archiving fails, or the last restore drill failed. Then the operator gets an alert. A database that needs no backup says so, with the annotation
   `platform.karchistrate.dev/no-backup: "<reason>"`.
 * **The restore drill** is the proof. Every Sunday a workflow restores the newest backup into a copy, asks it something and deletes it:
-  `kubectl -n acme-orders get workflows -l platform.karchistrate.dev/restore-drill`. Write a query whose answer shows that the data is there. Change `serverName` in it with every switch.
+  `kubectl -n acme-orders get workflows -l platform.karchistrate.dev/restore-drill`. Write a query (`drill.query`) whose answer shows that the data is there. It follows `inUse`.
 
 ### Restore to a point in time
 Three pull requests in the tenant's repo, with a look at the database after each, and later one that deletes. Nobody needs a script or rights in the cluster until the deletion.
 
-1. **Restore** (`1-restore.patch`). Add `orders-g2`, with `recovery` from `orders-g1` and a `targetTime` just before the mistake, at least 5 minutes ago. `orders-g1` runs on and isn't touched. The namespace needs room for both: `quota`.
+1. **Restore** (`1-restore.patch`). Add `{name: g2, from: g1, targetTime: …}` to `generations`, with a time just before the mistake, at least 5 minutes ago. `orders-g1` runs on and isn't touched. The namespace needs room for both: `quota`.
    Before you go on:
    * `orders-g2` is *Healthy*, and its data is right: `kubectl -n acme-orders exec orders-g2-1 -c postgres -- psql -d orders -c '<query>'`
    * it has its first backup: `kubectl -n acme-orders get backups`
-2. **Switch** (`2-switch.patch`). `orders-g1` stops, and then the Service leads to `orders-g2`. Programs lose their connections and have to connect again. **What was written to `orders-g1` after the `targetTime` isn't in `orders-g2`.**
+2. **Switch** (`2-switch.patch`): `inUse: g2`, and `state: stopped` for `g1`. The chart refuses one without the other. `orders-g1` stops, and then the Service leads to `orders-g2`. Programs lose their connections and have to connect again. **What was written to `orders-g1` after the `targetTime` isn't in `orders-g2`.**
    It also works if `orders-g1` is broken or can't archive any more.
-3. **Sleep** (`3-sleep.patch`), as soon as the programs work. `orders-g1` keeps its volume and uses no CPU and no memory. The unit then shows *Suspended*. The fence (`fencedInstances`) has to go in the same pull request, because a fenced
+3. **Sleep** (`3-sleep.patch`): `state: asleep` for `g1`, as soon as the programs work. `orders-g1` keeps its volume and uses no CPU and no memory. The unit then shows *Suspended*. The fence of step 2 goes at the same time, because a fenced
    database never falls asleep. So `orders-g1` starts once more for about half a minute, and no program notices: the Service leads to `orders-g2`.
-4. **Remove** (`4-remove.patch`), days later. Argo CD is refused, and the platform's owner confirms it: [Deleting a database](#deleting-a-database). Then the same for its backups.
+4. **Remove** (`4-remove.patch`), days later: take `g1` out of the list. The database stays, the unit is *OutOfSync*, and the platform's owner confirms the deletion: [Deleting a database](#deleting-a-database). Then the same for its backups.
 
 **Back to the old one,** instead of step 3: `back.patch`. What was written to `orders-g2` is lost. Don't use `git revert`: it would start `orders-g1` last, after the Service has changed.
 
 **To move a database without losing anything:** stop the programs, put the old one to sleep, and restore without a `targetTime`. It is down for as long as the restore takes.
 
-**The waves matter.** Argo CD waits for everything in a wave before it starts the next, except in the last one. So databases are in the last wave, and only during a switch in an earlier one. A sleeping database in an earlier wave would stop every later sync.
+**The waves matter,** and the chart sets them. Argo CD waits for everything in a wave before it starts the next, except in the last one. So databases are in the last wave, and only during a switch in an earlier one. A sleeping database in an earlier wave would stop every later sync.
 
 ### When the cluster was made again
 The bucket outlives the cluster, and Git still says `orders-g1`. That name has a folder already, so **the database doesn't come back by itself:**
@@ -339,7 +348,7 @@ The old backups are safe in both cases. On kind, `deploy-argo-cd.sh` names these
 scripts/bootstrap/check-database-names.sh <folder with the tenants' documents>
 ```
 
-**What to do:** a pull request with the next generation, as in `1-restore.patch` but without a `targetTime`, and the Service and the drill on the new name. Best is to merge it before the tenant is deployed: then no program ever writes
+**What to do:** a pull request with the next generation, `{name: g2, from: g1}` without a `targetTime`, and `inUse: g2`. If `g1` is still in the list, it needs `state: stopped`. Best is to merge it before the tenant is deployed: then no program ever writes
 into the empty database. If that has happened already, do the restore and the switch above. What was written to the empty one is lost.
 
 If several people deploy the same repo on clusters of their own, a restore of one of them can't be in it: the others don't have that backup.
@@ -349,8 +358,8 @@ If several people deploy the same repo on clusters of their own, a restore of on
 A database, its backup schedule, its volumes and the `ObjectStore` of its backups are only deleted after the platform's owner has
 confirmed it, one by one. That applies to the tenant, to Argo CD, and to an administrator with `kubectl delete`.
 
-1. The tenant takes the file out of its repo. Argo CD tries to delete the database and is refused. It stays, and the
-   Application shows the reason.
+1. The tenant takes it out of its repo. With the chart `platform-db`, Argo CD leaves the database there and shows the unit as *OutOfSync*. Without `Prune=false`, as in plain manifests,
+   Argo CD tries to delete it and is refused. It stays too, but every sync fails until it is confirmed, and the Application shows the reason.
 2. The owner runs `scripts/bootstrap/clean-tenant.sh confirm <namespace> cluster/<name>`. It shows the database, asks for its name, and
    deletes it. While the file is still in the repo it refuses, because the database would come back, empty.
 3. **The backups of an old generation** stay in the bucket, and nothing deletes them by itself. When the next generation has backups for the whole `retentionPolicy`, the owner runs
@@ -411,6 +420,7 @@ They are in [`charts/platform-tenant/templates/_policies*.tpl`](charts/platform-
 scripts/prereqs/install-kyverno.sh                  # once
 scripts/staging/test-policies.py cli                # every case that creates something, in seconds
 scripts/staging/test-policies.py manifests <folder> # nothing of the platform is refused; the folder is from render-apps.sh
+scripts/golden-path/test.py                         # nothing that the golden-path charts make is refused
 scripts/staging/test-policies.py live               # also changes and deletions: on a small kind cluster, see its help
 scripts/staging/tenancy-test.sh run                 # with Argo CD, on a kind cluster with the platform
 scripts/staging/database-test.sh run                # the same for a database: backup, restore, switch, drill, and a rebuilt cluster

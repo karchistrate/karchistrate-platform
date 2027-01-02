@@ -203,6 +203,15 @@ before the Service changed, and a program with an open connection wrote into the
 * **The check for databases without backups** is a job every hour in `cnpg-system`. It looks at the platform's and the tenants', and at the last restore drill. It is the alert for the platform's own databases, where *Degraded* would stop the rollout.
 * **The check for names that were used before** only names them, on kind at the beginning of `deploy-argo-cd.sh`. It doesn't stop the deployment: one tenant would keep all others out.
 
+## In a chart (1.6)
+The chart [`platform-db`](../../infrastructure/charts/golden-path/README.md) makes all of this from a list of generations, so each pull request of a restore is one to three values. What is different from 1.5b:
+
+* **A generation that is out of Git isn't refused, it stays** (`Prune=false`, `Delete=false`). Before, Argo CD tried to delete it, the policy refused, and every sync of the unit failed until the owner had confirmed it. Now the unit is *OutOfSync*, and
+  everything else in it goes on being deployed. The policy is the same.
+* **The order follows from the values.** The chart sets the waves, and refuses a switch while the old database still runs. **`git revert` of the switch is still wrong,** and the chart can't see it: the values are then the same as before the switch, where
+  the restored database runs next to the old one. The way back is `inUse: g1` with `state: stopped` for `g2` (`back.patch`).
+* **Data checksums are on** for new databases. An existing one keeps what it has.
+
 ## Consequences
 * A restore is a reviewed change with a history, the same on kind and on EKS, and nobody needs a laptop or rights in the cluster for it. Only the deletion needs the owner.
 * During a restore there are two databases, so the quota of the namespace needs room for both.

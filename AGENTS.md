@@ -12,7 +12,7 @@ Read [README.md](README.md) for the overview. This file is the operating manual.
 | `infrastructure/environments/<env>/settings.yaml` | What differs between installations: domain, name prefix, registry, Git repo. Files use `${settings.domain}`. For kind these are defaults for anybody, and `SETTINGS_FILE` is laid over them; for dev and prod a template that it replaces. Nothing private goes in here ([ADR 0013](docs/adr/0013-installation-settings-and-product-dependencies.md)) |
 | `infrastructure/environments/<env>/appsets/` | One static ApplicationSet per product tier ([ADR 0002](docs/adr/0002-static-applicationsets.md)). The chart around them (`environments/templates/`) adds the settings, the sources and the `templatePatch` |
 | `infrastructure/bootstrap/` | The Argo CD bootstrap chart, the one manual step |
-| `infrastructure/charts/`, `chart-patches/`, `registry.yaml` | Vendored charts, their local patches, and version pins ([ADR 0005](docs/adr/0005-vendored-charts-and-patch-policy.md)). `charts/platform-tenant/` is our own: what the platform gives a tenant ([ADR 0014](docs/adr/0014-workload-tenancy-and-delivery-contract.md)) |
+| `infrastructure/charts/`, `chart-patches/`, `registry.yaml` | Vendored charts, their local patches, and version pins ([ADR 0005](docs/adr/0005-vendored-charts-and-patch-policy.md)). Two folders are our own: `charts/platform-tenant/`, what the platform gives a tenant ([ADR 0014](docs/adr/0014-workload-tenancy-and-delivery-contract.md)), and [`charts/golden-path/`](infrastructure/charts/golden-path/README.md), charts for a tenant's programs, databases, MCP servers and agents |
 | `infrastructure/images/<component>/images.yaml` | Image tags/digests; a `Dockerfile` beside it if the platform builds it |
 | `infrastructure/products/` | Environment-agnostic raw manifests and kustomize bases |
 | `infrastructure/schemas/` | JSON Schemas of the configuration documents, with examples that nothing deploys: `tenant.yaml` ([ADR 0014](docs/adr/0014-workload-tenancy-and-delivery-contract.md)). Real tenants never go into this repo |
@@ -34,7 +34,7 @@ Read [README.md](README.md) for the overview. This file is the operating manual.
    ([ADR 0001](docs/adr/0001-environment-first-layout.md)). Say so explicitly when a change should be mirrored to
    `dev`/`prod`.
 4. **Never hand-edit `infrastructure/charts/`.** Bump `registry.yaml`, run `scripts/staging/mirror-charts.sh <chart>`,
-   and put local fixes in `chart-patches/<chart>/*.patch`. Only `platform-tenant` is ours and is edited there.
+   and put local fixes in `chart-patches/<chart>/*.patch`. Only `platform-tenant` and `golden-path/` are ours and are edited there.
 5. **Images:** the tag in `images.yaml` and the image ref in the consuming values file move together.
 6. **Identity:** a product owns its Keycloak client in its own manifests
    ([ADR 0004](docs/adr/0004-product-owned-keycloak-clients.md)). Agents reach MCP tools with actor JWTs
@@ -62,6 +62,7 @@ Read [README.md](README.md) for the overview. This file is the operating manual.
 scripts/staging/validate-helm.sh kind dev prod             # charts, values, environment manifests
 scripts/staging/check-tenants.py test                      # the schema of tenant documents and its examples
 scripts/staging/test-policies.py cli                       # the policies that limit tenants (install-kyverno.sh)
+scripts/golden-path/test.py                                # the charts for tenants: their cases, and the policies on what they make
 scripts/staging/test-grants.py                             # the jobs for the data of tenants, against the products in containers
 terraform fmt -check -recursive infrastructure/terraform   # terraform changes (then `terraform validate` per root)
 DRY_RUN=1 scripts/staging/build-images.sh <component>      # platform-built image changes
