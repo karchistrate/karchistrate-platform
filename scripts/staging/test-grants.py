@@ -284,6 +284,29 @@ def buckets(test):
     test.check("a ServiceAccount that isn't in the document gets nothing", s3(sign_in("tt-a-ok", "default"), "list-objects-v2", "--bucket", "tt-a-files") in nothing)
     test.check("nobody makes a bucket", s3(writer, "create-bucket", "--bucket", "tt-a-extra") == "denied")
 
+    # The account of a database (docs/adr/0016), and the folders of its generations.
+    doc_db = document(A, "tt-a-", buckets=[*doc_a["spec"]["grants"]["buckets"], {"name": "tt-a-db", "databases": ["tt-a-ok/orders"]}])
+    test.job(doc_db, "buckets", products)
+    orders = sign_in("tt-a-ok", "orders")
+    keys = ("orders-g1/base/20270101T000000/backup.info", "orders-g1/wals/0000000100000000/000000010000000000000001.gz", "orders-g10/base/20270102T000000/backup.info", "orders-g2/wals/x")
+    test.check("the account of a database writes its backups, and deletes old ones", {s3(orders, "put-object", "--bucket", "tt-a-db", "--key", key, "--body", file) for key in (*keys, "x")}
+               == {s3(orders, "delete-object", "--bucket", "tt-a-db", "--key", "x")} == {"ok"})
+    test.check("and gets nothing else", s3(orders, "list-objects-v2", "--bucket", "tt-a-files") == "denied" and s3(writer, "list-objects-v2", "--bucket", "tt-a-db") == "denied")
+    said = test.job(doc_db, "buckets", products, "folder", ["FOLDER=tt-a-db/orders-g1/"])
+    test.check("a folder: what is in it, and not in its neighbour", "has 2 objects, 1 MiB" in said and "a base backup: 20270101T000000" in said and "20270102" not in said, said)
+    for folder in ("tt-a-db/", "tt-a-db", "tt-b-files/x/", "tt-a-db/../tt-b-files/", "tt-a-db//", "/tt-a-db/orders-g1/", "lakehouse/tenants/"):
+        said = test.job(doc_db, "buckets", products, "delete-folder", [f"FOLDER={folder}"], expected=1)
+        test.check(f"delete-folder refuses {folder}", "FAILED: " in said, said)
+    said = test.job(doc_db, "buckets", products, "delete-folder", ["FOLDER=tt-a-db/orders-g1/"])
+    got = [s3(orders, "head-object", "--bucket", "tt-a-db", "--key", key) == "ok" for key in keys]
+    test.check("delete-folder deletes this one, and no other", got == [False, False, True, True] and "deleted the folder tt-a-db/orders-g1/" in said, (got, said))
+    used = lambda folder: run("bash", "-c", f"source {ROOT}/scripts/lib/tenants.sh; _folder_used dev s3://tt-a-db/ {folder}; _folder_used dev s3://tt-a-nothing/deep {folder}", env={**os.environ,
+                              "AWS_ENDPOINT_URL": url, "AWS_CA_BUNDLE": ca, "AWS_ACCESS_KEY_ID": "root-access-key", "AWS_SECRET_ACCESS_KEY": "root-secret-key", "AWS_REGION": "us-east-1"}).stdout.split()
+    test.check("the check for names that were used before sees it over S3, too", [used("orders-g1"), used("orders-g2")] == [["no", "no"], ["yes", "no"]], (used("orders-g1"), used("orders-g2")))
+    test.check("then it is empty", "is empty" in test.job(doc_db, "buckets", products, "folder", ["FOLDER=tt-a-db/orders-g1/"]))
+    s3({"AccessKeyId": "root-access-key", "SecretAccessKey": "root-secret-key"}, "delete-objects", "--bucket", "tt-a-db", "--delete", json.dumps({"Objects": [{"Key": key} for key in keys]}))
+    s3({"AccessKeyId": "root-access-key", "SecretAccessKey": "root-secret-key"}, "delete-bucket", "--bucket", "tt-a-db")
+
     doc_a["spec"]["grants"]["buckets"] = [{"name": "tt-a-files", "readWrite": ["tt-a-ok/reader"]}]
     said = test.job(doc_a, "buckets", products)
     test.check("out of the document: what it signed in with before is worth nothing", s3(writer, "list-objects-v2", "--bucket", "tt-a-files") == "denied", s3(writer, "list-objects-v2", "--bucket", "tt-a-files"))

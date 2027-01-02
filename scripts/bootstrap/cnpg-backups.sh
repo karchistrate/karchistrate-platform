@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
+# ONLY the platform's own six databases, and ONLY on kind (docs/adr/0016). Not
+# for the databases of tenants: those are backed up, restored and switched with
+# pull requests in the tenant's repo (infrastructure/TENANTS.md).
+# Why the six have a script: it decides before Argo CD is installed, and RustFS
+# doesn't run yet. So it has to read the files on this host, and a rebuilt kind
+# cluster gets its databases back without a person. On dev and prod the
+# generation comes from the configuration repo (roadmap, D.6).
+#
 # CloudNativePG backups on kind: generations, restore-on-bootstrap, restore on
 # command. Backups themselves are continuous and declarative (Barman Cloud
 # plugin -> RustFS, each tier's db-cluster-values.yaml); this script only
@@ -336,5 +344,5 @@ case "$CMD" in
   backup) cmd_backup "$@" ;;
   status) cmd_status ;;
   latest) [[ -n "${1:-}" ]] || die "usage: $0 latest <cluster>"; latest_generation "$1" ;;
-  *) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
