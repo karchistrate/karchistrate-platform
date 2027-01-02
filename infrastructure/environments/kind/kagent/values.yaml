@@ -233,12 +233,17 @@ oauth2-proxy:
     redirect-url: "$(OIDC_REDIRECT_URL)"
     upstream: "$(UPSTREAM_URL)"
     email-domain: "*"
+    # The access token in X-Forwarded-Access-Token, for /api (manifests/controller-gateway.yaml): Keycloak exchanges only access
+    # tokens (docs/adr/0020). pass-authorization-header is always the ID token; the UI's own paths still need it.
+    pass-access-token: true
     pass-authorization-header: true
     set-authorization-header: true
     approval-prompt: "auto"
     cookie-secure: true
     cookie-samesite: "lax"
     skip-jwt-bearer-tokens: true
+    # Only tokens of the client kagent. Not `aud`: an access token's audience is the service that takes it.
+    oidc-audience-claim: azp
     skip-auth-route: "^/(health|login)$"
     skip-auth-regex: "^/(login|assets/|env-config\\.js|logo-.*\\.png|favicon\\.ico).*$"
     custom-templates-dir: "/templates"

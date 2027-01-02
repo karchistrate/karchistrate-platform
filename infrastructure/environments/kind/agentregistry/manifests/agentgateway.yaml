@@ -14,7 +14,9 @@
 #                                  clients, e.g. a CI job running
 #                                  `arctl --registry-url http://agentgateway.
 #                                  agentgateway.svc.cluster.local:8080/agentregistry`)
-#    AuthN: the Gateway-wide keycloak-jwt (Strict). AuthZ (agentregistry-api):
+#    AuthN: agentregistry-api-token reads the token where oauth2-proxy puts it;
+#    for the in-cluster route the Gateway-wide keycloak-jwt (Strict).
+#    AuthZ (agentregistry-api):
 #      GET/HEAD/OPTIONS  realm role agentregistry-user
 #      anything else     realm role agentregistry-publisher (publish, apply,
 #                        edit, delete, deploy)
@@ -99,6 +101,33 @@ spec:
           name: agentregistry
           port: 12121
           weight: 1
+---
+# Replaces the Gateway-wide keycloak-jwt at the edge's route. The same, and another header.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: agentregistry-api-token
+  namespace: agentregistry
+  labels:
+    app.kubernetes.io/part-of: agentregistry-platform
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: agentregistry-api
+  traffic:
+    jwtAuthentication:
+      mode: Strict
+      # Where oauth2-proxy puts the access token (OAUTH2_PROXY_PASS_ACCESS_TOKEN).
+      location:
+        header:
+          name: x-forwarded-access-token
+      providers:
+        - issuer: https://iam.${settings.domain}/realms/platform
+          jwks:
+            remote:
+              url: http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs
+              cacheDuration: 5m
 ---
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayPolicy
