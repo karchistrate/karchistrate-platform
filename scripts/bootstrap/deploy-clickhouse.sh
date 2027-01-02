@@ -19,7 +19,6 @@
 #   ex11-markets-password, ex11-markets-ch-sink-password, ex11-markets-connect-password,
 #   ex11-markets-console-password
 #                              SQL users of the Kafka lab (workloads 11-kafka-markets)
-#   user-steve-password        personal SQL user (DBeaver, clickhouse-client)
 #   oidc-client-secret         Keycloak client `clickhouse` (Kafka, Polaris)
 #   interserver-password       replication between the servers
 #   management-password        the operator's own SQL user
@@ -82,7 +81,7 @@ seed_if_absent() {  # <key> <value>
 
 echo "==> Ensuring ClickHouse vault keys (generated once)..."
 for key in default-password platform-admin-password platform-smoke-password platform-backup-password grafana-password \
-           user-steve-password oidc-client-secret collection-name-salt \
+           oidc-client-secret collection-name-salt \
            ex11-markets-password ex11-markets-ch-sink-password ex11-markets-connect-password ex11-markets-console-password \
            interserver-password management-password cluster-secret keeper-identity-password; do
   seed_if_absent "$key" "$(openssl rand -hex 24)"

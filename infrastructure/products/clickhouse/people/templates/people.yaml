@@ -1,0 +1,112 @@
+{{- $script := .Files.Get "files/people.py" }}
+{{- define "people.labels" -}}
+app.kubernetes.io/name: clickhouse-people
+app.kubernetes.io/part-of: clickhouse-platform
+{{- end }}
+{{- if .Values.people }}
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: clickhouse-people
+  labels: {{- include "people.labels" . | nindent 4 }}
+spec: {length: 40, digits: 10, symbols: 0, noUpper: false, allowRepeat: true}
+---
+{{- end }}
+{{- range .Values.people }}
+# The password of {{ .name }}, made once in the cluster and nowhere else. It is gone with the person, and with the cluster.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: clickhouse-person-{{ .name }}
+  labels: {{- include "people.labels" $ | nindent 4 }}
+spec:
+  refreshPolicy: CreatedOnce
+  refreshInterval: 1h0m0s
+  target:
+    name: clickhouse-person-{{ .name }}
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      engineVersion: v2
+      mergePolicy: Replace
+      data: {username: {{ .name }}, password: {{ "{{ .password }}" | quote }}}
+  dataFrom:
+    - sourceRef:
+        generatorRef: {apiVersion: generators.external-secrets.io/v1alpha1, kind: Password, name: clickhouse-people}
+---
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clickhouse-people
+  labels: {{- include "people.labels" . | nindent 4 }}
+data:
+  people.py: {{ $script | toJson }}
+---
+# A tracked resource, not a hook: its result is the health of the Application. It runs again when the list changes, and is there
+# without people too, because it drops those that left.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: clickhouse-people
+  labels: {{- include "people.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
+spec:
+  backoffLimit: 4
+  template:
+    metadata:
+      labels:
+        {{- include "people.labels" . | nindent 8 }}
+        platform.karchistrate.dev/clickhouse-client: "true" # networking.yaml lets these in
+      annotations:
+        checksum/script: {{ $script | sha256sum }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: people
+          image: {{ .Values.registry }}/python:3.13-slim
+          command: ["python3", "/scripts/people.py"]
+          env:
+            - {name: PEOPLE, value: {{ .Values.people | toJson | quote }}}
+            - {name: CLICKHOUSE_URL, value: "https://clickhouse.clickhouse.svc.cluster.local:8443"}
+            - name: CLICKHOUSE_USER
+              valueFrom: {secretKeyRef: {name: clickhouse-platform-admin, key: username}}
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom: {secretKeyRef: {name: clickhouse-platform-admin, key: password}}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+          volumeMounts:
+            - {name: script, mountPath: /scripts, readOnly: true}
+            - {name: ca, mountPath: /ca, readOnly: true}
+            {{- if .Values.people }}
+            - {name: passwords, mountPath: /passwords, readOnly: true}
+            {{- end }}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: script
+          configMap: {name: clickhouse-people}
+        - name: ca
+          secret: {secretName: clickhouse-server-tls, items: [{key: ca.crt, path: ca.crt}]}
+        {{- with .Values.people }}
+        - name: passwords
+          projected:
+            defaultMode: 0440
+            sources:
+              {{- range . }}
+              - secret: {name: clickhouse-person-{{ .name }}, items: [{key: password, path: {{ .name }}}]}
+              {{- end }}
+        {{- end }}

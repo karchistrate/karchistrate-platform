@@ -19,6 +19,7 @@
 #                      chart, Keeper off)
 #   wave  3  access    clickhouse-access Job: users, roles, limits, databases
 #                      (kustomize over products/clickhouse/access-job)
+#   wave  4  people    personal SQL users, from the settings of the installation
 #   wave  4  backups   CronJob clickhouse-backup, its Secrets, and the servers'
 #                      named collection for the bucket
 #   wave  4  monitors  PodMonitors, ServiceMonitor, alerts (a chart that renders
@@ -131,6 +132,13 @@ spec:
             wave: "3"
             type: path
             path: infrastructure/environments/kind/clickhouse/manifests/access
+          - name: kind-clickhouse-people
+            namespace: clickhouse
+            wave: "4"
+            type: helm
+            chart: infrastructure/products/clickhouse/people
+            releaseName: clickhouse-people
+            valuesFile: infrastructure/environments/kind/clickhouse/people-values.yaml
           # Kustomize overlays over infrastructure/products/clickhouse/{backup-job,monitoring,grafana-job}.
           - name: kind-clickhouse-backups
             namespace: clickhouse

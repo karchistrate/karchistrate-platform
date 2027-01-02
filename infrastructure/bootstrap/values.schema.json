@@ -89,6 +89,28 @@
             "openaiChat": { "description": "The OpenAI model that OpenSearch uses for chat.", "$ref": "#/definitions/model" }
           }
         },
+        "clickhouse": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "people": {
+              "description": "Who has an SQL user of their own in ClickHouse, for DBeaver and clickhouse-client. Nobody by default. The cluster makes the password. Who leaves the list loses the user (platforms/clickhouse/README.md, section 14).",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": {
+                  "name": {
+                    "description": "The SQL user. Letters and digits only: names with _ are of the platform and of tenants.",
+                    "type": "string", "pattern": "^[a-z][a-z0-9]{0,31}$", "not": { "enum": ["default", "grafana", "operator"] }
+                  },
+                  "admin": { "description": "May switch to clickhouse_admin for a session. Everyone is a reader otherwise.", "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
         "aws": {
           "description": "EKS only.",
           "type": "object",

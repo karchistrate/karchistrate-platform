@@ -168,8 +168,9 @@ def summary(stmt):
 
 
 def unmanaged(server, statements):
-    """Users and roles in the replicated storage that the files don't create. Not those of tenants: each has a role
-    tenant_<name>, and the tenant's own job looks after them (charts/platform-tenant/files/grants/clickhouse.py)."""
+    """Users and roles in the replicated storage that the files don't create. Not those of tenants and of people: each has a
+    role tenant_<name> or platform_people, and another job looks after them (charts/platform-tenant/files/grants/clickhouse.py,
+    products/clickhouse/people)."""
     declared = {"USER": set(), "ROLE": set()}
     for _, stmt in statements:
         m = CREATED.match(stmt)
@@ -177,13 +178,13 @@ def unmanaged(server, statements):
             declared[m.group(1).upper()].add(m.group(2))
     if not any(declared.values()):
         return []  # these files don't manage users or roles
-    of_tenants = set(server.run("SELECT user_name FROM system.role_grants WHERE startsWith(granted_role_name, 'tenant_') "
-                                "FORMAT TabSeparatedRaw").split("\n"))
+    of_others = set(server.run("SELECT user_name FROM system.role_grants WHERE startsWith(granted_role_name, 'tenant_') "
+                               "OR granted_role_name = 'platform_people' FORMAT TabSeparatedRaw").split("\n"))
     found = []
     for kind, table in (("USER", "users"), ("ROLE", "roles")):
         names = server.run(f"SELECT name FROM system.{table} WHERE storage = 'replicated' "
                            "ORDER BY name FORMAT TabSeparatedRaw").split("\n")
-        found += [(kind, n) for n in names if n and n not in declared[kind] and n not in of_tenants
+        found += [(kind, n) for n in names if n and n not in declared[kind] and n not in of_others
                   and not (kind == "ROLE" and n.startswith("tenant_"))]
     return found
 
