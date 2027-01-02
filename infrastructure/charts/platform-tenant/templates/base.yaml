@@ -124,7 +124,7 @@ metadata:
     # The platform's CA, for their TLS: ConfigMap platform-ca-bundle.
     platform.karchistrate.dev/trust-bundle: "true"
     {{- end }}
-    {{- if and $.Values.workerPool (not $agents) }}
+    {{- if and (has "substrate" $.Values.products) (not $agents) }}
     # The CA of Substrate, with which agentgateway checks the tokens of agents at a route of this namespace: ConfigMap substrate-ca-bundle.
     platform.karchistrate.dev/substrate-trust-bundle: "true"
     {{- end }}

@@ -100,6 +100,8 @@ agentgateway() { # with the platform's own gateway and its rule, which is for Ke
 }
 tenant() {
   kubectl apply --server-side --force-conflicts -f "$WORK/tenant.json"
+  # trust-manager isn't here. On the platform it copies the CA into the namespaces with this label.
+  [[ "$(kubectl get namespace acme-shop -o json | jq -r '.metadata.labels["platform.karchistrate.dev/substrate-trust-bundle"]')" == true ]] || { echo "acme-shop doesn't get Substrate's CA"; return 1; }
   kubectl -n acme-shop create configmap substrate-ca-bundle --from-file=ca.crt="$WORK/ca.crt" --dry-run=client -o yaml | apply
   kubectl -n acme-shop create secret generic platform-ca-bundle --from-file=ca.crt="$WORK/ca.crt" --dry-run=client -o yaml | apply # RustFS isn't here, so nothing is archived
   # Another program of the tenant in the same namespace, without a gateway.

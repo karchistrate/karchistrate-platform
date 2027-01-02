@@ -26,7 +26,8 @@
 {{-   $secret := include "lib.secret" (dict "root" . "name" ($v.client.secret | default $v.name)) -}}
 {{-   $env = concat $env (list (dict "name" "OIDC_ISSUER" "value" (include "lib.issuer" . | trim)) (dict "name" "OIDC_CLIENT_ID" "value" (include "app.client" .))
         (dict "name" "OIDC_CLIENT_SECRET" "valueFrom" (dict "secretKeyRef" (dict "name" $secret "key" "client-secret")))) -}}
-{{- /* On kind, the gateway's certificate can be from a CA of that machine. With a public one, the file isn't there. */ -}}
+{{- /* On kind, the gateway's certificate can be from a CA of that machine. The file is there also when the certificate is a public one, so a
+       program trusts it in addition to the public CAs. */ -}}
 {{-   if eq (include "lib.platform" (dict "root" . "key" "environment")) "kind" -}}
 {{-     $env = append $env (dict "name" "OIDC_CA_FILE" "value" "/etc/platform/gateway-ca/ca.crt") -}}
 {{-     $volumes = append $volumes (dict "name" "gateway-ca" "configMap" (dict "name" "kind-gateway-ca" "optional" true)) -}}
