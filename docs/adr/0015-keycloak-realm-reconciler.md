@@ -35,7 +35,8 @@ Compared, on a throwaway cluster:
 
 * **It only adds.** It deletes nothing and takes no role away. A change of a client sends the one missing field, so what the operator wrote stays. Starting it again changes nothing.
 * **The audience of a client's tokens** (added in 1.6). The operator has no field for a mapper, so a tenant's client had no audience of its own, and a gateway that insists on one refused its tokens. With the annotation
-  `platform.karchistrate.dev/token-audience: "true"`, the reconciler puts the client's own name into its access tokens. It can't be another name: that would be a token for somebody else's program.
+  `platform.karchistrate.dev/token-audience: "true"`, the reconciler puts the client's own name into its access tokens. It can't be another name: that would be a token for somebody else's program. It comes within 30 seconds, and stays when
+  the operator changes the client (tried on a cluster).
 * **The pod is ready only if everything that Git wants is in the realm.** Its log names what is missing. So Argo CD shows the problem.
 
 **3. Its account is small, and its pod is closed** (the owner's conditions):

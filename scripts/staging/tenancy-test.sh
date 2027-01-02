@@ -610,15 +610,15 @@ keycloak_checks() {
 }
 # The unit from the chart, from outside: only a token for its own client gets in. The other client has the same role.
 app_checks() {
-  local host="${PA}app.$DOMAIN" keycloak=18099 gateway=18443 forwards=() own="" other="" got="" _
+  local host="${PA}app.$DOMAIN" gateway=18443 forward own="" other="" got="" _
   [[ -n "$KEYCLOAK" ]] || return 0
   echo "--- a program from the chart platform-app"
   kubectl -n "${PA}app" rollout status deployment/web --timeout=120s >/dev/null || true
-  kubectl -n keycloak port-forward svc/keycloak-service "$keycloak:8080" >/dev/null 2>&1 & forwards+=($!)
-  kubectl -n kgateway-system port-forward svc/platform-gateway "$gateway:443" >/dev/null 2>&1 & forwards+=($!)
-  token_of() { # <client>: its token. No secret is in an argument
+  kubectl -n kgateway-system port-forward svc/platform-gateway "$gateway:443" >/dev/null 2>&1 & forward=$!
+  # No secret is in an argument. Through the gateway, as from outside: the address of the request is the issuer in the token.
+  token_of() { # <client>
     printf 'grant_type=client_credentials&client_id=%s&scope=microprofile-jwt&client_secret=%s' "$1" "$(kubectl -n keycloak get secret "$1" -o json | jq -r '.data["client-secret"] | @base64d')" \
-      | curl -s --max-time 10 --data @- "http://127.0.0.1:$keycloak/realms/platform/protocol/openid-connect/token" | jq -r '.access_token // ""' 2>/dev/null || true
+      | curl -sk --max-time 10 --data @- --connect-to "iam.$DOMAIN:443:127.0.0.1:$gateway" "https://iam.$DOMAIN/realms/platform/protocol/openid-connect/token" | jq -r '.access_token // ""' 2>/dev/null || true
   }
   answer() { # [<token>]: what the gateway says. Whose certificate it has isn't the question here
     { [[ -z "${1:-}" ]] || printf 'header = "Authorization: Bearer %s"\n' "$1"; } \
@@ -636,7 +636,7 @@ app_checks() {
   if [[ "$got" == 401 ]]; then ok "without a token: 401"; else bad "without a token: ${got:-no answer}, not 401"; fi
   got="$(answer "${own%?????}AAAAA")"
   if [[ "$got" == 401 ]]; then ok "with another signature: 401"; else bad "with another signature: ${got:-no answer}, not 401"; fi
-  kill "${forwards[@]}" 2>/dev/null || true; wait "${forwards[@]}" 2>/dev/null || true
+  kill "$forward" 2>/dev/null || true; wait "$forward" 2>/dev/null || true
 }
 realm_names() { # the dummy tenants' roles and groups in the realm, straight from Keycloak
   # The password stays in the pod's environment: nothing of it is in an argument here.
