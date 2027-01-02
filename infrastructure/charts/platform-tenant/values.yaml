@@ -11,5 +11,7 @@ domain: ""
 registry: ""
 # Where Substrate keeps the snapshots of agents: gs://<bucket>/. Each namespace has a folder in it.
 snapshots: ""
+# EKS: where the tenant's secrets are in AWS Secrets Manager, {region, prefix}. Without it, on kind, they are in a namespace.
+secretsManager: {}
 # The tenant document (infrastructure/schemas/v1alpha1/tenant.json), checked by check-tenants.py.
 tenant: {}

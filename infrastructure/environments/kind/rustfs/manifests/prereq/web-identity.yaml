@@ -8,8 +8,8 @@
 # every pod whose ServiceAccount has an IAM role, so charts need nothing. This
 # does the same on kind, so every product chart stays values-only (no chart
 # patches). A pod is opted in when its "<namespace>_<serviceaccount>" is a key
-# of ConfigMap rustfs-web-identity (the kind analog of annotating the SA with
-# a role). For each container and init container (incl. CNPG-I plugin
+# of ConfigMap rustfs-web-identity, or of a tenant's (the kind analog of
+# annotating the SA with a role). For each container and init container (incl. CNPG-I plugin
 # sidecars) it adds, without overriding anything the pod already sets:
 #   volume rustfs-sts   projected ServiceAccount token, audience rustfs-sts,
 #                       1h, kubelet-rotated -> /var/run/secrets/rustfs/token
@@ -42,6 +42,9 @@ metadata:
   namespace: rustfs
   labels:
     app.kubernetes.io/part-of: rustfs-platform
+    # The policy reads every ConfigMap of this namespace with this label: each tenant with a bucket has its own
+    # (infrastructure/charts/platform-tenant/templates/_buckets.tpl).
+    platform.karchistrate.dev/web-identity: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "-2"
 data:
@@ -173,6 +176,8 @@ metadata:
 spec:
   policyName: rustfs-web-identity
   paramRef:
-    name: rustfs-web-identity
+    selector:
+      matchLabels:
+        platform.karchistrate.dev/web-identity: "true"
     namespace: rustfs
     parameterNotFoundAction: Allow

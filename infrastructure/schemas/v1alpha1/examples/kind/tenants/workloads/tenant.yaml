@@ -18,13 +18,13 @@ spec:
       prefixes: [wl-]
       names:
         - name: wl-ledger           # apps/ledger
-          access: [kafka, traces]   # the shared services that its pods may connect to
+          access: [kafka, traces]   # the shared services that its pods may connect to, besides those of its data below
         - name: wl-platform-mcp     # mcp/platform-mcp
         - name: wl-sdlc-coder       # agents/sdlc-coder
           runs: [agents]
         - name: wl-lake             # apps/lake
           runs: [kafkaConnect, spark]
-          access: [polaris]         # Kafka comes with kafkaConnect, and the bucket with its entry below
+          access: [polaris]         # Kafka comes with kafkaConnect
         - name: wl-notice-gate      # services/notice-gate: a person approves what it does
           gate:
             template: publish-notice
@@ -41,9 +41,10 @@ spec:
       repositories: [ghcr.io/karchistrate/workloads/]
     opensearch:
       indexPatterns: [wl-*]
+      readWrite: [wl-ledger/ledger] # <namespace>/<ServiceAccount>
+      read: [wl-platform-mcp/mcp]
     keycloak:
       clients: [wl-]
-      realmRoles: [polaris-lakehouse-reader]
       roles:
         - {name: wl-ledger-reader, description: Reads the ledger}
       groups:                       # who is in it is decided in Keycloak
@@ -54,6 +55,20 @@ spec:
       - name: wl-lake
         readWrite: [wl-lake/sink]
         read: [wl-ledger/ledger]
+    polaris:
+      catalogs:
+        - name: wl-lake
+          readWrite: [wl-sink]      # clients of its own in Keycloak. Each has the realm role polaris-<client>
+          read: [wl-report]
+    clickhouse:
+      databases:
+        - name: wl_ledger           # the prefix, with _ for -
+          readWrite: [wl-ledger/ledger] # Secret workloads-clickhouse-ledger in wl-ledger
+          read: [wl-platform-mcp/mcp]
+    grafana:                        # its own organization, which shows wl_ledger and wl-lake
+      roles: [wl-ledger-reader]
+    secrets:                        # from outside. The operator writes the value, the platform makes the Secret workloads-github
+      - {name: github, namespaces: [wl-platform-mcp]}
     egress:
       origins: ["https://api.github.com"]
     gateway:

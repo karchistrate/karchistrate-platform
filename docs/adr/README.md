@@ -26,6 +26,8 @@ each one is drafted for approval before the build step that depends on it.
 | [0014](0014-workload-tenancy-and-delivery-contract.md) | Workload tenancy and the delivery contract | Accepted |
 | [0015](0015-keycloak-realm-reconciler.md) | A small reconciler brings into Keycloak's realm what its operator can't | Accepted |
 | [0016](0016-database-backups-and-restores-from-git.md) | Database backups and restores from Git | Accepted |
+| [0017](0017-data-grants-for-tenants.md) | Data grants for tenants | Accepted |
+| [0018](0018-secrets-for-tenants.md) | Secrets for tenants, and people outside of the public repo | Accepted |
 
 ## Template
 

@@ -1,0 +1,4 @@
+# The mirror registry.
+registry: docker.io/library
+# [{name, admin}]. From the settings: infrastructure/bootstrap/values.schema.json has what is allowed.
+people: []

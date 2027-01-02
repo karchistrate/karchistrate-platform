@@ -5,7 +5,8 @@
 #   - policies: their cases with the kyverno CLI, which treats every request as a creation
 #   - live: the same cases on a kind cluster with only the CRDs, also changes and deletions
 #   - manifests: the policies refuse nothing that the platform deploys itself
-# Locally: scripts/staging/check-tenants.py, scripts/staging/test-policies.py
+#   - grants: the jobs for a tenant's data, against the real products in containers (docs/adr/0017)
+# Locally: scripts/staging/check-tenants.py, scripts/staging/test-policies.py, scripts/staging/test-grants.py
 # ---------------------------------------------------------------------------
 name: tenants
 
@@ -86,3 +87,15 @@ jobs:
         run: INSTALL_DIR=/usr/local/bin scripts/prereqs/install-kyverno.sh
       - run: scripts/staging/render-apps.sh ${{ matrix.environment }} "$RUNNER_TEMP/rendered"
       - run: scripts/staging/test-policies.py manifests "$RUNNER_TEMP/rendered"
+
+  grants:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [buckets, opensearch, polaris, clickhouse, grafana]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install helm + yq
+        run: *tools
+      - run: scripts/staging/test-grants.py ${{ matrix.product }}

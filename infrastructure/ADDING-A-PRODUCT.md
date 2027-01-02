@@ -1516,6 +1516,10 @@ the kind pattern of a `SecretStore` + `ServiceAccount` + reader `Role` **per
 namespace** collapses to just the `ExternalSecret`s. A product that materialises
 a secret in namespace `X` only needs an `ExternalSecret` in `X` whose
 `secretStoreRef` is `{ name: aws-secrets-manager, kind: ClusterSecretStore }`.
+**The store accepts only the namespaces that it lists** (`conditions` in
+`environments/<env>/external-secrets/manifests/cluster-secret-store.yaml`), so
+that no tenant can read the platform's secrets: add `X` there, in dev and prod.
+`check-installation.py render <env>` fails if the list and the products differ.
 Cross-namespace sourcing (e.g. a product-owned Keycloak client secret in the
 `keycloak` namespace) is free — no RBAC plumbing. **Exception:** secrets whose
 source is an in-cluster object owned by another operator (not a vault entry) —
@@ -1570,7 +1574,8 @@ assumes a least-privilege IAM role — no static keys:
 - [ ] image refs point at the **ECR** mirror; `imagePullSecrets` removed
 - [ ] storage uses a **gp3** StorageClass (dynamic), not static local PVs
 - [ ] secrets come from the shared **`aws-secrets-manager` ClusterSecretStore**
-      (one `karchistrate-<env>/<product>` AWS SM entry); no per-namespace ESO plumbing
+      (one `karchistrate-<env>/<product>` AWS SM entry); no per-namespace ESO plumbing.
+      The product's namespaces are in the store's `conditions`
 - [ ] hostnames are real `*.dev.example.com`; insecure-skip-verify flags dropped
 - [ ] `dev-<product>.yaml` ApplicationSet added (copy `kind-<product>.yaml`,
       `s/kind/dev/` on name, labels, element names, `project`, and paths)

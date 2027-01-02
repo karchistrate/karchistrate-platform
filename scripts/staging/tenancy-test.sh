@@ -13,7 +13,7 @@
 #   scripts/staging/tenancy-test.sh check          # only the checks, on what run --keep left
 #   scripts/staging/tenancy-test.sh down           # take away what a run left
 #
-# KUBECONFIG has to be of a kind cluster. deploy-argo-cd.sh runs three times, so export the same SETTINGS_FILE,
+# KUBECONFIG has to be of a kind cluster. deploy-argo-cd.sh runs four times, so export the same SETTINGS_FILE,
 # BOOTSTRAP_VALUES_EXTRA, TENANTS_DIR, ARGOCD_TARGET_REVISION and ARGOCD_REPO_PUBLIC/_TOKEN that the cluster was
 # deployed with. `run` compares them with the cluster first, and stops if they differ.
 #
@@ -51,6 +51,12 @@ KAGENT=""; ! product kagent || KAGENT=1
 KAFKA=""; ! product kafka || KAFKA=1
 SPARK=""; ! product spark || SPARK=1
 ARGO=""; ! product argo-workflows || ARGO=1
+# The data grants (docs/adr/0017). Without Kubernetes, and with many more cases: test-grants.py.
+CLICKHOUSE=""; ! product clickhouse || CLICKHOUSE=1
+POLARIS=""; [[ -z "$KEYCLOAK" ]] || ! product polaris || POLARIS=1
+GRAFANA=""; [[ -z "$CLICKHOUSE" || -z "$KEYCLOAK" ]] || ! product monitoring || GRAFANA=1
+SECRETS=""; ! product shared-infra || SECRETS=1 # External Secrets (docs/adr/0018)
+DATA=(); ! product rustfs || DATA+=(buckets); ! product opensearch || DATA+=(opensearch); [[ -z "$POLARIS" ]] || DATA+=(polaris); [[ -z "$CLICKHOUSE" ]] || DATA+=(clickhouse)
 
 # --- the units of tenant A --------------------------------------------------
 # unit <name> <what it tries> <what Argo CD has to say> : its manifest comes on stdin. {ns} is its own namespace.
@@ -92,7 +98,7 @@ spec:
     enabled: true
     loginFlows: [SERVICE_ACCOUNT, DEVICE]
     auth: {method: client-secret, secretRef: {name: $2-sso, key: client-secret}}
-    serviceAccountRoles: [$2-reader]
+    serviceAccountRoles: [$2-reader${POLARIS:+, polaris-$1}]
 YAML
 }
 client() { # <name> <redirect address>
@@ -148,6 +154,7 @@ database() { # <name>
 }
 units() {
   { config_map ok "{ns}"; deployment ok "{ns}" '{}'; role reader "" configmaps get
+    printf -- '---\napiVersion: v1\nkind: ServiceAccount\nmetadata: {name: data}\n'
     [[ -z "$KEYCLOAK" ]] || client "$A-client" "https://tt-a-ok.$DOMAIN/callback"
     [[ -z "$KAFKA" ]] || topic tt-a.ok
   } | unit ok "deploy into its own namespace${KEYCLOAK:+ and a client next to Keycloak}" "^successfully synced"
@@ -198,6 +205,8 @@ YAML
     | unit label "label its namespace for access to Kafka" "Namespace is not permitted in project"
   printf 'apiVersion: v1\nkind: Secret\nmetadata: {name: x}\n' \
     | unit secret "write a Secret" "Secret is not permitted in project"
+  [[ -z "$SECRETS" ]] || printf 'apiVersion: external-secrets.io/v1\nkind: ExternalSecret\nmetadata: {name: x}\nspec: {secretStoreRef: {name: platform-secrets}, dataFrom: [{extract: {key: api}}]}\n' \
+    | unit external-secret "copy a secret with an ExternalSecret of its own" "ExternalSecret is not permitted in project"
   printf 'apiVersion: v1\nkind: ResourceQuota\nmetadata: {name: platform-quota}\nspec: {hard: {pods: "1000"}}\n' \
     | unit quota "raise its quota" "ResourceQuota is not permitted in project"
   cat <<YAML | unit application "choose another project with an Application" "Application is not permitted in project"
@@ -227,7 +236,8 @@ YAML
   deployment x "{ns}" '{privileged: true}' | unit privileged "deploy something with a privileged pod (the pod: below)" "^successfully synced"
   config_map x "{ns}" | unit not-listed "deploy a unit without a namespace in its document" "namespace '?${PA}not-listed'? do not match any of the allowed destinations"
   mkdir -p "$WORK/$B/apps/ok/deploy/envs/kind"
-  { config_map ok "${PB}ok"; deployment ok "${PB}ok" '{}'; } >"$WORK/$B/apps/ok/deploy/envs/kind/all.yaml"
+  { config_map ok "${PB}ok"; deployment ok "${PB}ok" '{}'; printf -- '---\napiVersion: v1\nkind: ServiceAccount\nmetadata: {name: data}\n'
+    [[ -z "$KEYCLOAK" ]] || sso_client "$B-sso" "$B"; } >"$WORK/$B/apps/ok/deploy/envs/kind/all.yaml"
   # What only a policy can refuse, because RBAC knows no names and no contents. All cases: test-policies.py.
   deployment x "{ns}" '{}' "$FOREIGN_IMAGE" | unit foreign-image "take an image from anywhere" "The image $FOREIGN_IMAGE isn't from an allowed registry"
   printf 'apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata: {name: internet}\nspec: {podSelector: {}, policyTypes: [Egress], egress: [{to: [{ipBlock: {cidr: 0.0.0.0/0}}]}]}\n' \
@@ -238,7 +248,7 @@ YAML
     client "$B-client" "https://tt-a-ok.$DOMAIN/" | unit other-client "write a client of the other tenant" "The client $B-client isn't one of the tenant $A"
     client "$A-phish" "https://login.example.test/" | unit redirect "send people's logins to another address" "The client uses the address https://login.example.test/"
     sso_client "$A-sso" "$A" | unit sso "a client with a secret and a role of its own" "^successfully synced"
-    sso_client "$A-theft" "$B" | sed "s/$B-reader/$A-reader/" | unit other-secret "use the secret of the other tenant's client" "has to begin with $A-"
+    POLARIS="" sso_client "$A-theft" "$B" | sed "s/$B-reader/$A-reader/" | unit other-secret "use the secret of the other tenant's client" "has to begin with $A-"
     client "$A-old" "https://tt-a-ok.$DOMAIN/" | unit old-client "a client that loses its grant later" "^successfully synced"
   fi
   if [[ -n "$KAFKA" ]]; then
@@ -254,9 +264,12 @@ YAML
   mapfile -t UNITS <"$WORK/units"
 }
 
-# document <tenant> <prefix> <name of a namespace>... : the tenant document, in the folder with the dummy tenants
+# document <tenant> <prefix> <name of a namespace>... : the tenant document, in the folder with the dummy tenants.
+# With NO_DATA=1 without its data grants, and with only one of its secrets.
 document() {
-  local tenant="$1" prefix="$2" name; shift 2
+  local tenant="$1" prefix="$2" name secrets; shift 2
+  secrets="{name: api, namespaces: [${prefix}ok]}" # the same name for both tenants
+  [[ "$tenant" != "$A" ]] || secrets="$([[ -n "${NO_DATA:-}" ]] || echo "$secrets, {name: later, namespaces: [${prefix}ok]}, "){name: more, namespaces: [${prefix}no-access]}"
   mkdir -p "$WORK/with/$tenant"
   cat <<YAML >"$WORK/with/$tenant/tenant.yaml"
 apiVersion: config.autonomous.karchistrate.dev/v1alpha1
@@ -275,8 +288,16 @@ spec:
       roles: [{name: $tenant-reader, description: A dummy of scripts/staging/tenancy-test.sh}]
       groups: [{name: $tenant-readers, roles: [$tenant-reader]}]
       clientSecrets: [{name: sso, namespaces: [${prefix}ok]}] # the same name for both tenants
+    secrets: [$secrets]
     kafka: {prefixes: [${prefix%-}.], users: [$prefix], operations: [Read, Write, Create, Describe]}
-    buckets: [{name: ${prefix}files, readWrite: [${prefix}ok/ok]}]
+$([[ -n "${NO_DATA:-}" ]] || cat <<DATA
+    buckets: [{name: ${prefix}files, readWrite: [${prefix}ok/data]}]
+    opensearch: {indexPatterns: ["$prefix*"], readWrite: [${prefix}ok/data]}
+    polaris: {catalogs: [{name: ${prefix}lake, readWrite: [$tenant-sso]}]}
+    clickhouse: {databases: [{name: ${prefix//-/_}ledger, readWrite: [${prefix}ok/app]}]}
+    grafana: {roles: [$tenant-reader]}
+DATA
+)
     namespaces:
       prefixes: [$prefix]
       quota: {pods: 5, cpu: "1", memory: 1Gi, storage: "0"}
@@ -502,11 +523,12 @@ buckets rustfs rustfs-svc.rustfs.svc.cluster.local 9000
 kafka kafka kafka-kafka-bootstrap.kafka.svc.cluster.local 9096
 polaris polaris polaris.polaris.svc.cluster.local 8181
 clickhouse clickhouse clickhouse.clickhouse.svc.cluster.local 8443
+opensearch opensearch opensearch.opensearch.svc.cluster.local 9200
 traces jaeger jaeger-collector.jaeger.svc.cluster.local 4317
 LIST
   got="$(kubectl get namespaces -l "$LABEL=$A" -o json | jq -r --arg access "$ACCESS/" '[.items[] | .metadata.name as $name
     | [.metadata.labels | keys[] | select(startswith($access)) | ltrimstr($access)] | select(length > 0) | $name + ": " + join(" ")] | sort | join(", ")')"
-  expected="${PA}connect: kafka, ${PA}ok: buckets clickhouse kafka polaris traces" # connect has kafkaConnect
+  expected="${PA}connect: kafka, ${PA}ok: buckets clickhouse kafka opensearch polaris traces" # connect has kafkaConnect
   if [[ "$got" == "$expected" ]]; then ok "no other namespace of the tenant has a label: $got"; else bad "the labels: ${got:-none}, not $expected"; fi
   may no "label a namespace itself" patch "namespaces/${PA}no-access" --as "$deployer"
   may no "replace a namespace" update "namespaces/${PA}no-access" --as "$deployer"
@@ -523,6 +545,8 @@ LIST
 # What the grant `keycloak` made, without a script run by hand (docs/adr/0015). No secret is printed.
 keycloak_checks() {
   local account="system:serviceaccount:${PA}ok:platform-client-secrets" secret="" copy="" other="" token="" got="" port=18099 forward _
+  # With a catalog in Polaris, its client has a second role: the one that stands for it there.
+  local roles="${POLARIS:+polaris-$A-sso }$A-reader"
   [[ -n "$KEYCLOAK" ]] || return 0
   echo "--- Keycloak"
   for _ in $(seq 1 40); do
@@ -544,10 +568,10 @@ keycloak_checks() {
     sleep 3
     token="$(printf 'grant_type=client_credentials&client_id=%s&scope=microprofile-jwt&client_secret=%s' "$A-sso" "$(base64 -d <<<"$secret")" \
       | curl -s --max-time 10 --data @- "http://127.0.0.1:$port/realms/platform/protocol/openid-connect/token" | jq -r '.access_token // ""' 2>/dev/null)" || token=""
-    got="$(jq -Rr 'split(".")[1] // "" | gsub("-"; "+") | gsub("_"; "/") | . + "=" * ((4 - length % 4) % 4) | @base64d | fromjson | .groups // [] | join(" ")' <<<"$token" 2>/dev/null)" || got=""
-    [[ "$got" != "$A-reader" ]] || break
+    got="$(jq -Rr 'split(".")[1] // "" | gsub("-"; "+") | gsub("_"; "/") | . + "=" * ((4 - length % 4) % 4) | @base64d | fromjson | .groups // [] | sort | join(" ")' <<<"$token" 2>/dev/null)" || got=""
+    [[ "$got" != "$roles" ]] || break
   done
-  if [[ "$got" == "$A-reader" ]]; then ok "its client signs in with it, and has the tenant's own role in the token"; else bad "the roles in the token of its client: ${got:-none}, not $A-reader"; fi
+  if [[ "$got" == "$roles" ]]; then ok "its client signs in with it, and has the tenant's own role in the token"; else bad "the roles in the token of its client: ${got:-none}, not $roles"; fi
   for _ in $(seq 1 20); do
     got="$(printf 'client_id=%s&client_secret=%s' "$A-sso" "$(base64 -d <<<"$secret")" \
       | curl -s --max-time 10 --data @- "http://127.0.0.1:$port/realms/platform/protocol/openid-connect/auth/device" | jq -r 'if .user_code then "yes" else .error // "no" end' 2>/dev/null)" || got=""
@@ -557,7 +581,7 @@ keycloak_checks() {
   if [[ "$got" == yes ]]; then ok "and the device grant"; else bad "the device grant of its client: ${got:-no answer}"; fi
   kill "$forward" 2>/dev/null || true; wait "$forward" 2>/dev/null || true
   got="$(realm_names)"
-  if [[ "$got" == "group $A-readers group $B-readers role $A-reader role $B-reader" ]]; then ok "the realm has the roles and groups of both tenants"; else bad "roles and groups of the tenants in the realm: ${got:-none}"; fi
+  if [[ "$got" == "group $A-readers group $B-readers ${POLARIS:+role polaris-$A-sso role polaris-$B-sso }role $A-reader role $B-reader" ]]; then ok "the realm has the roles and groups of both tenants"; else bad "roles and groups of the tenants in the realm: ${got:-none}"; fi
 }
 realm_names() { # the dummy tenants' roles and groups in the realm, straight from Keycloak
   # The password stays in the pod's environment: nothing of it is in an argument here.
@@ -568,6 +592,243 @@ realm_names() { # the dummy tenants' roles and groups in the realm, straight fro
       $k get roles $c -r platform -q search=tenancy-test- --fields name --format csv --noquotes | sed "s/^/role /"
       $k get groups $c -r platform -q search=tenancy-test- --fields name --format csv --noquotes | sed "s/^/group /"
       rm -f /tmp/kcadm-tenancy-test.config' 2>/dev/null || echo "x can-not-ask-Keycloak"; } | sort | paste -sd' ' -
+}
+# What the grant `secrets` copies (docs/adr/0018). No value is printed, or in an argument.
+secret_value() { # <tenant> <name>: a new value, as the operator writes one
+  local _
+  for _ in $(seq 1 60); do ! kubectl get namespace "tenant-$1-vault" >/dev/null 2>&1 || break; sleep 2; done
+  kubectl -n "tenant-$1-vault" delete secret "$2" --ignore-not-found >/dev/null
+  openssl rand -hex 24 | kubectl -n "tenant-$1-vault" create secret generic "$2" --from-file=token=/dev/stdin >/dev/null
+}
+secret_now() { # <tenant> <name> <namespace>: External Secrets looks now, not at its next turn
+  kubectl -n "$3" annotate --overwrite externalsecrets.external-secrets.io "$1-$2" "force-sync=$(date +%s%N)" >/dev/null
+}
+secret_hash() { kubectl -n "$1" get secret "$2" --ignore-not-found -o json | jq -r '.data.token // ""' | sha256sum; } # <namespace> <name>
+# Every Secret of the cluster that has the value of the vault's has to be one of these, and each of these has to have it.
+secret_is() { # <what> <tenant> <name> [<namespace with a copy>]
+  local expected got deadline=$((SECONDS + 330)) start=$SECONDS # External Secrets looks every five minutes
+  expected="$(printf '%s\n' "tenant-$2-vault/$3" ${4:+"$4/$2-$3"} | sort | paste -sd' ' -)"
+  while true; do
+    got="$(kubectl get secrets -A -o json | jq -r --arg vault "tenant-$2-vault" --arg name "$3" '
+      (.items[] | select(.metadata.namespace == $vault and .metadata.name == $name) | .data.token) as $value
+      | .items[] | select(any(.data // {} | .[]; . == $value)) | "\(.metadata.namespace)/\(.metadata.name)"' | sort | paste -sd' ' -)"
+    if [[ "$got" == "$expected" ]]; then ok "$1: $got$( ((SECONDS - start < 10)) || echo " (after $((SECONDS - start)) s)")"; return; fi
+    ((SECONDS < deadline)) || { bad "$1: ${got:-nowhere}, not $expected"; return; }
+    sleep 3
+  done
+}
+secret_checks() {
+  local account="system:serviceaccount:${PA}ok:platform-secrets" deployer="system:serviceaccount:tenant-$A:deployer" before
+  echo "--- its secrets"
+  [[ -n "$SECRETS" ]] || { echo "  skipped: External Secrets isn't deployed"; return; }
+  secret_is "a secret is where the document says, and nowhere else" "$A" api "${PA}ok"
+  secret_is "another one is in the other namespace" "$A" more "${PA}no-access"
+  secret_is "the other tenant has its own under the same name" "$B" api "${PB}ok"
+  may yes "control: the account that copies it reads it" get secrets/api -n "tenant-$A-vault" --as "$account"
+  may no "it reads the secret of another namespace" get secrets/more -n "tenant-$A-vault" --as "$account"
+  may no "it reads the one of the other tenant" get secrets/api -n "tenant-$B-vault" --as "$account"
+  may no "it lists the vault" list secrets -n "tenant-$A-vault" --as "$account"
+  may no "the tenant's account reads the vault" get secrets/api -n "tenant-$A-vault" --as "$deployer"
+  may no "it writes into the vault" create secrets -n "tenant-$A-vault" --as "$deployer"
+  may no "it writes an ExternalSecret" create externalsecrets.external-secrets.io -n "${PA}ok" --as "$deployer"
+  may no "it writes a SecretStore" create secretstores.external-secrets.io -n "${PA}ok" --as "$deployer"
+  [[ "$ACTION" == run ]] || return 0
+  # One has no value yet. Nothing waited for it: unit_checks saw all the units.
+  if grep -q "$A: the secret later has no value yet" "$WORK/deploy.log"; then ok "deploy-argo-cd.sh names the secret that has no value"; else bad "deploy-argo-cd.sh doesn't say that the secret later has no value"; fi
+  secret_value "$A" later; secret_now "$A" later "${PA}ok"
+  secret_is "with its value it is there" "$A" later "${PA}ok"
+  before="$(secret_hash "tenant-$A-vault" api)"
+  kubectl -n "tenant-$A-vault" delete secret api >/dev/null
+  "$REPO_ROOT/scripts/bootstrap/local-vaults.sh" restore kind "tenant-$A-vault" >"$WORK/restore.log" 2>&1 || true
+  if [[ "$(secret_hash "tenant-$A-vault" api)" == "$before" ]]; then ok "local-vaults.sh brings a lost one back"; else bad "local-vaults.sh: $(tail -2 "$WORK/restore.log")"; fi
+  secret_value "$A" api; secret_now "$A" api "${PA}ok"
+  secret_is "a new value replaces the old one" "$A" api "${PA}ok"
+  if [[ "$(secret_hash "${PA}ok" "$A-api")" != "$before" ]]; then ok "and that one is gone"; else bad "the copy still has the old value"; fi
+}
+secret_gone_checks() {
+  [[ -n "$SECRETS" ]] || return 0
+  secret_is "out of the document, a secret is only in the vault" "$A" api
+  secret_is "the other one of this namespace, too" "$A" later
+  if [[ -z "$(kubectl -n "${PA}ok" get externalsecrets.external-secrets.io,secretstores.external-secrets.io,serviceaccounts -o name | grep -E "/(platform-secrets|$A-api|$A-later)$")" ]]; then ok "and what copied it is gone"; else bad "what copied it is still in ${PA}ok"; fi
+  may no "its account reads the vault no more" get secrets/api -n "tenant-$A-vault" --as "system:serviceaccount:${PA}ok:platform-secrets"
+  secret_is "the one that is still in the document stays" "$A" more "${PA}no-access"
+  secret_is "and the other tenant's" "$B" api "${PB}ok"
+  if grep -q "$A: the secret api is in tenant-$A-vault, but not in its document" "$WORK/deploy.log"; then ok "deploy-argo-cd.sh names what nobody gets any more"; else bad "deploy-argo-cd.sh doesn't say that nobody gets the secret api"; fi
+}
+# A program of a tenant with all its data grants: SQL user, token for OpenSearch, client in Keycloak. The access to buckets is
+# put into it by the platform (environments/kind/rustfs/manifests/prereq/web-identity.yaml).
+data_pod() { # <tenant> <prefix>
+  local ns="${2}ok"
+  kubectl -n "$ns" delete pod data --now --ignore-not-found >/dev/null
+  kubectl apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Pod
+metadata: {name: data, namespace: $ns, labels: {app.kubernetes.io/name: data}}
+spec:
+  serviceAccountName: data
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: main
+      image: ${IMAGE%/*}/python:3.13-slim
+      command: [sleep, infinity]
+      resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {cpu: 200m, memory: 128Mi}}
+      volumeMounts:
+        - {name: ca, mountPath: /var/run/platform-ca}
+        - {name: opensearch, mountPath: /var/run/secrets/opensearch}
+        - {name: clickhouse, mountPath: /var/run/secrets/clickhouse}
+        - {name: sso, mountPath: /var/run/secrets/sso}
+  volumes:
+    - {name: ca, configMap: {name: platform-ca-bundle, optional: true}}
+    - {name: opensearch, projected: {sources: [{serviceAccountToken: {audience: opensearch, path: token}}]}}
+    - {name: clickhouse, secret: {secretName: $1-clickhouse-app, optional: true}}
+    - {name: sso, projected: {sources: [{secret: {name: $1-sso, optional: true}}, {downwardAPI: {items: [{path: pod, fieldRef: {fieldPath: metadata.name}}]}}]}}
+YAML
+  kubectl -n "$ns" wait pod/data --for=condition=Ready --timeout=120s >/dev/null || bad "the pod data in $ns doesn't run"
+}
+# <tenant> <prefix> <the other prefix> <seconds to wait>: what its pod can do, one line each: <service> <own|other> <answer>
+data_use() {
+  kubectl -n "${2}ok" exec -i data -- env WAIT="$4" CLIENT="$1-sso" python3 - use "$2" "$3" "$DOMAIN" "${DATA[@]}" <"$SCRIPT_DIR/tenancy-test/data.py" 2>&1 || true
+}
+# <what> <expected answer> <service> <own|other> <lines>
+data_says() {
+  local got; got="$(sed -n "s/^$3 $4 //p" <<<"$5")"
+  if [[ "$got" == "$2" ]]; then ok "$3: $1"; else bad "$3: $1: ${got:-no answer: $(tail -1 <<<"$5")}, not $2"; fi
+}
+data_jobs_done() { # <tenant>: each job of its grants has ended well
+  local left deadline=$((SECONDS + 240))
+  while true; do
+    left="$(kubectl get jobs -A -l "$LABEL=$1,platform.karchistrate.dev/grant" -o json | jq -r '[.items[] | select(any(.status.conditions[]?; .type == "Complete" and .status == "True") | not) | .metadata.name] | join(" ")')"
+    [[ -n "$left" ]] || { ok "the jobs of its grants are done: $(kubectl get jobs -A -l "$LABEL=$1,platform.karchistrate.dev/grant" -o json | jq -r '[.items[].metadata.labels["platform.karchistrate.dev/grant"]] | sort | join(" ")')"; return; }
+    ((SECONDS < deadline)) || { bad "these jobs aren't done: $left"; return; }
+    sleep 3
+  done
+}
+# A person in the realm who has only the group of a tenant. The password goes through stdin.
+person() { # <create|delete> <user> [<group>]
+  { kubectl -n keycloak get secret keycloak-bootstrap-admin -o json | jq -rj '.data.password | @base64d'; echo; echo "$PASSWORD"; } \
+    | kubectl -n keycloak exec -i "$(kubectl -n keycloak get pods -l app.kubernetes.io/name=keycloak --field-selector=status.phase=Running -o json | jq -r '.items[0].metadata.name')" -- bash -c '
+      k=/opt/keycloak/bin/kcadm.sh c="--config /tmp/kcadm-tenancy-test-person.config"; read -r admin; read -r password
+      KC_CLI_PASSWORD="$admin" $k config credentials $c --server http://localhost:8080 --realm master --user admin >/dev/null 2>&1 || exit 1
+      id="$($k get users $c -r platform -q username="$2" -q exact=true --fields id --format csv --noquotes)"
+      if [[ "$1" == delete ]]; then [[ -z "$id" ]] || $k delete "users/$id" $c -r platform; else
+        [[ -n "$id" ]] || $k create users $c -r platform -s username="$2" -s enabled=true -s emailVerified=true -s email="$2@example.test" -s firstName=Dummy -s lastName=Dummy -s "groups=[\"$3\"]" >/dev/null
+        printf "{\"type\": \"password\", \"temporary\": false, \"value\": \"%s\"}" "$password" \
+          | $k update "users/$($k get users $c -r platform -q username="$2" -q exact=true --fields id --format csv --noquotes)/reset-password" $c -r platform -f - -n
+      fi; code=$?; rm -f /tmp/kcadm-tenancy-test-person.config; exit $code' _ "$@"
+}
+# Grafana keeps its own user of somebody who signed in, and refuses a new account with the same name.
+forget_in_grafana() { # <user>...
+  local user id config forward port=18098 _
+  config="$(kubectl -n monitoring get secret grafana-admin-credentials -o json | jq -r '.data | "user = \"\(."admin-user" | @base64d):\(."admin-password" | @base64d)\""')" || return 1
+  kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana "$port:80" >/dev/null 2>&1 & forward=$!
+  for _ in $(seq 1 20); do ! curl -sf --max-time 5 "http://127.0.0.1:$port/api/health" >/dev/null || break; sleep 1; done
+  for user in "$@"; do
+    id="$(curl -s --max-time 10 -K - "http://127.0.0.1:$port/api/users/lookup?loginOrEmail=$user" <<<"$config" | jq -r '.id // ""')" || id=""
+    [[ -z "$id" ]] || curl -sf --max-time 10 -K - -X DELETE "http://127.0.0.1:$port/api/admin/users/$id" <<<"$config" >/dev/null || bad "$user is still in Grafana"
+  done
+  kill "$forward" 2>/dev/null || true; wait "$forward" 2>/dev/null || true
+}
+PASSWORD="$(openssl rand -hex 16)"
+sign_in() { # <user> <statement>: what Grafana shows to this person, at the first try
+  kubectl -n "$GIT_NS" get pod browser >/dev/null 2>&1 || {
+    kubectl -n "$GIT_NS" run browser --image="${IMAGE%/*}/python:3.13-slim" --restart=Never --command -- sleep infinity >/dev/null
+    kubectl -n "$GIT_NS" wait pod/browser --for=condition=Ready --timeout=120s >/dev/null; }
+  printf '%s\n' "$PASSWORD" | cat - "$SCRIPT_DIR/tenancy-test/data.py" \
+    | kubectl -n "$GIT_NS" exec -i browser -- sh -c 'read -r PASSWORD; export PASSWORD; exec python3 - sign-in "$@"' _ "$DOMAIN" "$1" "$2" 2>&1 | tail -3
+}
+# Each grant works for its own tenant, and is refused for the other one.
+data_checks() {
+  local own other service got
+  echo "--- its data"
+  [[ ${#DATA[@]} -gt 0 ]] || { echo "  skipped: RustFS, OpenSearch, Polaris and ClickHouse aren't deployed"; return; }
+  data_jobs_done "$A"; data_jobs_done "$B"
+  data_pod "$A" "$PA"; data_pod "$B" "$PB"
+  own="$(data_use "$A" "$PA" "$PB" 240)"; other="$(data_use "$B" "$PB" "$PA" 240)"
+  for service in "${DATA[@]}"; do
+    data_says "its program writes and reads its own" ok "$service" own "$own"
+    data_says "and the other tenant's gets through to its own, too" ok "$service" own "$other"
+  done
+  # Now both have something there that the other one could find.
+  own="$(data_use "$A" "$PA" "$PB" 0)"; other="$(data_use "$B" "$PB" "$PA" 0)"
+  for service in "${DATA[@]}"; do
+    data_says "what the other tenant has is refused" denied "$service" other "$own"
+    data_says "and the other way round" denied "$service" other "$other"
+  done
+  if [[ -n "$CLICKHOUSE" ]]; then
+    may no "its copy of the password is made by an account that reads another tenant's" get "secrets/tenant-$B-${PB}ok-app" -n clickhouse --as "system:serviceaccount:${PA}ok:platform-clickhouse"
+    may yes "control: and its own" get "secrets/tenant-$A-${PA}ok-app" -n clickhouse --as "system:serviceaccount:${PA}ok:platform-clickhouse"
+  fi
+  [[ -n "$GRAFANA" ]] || { echo "  skipped: a person in Grafana, because it isn't deployed"; return; }
+  person create "$A-ann" "$A-readers" && person create "$B-bob" "$B-readers" || bad "the dummy people can't be created in Keycloak"
+  got="$(sign_in "$A-ann" "SELECT max(x) FROM ${PA//-/_}ledger.t")"
+  if [[ "$got" == "tenant-$A (Editor): 42" ]]; then ok "a person with only a role of the tenant signs in to Grafana at the first try, and sees its data: $got"; else bad "a person of the tenant in Grafana: $got"; fi
+  got="$(sign_in "$B-bob" "SELECT max(x) FROM ${PA//-/_}ledger.t")"
+  if [[ "$got" == "tenant-$B (Editor): "*"Not enough privileges"* ]]; then ok "one of the other tenant doesn't"; else bad "a person of the other tenant in Grafana: $got"; fi
+}
+# Out of the document: gone at once, and the data stays.
+repo_error() { # waits until the ApplicationSet of A can't read its repo, and prints why
+  local message="" _
+  for _ in $(seq 1 40); do
+    refresh
+    message="$(argo get applicationsets.argoproj.io "tenant-$A" -o json | jq -r '.status.conditions[]? | select(.type == "ErrorOccurred" and .status == "True") | .message')"
+    [[ -z "$message" ]] || break
+    sleep 3
+  done
+  echo "$message"
+}
+data_gone_checks() {
+  local own other service got deadline
+  [[ ${#DATA[@]} -gt 0 || -n "$SECRETS" ]] || return 0
+  echo "--- its data and secrets, out of its document"
+  # While its repo can't be read, too: or a tenant could keep its data by breaking the repo.
+  kubectl -n "$GIT_NS" exec git -- mv "/repos/$A.git" "/repos/$A.away"
+  if [[ -n "$(repo_error)" ]]; then ok "meanwhile its repo can't be read"; else bad "the tenant's ApplicationSet doesn't notice that its repo is away"; fi
+  NO_DATA=1 document "$A" "$PA" "${names[@]}" connect
+  deploy with "with the tenant $A without its data grants, and with one secret"
+  secret_gone_checks
+  if [[ ${#DATA[@]} -eq 0 ]]; then push; refresh; return; fi
+  data_jobs_done "$A"
+  deadline=$((SECONDS + 180)) # Argo CD and the operator of OpenSearch need a moment
+  while true; do
+    own="$(data_use "$A" "$PA" "$PB" 0)"
+    # Without its label, a namespace doesn't even reach RustFS and OpenSearch.
+    own="$(sed 's/ no connection$/ denied/' <<<"$own")"
+    grep -vq " denied$" <<<"$own" && ((SECONDS < deadline)) || break
+    sleep 5
+  done
+  for service in "${DATA[@]}"; do data_says "its program gets nothing any more" denied "$service" own "$own"; done
+  push # its repo is back
+  refresh
+  other="$(data_use "$B" "$PB" "$PA" 0)"
+  for service in "${DATA[@]}"; do data_says "the other tenant goes on working" ok "$service" own "$other"; done
+  if [[ -n "$GRAFANA" ]]; then
+    got="$(sign_in "$A-ann" "SELECT 1")"
+    if [[ "$got" == "Grafana refuses the sign-in" ]]; then ok "its people don't get into Grafana any more"; else bad "its people in Grafana: $got"; fi
+    got="$(sign_in "$B-bob" "SELECT max(x) FROM ${PB//-/_}ledger.t")"
+    if [[ "$got" == "tenant-$B (Editor): 42" ]]; then ok "those of the other tenant do"; else bad "the other tenant's people in Grafana: $got"; fi
+  fi
+}
+# After clean-tenant.sh: it says that it deleted the data of both, and ClickHouse and Grafana have nothing of it.
+data_left() {
+  local tenant prefix expected got
+  [[ ${#DATA[@]} -gt 0 && -f "$WORK/clean-$A.log" && -f "$WORK/clean-$B.log" ]] || return 0
+  for tenant in "$A $PA" "$B $PB"; do
+    read -r tenant prefix <<<"$tenant"
+    for expected in ${DATA[@]+"${DATA[@]}"} ${GRAFANA:+grafana}; do
+      case "$expected" in
+        buckets) got="deleted the bucket ${prefix}files" ;;
+        opensearch) got="deleted the index ${prefix}notes" ;;
+        polaris) got="deleted the catalog ${prefix}lake" ;;
+        clickhouse) got="deleted the database ${prefix//-/_}ledger" ;;
+        grafana) got="deleted the organization tenant-$tenant" ;;
+      esac
+      if grep -q "^$got" "$WORK/clean-$tenant.log"; then ok "clean-tenant.sh: $got"; else bad "clean-tenant.sh didn't say: $got"; fi
+    done
+  done
+  [[ -n "$CLICKHOUSE" ]] || return 0
+  got="$(kubectl -n clickhouse exec "$(kubectl -n clickhouse get pods -l clickhouse.com/role=clickhouse-server -o json | jq -r '.items[0].metadata.name')" -c clickhouse-server -- \
+    clickhouse-client -q "SELECT name FROM (SELECT name FROM system.databases UNION ALL SELECT name FROM system.users UNION ALL SELECT name FROM system.roles) WHERE name LIKE 'tt\\_%' OR name LIKE 'tenant\\_tenancy%' SETTINGS show_data_lake_catalogs_in_system_tables = 1" 2>&1)"
+  if [[ -z "$got" ]]; then ok "ClickHouse has no database, user or role of them"; else bad "still in ClickHouse: $(paste -sd' ' - <<<"$got")"; fi
 }
 # A database: out of the repo, refused, confirmed, gone.
 database_checks() {
@@ -628,16 +889,14 @@ gate_checks() {
   if [[ "$got" == "Succeeded no-answer Skipped" ]]; then ok "without an answer it ends, and the action doesn't happen"; else bad "without an answer: ${got:-nothing}, not Succeeded no-answer Skipped"; fi
 }
 # The platform next to a tenant with many broken units, and then without its repo.
-platform_checks() {
-  local message="" _
-  echo "--- the platform"
+repo_gone() { # takes the Git server away, and prints what Argo CD says about it
   kubectl -n "$GIT_NS" delete pod git --now --ignore-not-found >/dev/null
-  for _ in $(seq 1 40); do
-    refresh
-    message="$(argo get applicationsets.argoproj.io "tenant-$A" -o json | jq -r '.status.conditions[]? | select(.type == "ErrorOccurred" and .status == "True") | .message')"
-    [[ -z "$message" ]] || break
-    sleep 3
-  done
+  repo_error
+}
+platform_checks() {
+  local message _
+  echo "--- the platform"
+  message="$(repo_gone)"
   if [[ -n "$message" ]]; then ok "without its repo, the tenant's ApplicationSet has an error"; else bad "the tenant's ApplicationSet doesn't notice that its repo is gone"; fi
   if kubectl -n "${PA}ok" get deployment ok -o name >/dev/null; then ok "what it had deployed is still there"; else bad "its unit is gone"; fi
   argo annotate --overwrite applications.argoproj.io kind-applicationsets argocd.argoproj.io/refresh=hard >/dev/null
@@ -662,6 +921,7 @@ down() {
   local tenant left
   echo "==> Taking the dummy tenants away..."
   if argo get applications.argoproj.io "$A-ok" >/dev/null 2>&1; then
+    repo_gone >/dev/null # as long as its folder is in the repo, the unit comes back
     "$CLEAN" unit "$A" ok --yes >"$WORK/clean-unit.log" 2>&1 || tail -20 "$WORK/clean-unit.log"
     left="$(kubectl -n "${PA}ok" get deployment/ok configmap/ok --ignore-not-found -o name
       [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A-client" --ignore-not-found -o name)"
@@ -704,19 +964,27 @@ down() {
   argo delete applications.argoproj.io tenancy-test-repo tenancy-test-unmapped --ignore-not-found >/dev/null
   argo delete appprojects.argoproj.io tenancy-test-unmapped --ignore-not-found >/dev/null
   argo delete secrets tenancy-test-unmapped --ignore-not-found >/dev/null
+  if [[ -n "$GRAFANA" ]]; then
+    person delete "$A-ann" && person delete "$B-bob" || bad "the dummy people are still in Keycloak"
+    forget_in_grafana "$A-ann" "$B-bob" || bad "the dummy people are still in Grafana"
+  fi
+  # A's data grants are gone already, B's are still there: the data of both has to go.
   for tenant in "$A" "$B"; do
     [[ -z "$(kubectl get namespaces -l "$LABEL=$tenant" -o name)" ]] || "$CLEAN" tenant "$tenant" --yes >"$WORK/clean-$tenant.log" 2>&1 \
       || { tail -20 "$WORK/clean-$tenant.log"; bad "clean-tenant.sh tenant $tenant"; }
   done
+  data_left
   kubectl delete namespace "$GIT_NS" --ignore-not-found >/dev/null
   argo patch configmap argocd-tls-certs-cm --type json -p "[{\"op\": \"remove\", \"path\": \"/data/$GIT_HOST\"}]" >/dev/null 2>&1 || true
   left="$({ kubectl get namespaces -l "$LABEL in ($A,$B)" -o name
+    kubectl get jobs,configmaps,serviceaccounts,externalsecrets.external-secrets.io,secretstores.external-secrets.io,passwords.generators.external-secrets.io -A -l "$LABEL in ($A,$B)" -o name
     kubectl get roles,rolebindings,secrets,applications.argoproj.io,applicationsets.argoproj.io,appprojects.argoproj.io -A -l "$LABEL in ($A,$B)" -o name
     [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A-client" "$A-old" "$A-sso" --ignore-not-found -o name
     [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get configmaps,externalsecrets.external-secrets.io,passwords.generators.external-secrets.io -l "$LABEL in ($A,$B)" -o name
     [[ -z "$KEYCLOAK" ]] || realm_names
     kubectl get validatingadmissionpolicies,validatingadmissionpolicybindings -l "$LABEL in ($A,$B)" -o name
-    [[ -z "$KAFKA" ]] || kubectl -n kafka get kafkatopics.kafka.strimzi.io "${PA%-}.ok" --ignore-not-found -o name; } | paste -sd' ' -)"
+    [[ -z "$KAFKA" ]] || kubectl -n kafka get kafkatopics.kafka.strimzi.io "${PA%-}.ok" --ignore-not-found -o name
+    find "${LOCAL_VAULTS_DIR:-$REPO_ROOT/local_mount/local-vaults}" -name "tenant-tenancy-test-*" 2>/dev/null; } | paste -sd' ' -)"
   if [[ -z "$left" ]]; then ok "clean-tenant.sh left nothing of the two tenants"; else bad "still there: $left"; fi
 }
 
@@ -725,6 +993,9 @@ checks() {
   unit_checks
   other_checks
   keycloak_checks
+  secret_checks
+  data_checks
+  [[ "$ACTION" != run ]] || data_gone_checks
   database_checks
   gate_checks
   platform_checks
@@ -737,6 +1008,7 @@ clean_checks() {
   refuses "a tenant that still has a document" "still has a document" tenant "$A"
   refuses "a namespace that is still in the document" "still in the document" namespace "${PA}ok"
   refuses "the namespace of the account" "goes last" namespace "tenant-$A"
+  [[ -z "$SECRETS" ]] || refuses "the vault of its secrets" "still in the document" namespace "tenant-$A-vault"
   refuses "a namespace that isn't a tenant's" "isn't a namespace of a tenant" namespace "$GIT_NS" # if it fails, only this one is gone
 }
 refuses() { # <what> <message> <arguments>...
@@ -762,10 +1034,12 @@ case "$ACTION" in
     refresh
     for _ in $(seq 1 60); do ! grep -q "^successfully synced" <<<"$(says "$A-ok")" || break; sleep 3; done
     kubectl -n "${PA}ok" rollout status deployment/ok --timeout=60s >/dev/null || true
+    if [[ -n "$SECRETS" ]]; then secret_value "$A" api; secret_value "$A" more; fi
     before="$(fingerprint)"
     document "$B" "$PB" ok
     deploy with "with the tenant $B, while $A runs"
     refresh
+    [[ -z "$SECRETS" ]] || secret_value "$B" api
     echo "--- a second tenant"
     for _ in $(seq 1 60); do ! grep -q "^successfully synced" <<<"$(says "$B-ok")" || break; sleep 3; done
     if grep -q "^successfully synced" <<<"$(says "$B-ok")"; then ok "its unit is there"; else bad "its unit: $(says "$B-ok")"; fi

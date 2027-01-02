@@ -1006,7 +1006,7 @@ Phases 2–7. Phases 0, E (up to E.8), K, C and R are done.
 E.9 comes after 1.7 because it needs the tenancy of 1.2–1.4.
 
 **Postponed, to be picked up at any time (owner, 2026-12-29):** **0.8c3** (what is left of going public) and **0.8d** (the web UIs
-from the phone). No step waits for them. The check by a friend in 0.8c3 is ready to run as soon as 1.2d is merged. E.10 is optional and also independent.
+from the phone). No step waits for them. The check by a friend in 0.8c3 is ready to run as soon as 1.2d is merged. E.11 is optional and also independent.
 
 **Critical path to "agentic SDLC MVP on kind":** 1.0 → 1.1–1.7 → 2 → 3.1–3.2 → 4.1–4.4 → 5.1–5.3 → 7.0–7.6. The estimate of
 2026-12-06 was **5–7 weeks** of focused sessions for the whole path, including Phases 0 and E. Phase E
@@ -1670,6 +1670,9 @@ client. The scheduled half needs a different security decision, because kagent c
 * `08-approval-gate` asks for its gate with `gate:` in the document (1.3b): new names of its requests (`publish-notice-…`), the annotation `platform.karchistrate.dev/requested-by`, and the group
   `approval-gate-approvers`. Then delete `argo-workflows/manifests/approval-gates.yaml` and its Application.
 * 07 and 11 take Kafka's CA from the trust bundle of 1.4b (`access: [kafka]`), and `kafka-ca-readers.yaml` loses their entries. 07 needs a second namespace for its event bus, which reads the topic: a tenant's namespace with agents has no access and no other pods.
+* 11's buckets, catalog and database come from the document (1.4c), and its hand-written roles, users and policies go out of the platform. Two things are still missing for it and come here:
+  * **ClickHouse reads a tenant's topics by itself** (a named collection, `Read` on the topics, and a consumer group with the tenant's prefix). Since 1.4c a tenant's writer has only the MergeTree engines, so `Kafka` has to be given on purpose
+  * the engine `KeeperMap` for the sink connector: its path isn't protected, so a tenant could open the one of somebody else. Use another way, or give each tenant a path that the platform checks
 * ADR 0014 lists what 01, 08 and 11 use that no grant covers yet, and the step that solves it. Creating throwaway users in Keycloak stays with the test scripts.
 * Replace the imperative platform-namespace prereqs with grant-checked claims.
 * Take domains, registry and names from the central settings (1.0b) in manifests and scripts, not from literals.
@@ -1680,7 +1683,21 @@ client. The scheduled half needs a different security decision, because kagent c
 * *Done when:* every example still passes `deploy`/`verify`/`teardown`, with no admin-only steps beyond creating the
   namespace.
 
-**E.10 (optional) `10-raw-substrate-actor`: port the Substrate book's Repo Workbench** · M · E · deps: E.0
+**E.10 `10-opensearch-notes`: a program writes documents into OpenSearch, and an agent answers from them through MCP** · M · R · deps: E.9, 1.4c (owner, 2027-01-01)
+* **What it shows:** how a tenant gets its own data to an agent. No example uses OpenSearch yet. The platform's own agents (`opensearch-rag-agent`, `opensearch-obo-agent`) read only the platform's knowledge base `rag-*`; the suite for
+  them in E.9 is a test, and stays there.
+* **Writing:** a small program creates an index with the tenant's prefix and puts a few documents into it, with the token of its ServiceAccount and the grant `opensearch.readWrite`. No password. Start from `opensearch()` in
+  `scripts/staging/tenancy-test/data.py` (1.4c), which does exactly this for a dummy tenant.
+* **Reading:** an MCP server with one read-only search tool, and a kagent Agent that calls it through agentgateway with its own identity, as in `02-mcp-actor-jwt`.
+* **Two namespaces:** the program and the MCP server in one, the agent in the other. A namespace with agents gets no grants for data (ADR 0014, ADR 0017).
+* **To decide before the build: which MCP server.**
+  * ★ One of the example's own, whose ServiceAccount has only `opensearch.read`. It needs no new right in the platform
+  * The platform's `/mcp/actors/opensearch`. Today it lets in only agents of the namespace `kagent`, and OpenSearch gives them only `rag-*`. So the platform would need a new grant: which agent may read which index
+* `verify.sh`: one document has a random value that no model can guess. A throwaway user asks the agent for it, and the answer has the value and names the document. Refused are: writing with the MCP server's account, an agent of another
+  namespace at agentgateway, and the index for an account without the grant.
+* *Done when:* `deploy`/`verify`/`teardown` pass, and nothing is left over: the index, the agent's sessions and the user are gone too.
+
+**E.11 (optional) `12-raw-substrate-actor`: port the Substrate book's Repo Workbench** · M · E · deps: E.0 · was E.10 until 2027-01-01; the folder 11 is `11-kafka-markets`
 * Bring the `substrate-book-src` workbench (ActorTemplate, WorkerPool, credential-brokering source-control service)
   under the examples harness with Argo CD.
 * It shows Substrate *without* kagent: actors you create directly, suspend/resume, durable files. Its existing
@@ -1689,7 +1706,7 @@ client. The scheduled half needs a different security decision, because kagent c
 **E.0 extra (optional):** a `karchistrate-workloads/.devcontainer/` with the toolchains the examples need (Rust,
 kubectl, argocd, helm, yq, crane), so the repo builds on any machine or in Codespaces.
 
-E.1–E.4 were the **minimum** before Phase 1; E.0–E.8 are done. E.9 comes after 1.7, because it needs the tenancy of 1.2–1.4. E.10 is optional, at any time.
+E.1–E.4 were the **minimum** before Phase 1; E.0–E.8 are done. E.9 comes after 1.7, because it needs the tenancy of 1.2–1.4, and E.10 after E.9. E.11 is optional, at any time.
 
 ### Phase R: rename to Karchistrate (detour, added 2026-12-26)
 **Goal:** the name "Archistrate" becomes **Karchistrate** everywhere: GitHub, images, domains, cluster, code and docs. The
@@ -1777,7 +1794,7 @@ workloads commits use the owner's noreply address (checked 2026-12-26). To keep 
 * Verify `karchistrate.dev` for the organization (a TXT record), then set it as the organization's website and both repos'.
 * *Done when:* `curl -sI` on `.com` and `.io`, with and without `www`, shows a 301 to `.dev` with the path kept.
 
-**R.3 Rename in Git, both repos** · L · R (build session) · deps: R.1, E.8 (and E.10, if it's done at all), 0.9b–0.9d (owner's order)
+**R.3 Rename in Git, both repos** · L · R (build session) · deps: R.1, E.8 (and E.11, if it's done at all), 0.9b–0.9d (owner's order)
 * *Context pack:* this phase, [0.3a](handoffs/0.3a.md) and [0.8b2](handoffs/0.8b2.md) handoffs, [identifier-inventory.md](identifier-inventory.md).
 * *Size (2026-12-26):* platform 585 files / 2,422 lines, workloads 156 files / 395 lines. Most of it is mechanical.
 * **Rewrite with a guard**, because `karchistrate` contains `archistrate` and a second pass would write `kkarchistrate`:
@@ -2409,7 +2426,7 @@ The plan provides:
   Both use port **443**: the kind host doesn't map 8443 or 9440, and adding them needs a cluster rebuild (C.0).
 
   The hostnames go in `KIND_HOSTNAMES`. A NetworkPolicy admits only kgateway from outside the listed namespaces.
-* **Personal SQL users as code.** For example `steve`, with roles `clickhouse_admin` or `clickhouse_reader`.
+* **Personal SQL users as code,** with roles `clickhouse_admin` or `clickhouse_reader`.
   * ★ Password from an ESO-generated Secret that the owner reads once.
   * Alternative: an X.509 client certificate from cert-manager (DBeaver and `clickhouse-client` support both).
 
@@ -2870,20 +2887,27 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * *Result:* done, and verified on the Mac (2027-01-01): see [handoffs/1.4b.md](handoffs/1.4b.md), [TENANTS.md](../../infrastructure/TENANTS.md#shared-services) and the amendment of
   [ADR 0010](../adr/0010-data-plane-grants-for-application-namespaces.md). The gateways keep `allowedRoutes: All`: the policies check every route of a tenant, and a label would add nothing.
 
-**1.4c Data grants and secrets for tenants** · L · R (**xhigh**: its fields are hard to change later, and it writes rights into four products) · deps: 1.4b
-* **Decided (owner, 2027-01-01),** explained in OPERATORS-MANUAL.md, sections [F](../OPERATORS-MANUAL.md#f-what-somebody-may-do-inside-a-product) and
-  [G](../OPERATORS-MANUAL.md#g-secrets): for Polaris and ClickHouse only names with the tenant's prefix and the rights `read` and `readWrite`, no SQL and no names of Polaris roles. For secrets a vault namespace for each tenant on kind and
-  a path in Secrets Manager on EKS, written only by the operator of the installation, and a `SecretStore` that the platform makes.
-* **To agree with the owner before building:** a namespace or a catalog for each tenant in Polaris; how a tenant's people get to their data; whether the document says which namespace gets which secret (proposal: yes).
-* Generated from the document: OpenSearch's role for each tenant, buckets with RustFS's web-identity opt-in and `iam.yaml` grants, and Polaris and ClickHouse (database, users, consumer group with the tenant's prefix), which the document
-  doesn't have yet.
-* **Polaris:** today's roles are for the whole catalog, so `polaris-lakehouse-reader` shows a tenant everybody's tables. Roles for single namespaces, and the example document without that role. Its config job only adds; a grant that is taken back has to be revoked.
-* **A namespace in the shared catalog, or a catalog for each tenant?** Compare them first: a catalog has its own location, so vended credentials stay in the tenant's part of the bucket.
-* **People of a tenant** in Polaris and ClickHouse, with Keycloak's groups and without local passwords. Polaris 1.8 needs a principal for each person; 1.9 is said to do without, but only with an external authorizer (OPA or Ranger; from a blog, not checked). In Grafana everybody
-  reads through one ClickHouse user. ClickHouse's open-source version can't check tokens: see whether ClickHouse/ClickHouse#140370 is merged. Proposal until then: a data source in Grafana for each tenant, with a user that reads only its databases.
-* **Secrets:** a store for each tenant (kind: a namespace for its values; EKS: a path in Secrets Manager), each secret only in the namespaces that the document lists, and `conditions` on `aws-secrets-manager` **before any tenant is on EKS**.
-  `clean-tenant.sh` and the snapshot of the local vaults know about it. Then `ExternalSecret` or what replaces it in `kinds.yaml`.
+**1.4c Data grants for tenants** · L · R (**xhigh**: its fields are hard to change later, and it writes rights into five products) · deps: 1.4b · split by the owner on 2027-01-01: secrets are 1.4d
+* **Decided (owner, 2027-01-01),** with the reasons in [ADR 0017](../adr/0017-data-grants-for-tenants.md):
+  * Polaris: a catalog for each tenant, not a namespace in the shared one
+  * People: through Grafana, with an organization for each tenant. One role of the tenant is enough for the sign-in and the data. No sign-in to Polaris for people yet
+  * The new optional fields `opensearch.readWrite`/`read`, `polaris.catalogs`, `clickhouse.databases` and `grafana.roles`; `buckets` starts to work on kind
+  * Only names with the tenant's prefix and the rights `read` and `readWrite`, no SQL and no names of Polaris roles
+  * A grant that is taken out is revoked, and no data is deleted
+* `tenancy-test.sh`: each grant works for its own tenant, is refused for the other one, and is gone after it is taken out of the document. What `v1alpha1.3` allows stays allowed.
+* **Moved:** ClickHouse reading a tenant's topics by itself, with the tenant's prefix in the consumer group → E.9. Buckets of tenants on EKS (Terraform, Pod Identity) → Phase D.
+* *Result:* done, and verified on the Mac together with 1.4d (2027-01-01): see [handoffs/1.4c.md](handoffs/1.4c.md). One contract `v1alpha1.4` for both.
+
+**1.4d Secrets for tenants** · M · R (**xhigh**: its field is hard to change later) · deps: 1.4c (the same contract, and its branch)
+* **Decided (owner, 2027-01-01):** the document says which namespace gets which secret, `secrets: [{name: github, namespaces: [wl-platform-mcp]}]`, and the platform makes the copies, as for `clientSecrets`. A tenant still can't write an
+  `ExternalSecret`: one could name other stores and generators, and each would need a policy. Explained in OPERATORS-MANUAL.md, [section G](../OPERATORS-MANUAL.md#g-secrets).
+* **Where the values are:** on kind a *vault namespace* for each tenant, on EKS a path in Secrets Manager. Only the operator of the installation writes them.
+* **`conditions` on the store `aws-secrets-manager`, before any tenant is on EKS:** today an `ExternalSecret` in any namespace could read every secret of the platform.
+* `clean-tenant.sh` and the snapshot of the local vaults know about the vault namespace.
 * **No person in the public repo:** `15-people.sql` of ClickHouse has a personal SQL user in all three environments, so every installation gets it. People belong to the operator: into the settings or a script.
+* `tenancy-test.sh`: a secret is in the namespaces that the document lists and in no other, and is gone after it is taken out.
+* *Done when:* the verify session of 1.4c and 1.4d has passed on the Mac. Then both are merged, and the tag `contract-v1alpha1.4` is set.
+* *Result:* done, and verified on the Mac together with 1.4c (2027-01-01): see [handoffs/1.4d.md](handoffs/1.4d.md) and [ADR 0018](../adr/0018-secrets-for-tenants.md). People went into the settings of an installation.
 
 **1.5 CNPG backups GitOps-native for any DB** · split into 1.5a (design) and 1.5b (build) by the owner, 2027-01-01 · deps: 1.1
 * **Goal:** replace the hardcoded list and host-storage detection in `cnpg-backups.sh` with a design that works for tenant clusters.
@@ -2894,7 +2918,7 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * *Result:* [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md), accepted by the owner on 2027-01-01 with all six decisions as proposed, and [handoffs/1.5a.md](handoffs/1.5a.md). The generation is the name of the `Cluster` in Git (`orders-g1`,
   `orders-g2`), and a restored database starts next to the old one. A mutating policy can't make a unique name for a database, and hides that a rebuilt cluster has lost its data.
 
-**1.5b Build it** · L · R · deps: 1.5a, 1.4c (the grants for buckets, and where a tenant's password comes from) · a build and a verify session (§0, item 8)
+**1.5b Build it** · L · R · deps: 1.5a, 1.4c (the grants for buckets), 1.4d (where a tenant's password comes from) · a build and a verify session (§0, item 8)
 * **Policies** (`platform-tenant`): the archive of an existing database can't change, and `cnpg.io/skipEmptyWalArchiveCheck` is refused. With cases in `tenancy-test/policies/`, and a new version of the contract.
 * **Visible failures:** the health rule for databases in the bootstrap chart makes a tenant's database *Degraded* when its archiving fails, unless it is fenced. Not the platform's own: there it would stop the rollout, so an alert is better. A check also finds databases
   without any backup, which report that archiving works.
@@ -3186,6 +3210,10 @@ add **kind → dev promotion**. prod stays design-only (D5) until you decide oth
   * tenancy (1.2), which ran only on kind: impersonation, and the credential of a private tenant repo from Secrets Manager instead of a variable
   * the parts of `down.sh` that nothing has needed yet: its own deletion of DNS records, its second try, `--delete-secrets`
 
+**D.5b Buckets of tenants** · S · R · deps: D.5, 1.4c
+* A tenant's `buckets` work on kind only. On EKS, Terraform makes the bucket, and a Pod Identity role for each ServiceAccount that the document names. Taking a name out has to take the role away and keep the bucket.
+* `tenancy-test.sh` runs only on kind: say how the grants for Polaris, ClickHouse, OpenSearch and Grafana are tested on EKS. Until then they are only rendered there.
+
 **D.6 dev backups and restore** · M · R · deps: D.5, 1.5
 * Enable the Step 1.5 GitOps-native CNPG backups to S3 for every dev database, and run one PITR drill.
 * Close the "no backups in dev/prod" gap.
@@ -3356,7 +3384,7 @@ redaction.
   * CI checks the links and that every Mermaid diagram renders
   * AGENTS.md says which changes have to update it, and you approve it
 * **For the end of the manual: who may do what, and where it is controlled** (owner, 2027-01-01). The third row is corrected to what the products can do: ClickHouse's open-source version can't check tokens, and Polaris needs a
-  principal for each person. The rows are the goal of 1.4c; only Keycloak's part and Kafka's exist today. Check the table against the products again when the manual is written.
+  principal for each person. The rows are the goal of 1.4c, which is built: people read a tenant's data through Grafana, and have no principal in Polaris. Check the table against the products again when the manual is written.
 
   | Layer | Who it governs | Where it is controlled |
   |---|---|---|
@@ -3624,6 +3652,7 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | E.7b | done (2026-12-24) | branches `se3/E.7b-scheduled-agent` in both repos (build and verify sessions). Owner decision: an Argo Events calendar (Mondays 06:00 UTC) in front of the `waker`, not kagent's `ScheduledRunService` (ADR 0008 decision 6): same identity, route and rate limit, in Git, no new grant. One slot is one run. Mac: deploy 22 s → verify **23/23** (E.7a's 19 and 4 new; two ticks of one slot gave one kagent session; the real model answered) → teardown 46 s, zero leftovers, idempotent; Ctrl-C during verify deletes `schedule-now`, and Argo CD leaves it alone. No fixes, no `helm upgrade`, no platform app touched. Not proven: a real Monday tick. See [handoffs/E.7b.md](handoffs/E.7b.md). |
 | E.8 | done (2026-12-24) | branches `se3/E.8-approval-gate` in both repos (build and verify sessions). Platform (kind only): [ADR 0011](../adr/0011-approval-gates-for-application-workflows.md), agent namespace `ex-08-approval-gate`, gate namespace `ex-08-approval-gate-workflows` with an approver account, two admission policies and a quota (`kind-argo-workflows-approval-gates`), `WorkflowTemplate` in the `examples` whitelist (`helm upgrade argocd`, revision 11). Workloads: `examples/08-approval-gate`, one Rust binary (MCP tool, notify, publish) and ntfy. Mac: deploy 46 s → verify **52/52** with the full 30 minutes (nothing is published without a person; the agent and the tool server can't approve, change or forge a request; the same request publishes once) → the owner's approval in a browser → teardown 60 s, zero leftovers, idempotent; `02-mcp-actor-jwt` still 20/20, `spark-platform-smoke` succeeded. One fix: the route syncs after its policy. Merged as #187 + archistrate/archistrate-workloads#26. Then, on `se3/E.8-approval-form`: the approval form asks `approve-or-reject` and starts with `choose`, because the owner overlooked the preselected `reject` twice (`verify.sh` **53/53**). See [handoffs/E.8.md](handoffs/E.8.md). |
 | E.9 | not started | after 1.7; needs the tenancy of 1.2–1.4 |
+| E.10 | not started | after E.9; `10-opensearch-notes`, added by the owner on 2027-01-01. The optional step that had this number is E.11 |
 | R.0 | done (2026-12-26) | organization `karchistrate`, the empty organization `archistrate` holds the old name, repos renamed, old SSH and HTTPS URLs redirect, rulesets and secrets kept, 163/163 Synced/Healthy; mirrors in `~/backups/karchistrate-pre-rename-2026-12-26/`. Display name and organization profile updated; the owner did the trademark search |
 | R.1 | done (2026-12-26) | #9 and karchistrate/karchistrate-workloads#33 merged after a backup of all 6 databases; Argo CD's own image through the bootstrap `helm upgrade` (revision 13). About 5 minutes to 163/163 Synced/Healthy; only finished Jobs still name the old registry. `cnpg-backups.sh backup` timed out on the idle `kagent-db`: `select pg_switch_wal()` archived its end WAL. Do the same in R.4 |
 | R.2 | done (2026-12-26) | `.com` and `.io`, with and without `www`: 301 to `https://karchistrate.dev`, path and query kept. `karchistrate.dev` and `www`: 302 to the GitHub organization until there is a website. Domain verified on GitHub and set as the website of the organization and both repos. The API token's new zone moved to R.4 |
@@ -3669,8 +3698,10 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 1.3c | done (2026-12-31) | branch `se3/1.3c-verify`, only docs: nothing failed. One deployment on the Mac, 163 applications Synced and Healthy, no pod replaced. `tenancy-test.sh run` with all products: 84 checks, 0 failed, nothing left over. `verify-all.sh --quick` with Claude as the default model: 14 suites, all passed. Not proven: a tenant's Spark job, connector and Kafka user at work. The tag `contract-v1alpha1.1` is on 7a95a62, the tested commit. See [handoffs/1.3c.md](handoffs/1.3c.md). Next: 1.4a |
 | 1.4a | done (2026-12-31) | merged as #48. A tenant's realm roles, groups and client secrets come from its document, and no script runs by hand on a new installation: Keycloak's operator grants the service accounts' roles, and a small reconciler adds the rest (ADR 0015). The contract is `v1alpha1.2`. On the Mac: 164 applications Synced and Healthy, `tenancy-test.sh run` 95 checks, 0 failed, `verify-all.sh --quick` 14 suites, all passed. Not on EKS, where it is only rendered. See [handoffs/1.4a.md](handoffs/1.4a.md). Next: 1.4b, after the owner has answered the questions there |
 | 1.4b | done (2027-01-01) | branch `se3/1.4b-tenant-network-access`, #50. A label that only the platform sets opens Kafka, buckets, Polaris, ClickHouse and Jaeger for a namespace. A tenant's document asks for it with `access`, and Kafka's CA comes with it. Roles for External Secrets have only `get` on named Secrets. The contract is `v1alpha1.3`. On the Mac, commit `508b12c`: 165 applications Synced and Healthy, no pod replaced, `tenancy-test.sh run` with all products 110 checks, 0 failed, none skipped, `verify-all.sh --quick` 14 suites, all passed, with examples 07 and 11. Not proven: how long a running example has no connection during the rollout, and EKS. See [handoffs/1.4b.md](handoffs/1.4b.md). Next: the tag `contract-v1alpha1.3` after the merge, then 1.4c |
-| 1.5a | done (2027-01-01) | branch `se3/1.5a-cnpg-backup-design`, #51, only docs. [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md) is accepted: the generation of a database is its name in Git, a restored one starts next to the old one, and the switch is a pull request. Tried on a throwaway kind cluster without Argo CD; not on EKS. See [handoffs/1.5a.md](handoffs/1.5a.md). Next: 1.5b, after 1.4c |
-| 1.4c – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
+| 1.4c | done (2027-01-01) | branch `se3/1.4c-tenant-data-grants`, #52. Buckets, OpenSearch, Polaris, ClickHouse and Grafana for tenants, and revoked when they leave the document. Verified on the Mac with 1.4d in one deployment: `tenancy-test.sh run` with 188 checks and all 14 suites, 0 failed. See [handoffs/1.4c.md](handoffs/1.4c.md) and [ADR 0017](../adr/0017-data-grants-for-tenants.md) |
+| 1.4d | done (2027-01-01) | branch `se3/1.4d-tenant-secrets`, #53 against the branch of 1.4c. A tenant's document says which namespace gets which secret; the operator writes the value into a vault namespace, or on EKS into Secrets Manager, and the platform copies it. The store `aws-secrets-manager` is only for 14 namespaces. The SQL users of people in ClickHouse are in the settings of an installation. Verified on the Mac with 1.4c, 0 failed; not on EKS. See [handoffs/1.4d.md](handoffs/1.4d.md) and [ADR 0018](../adr/0018-secrets-for-tenants.md) |
+| 1.5a | done (2027-01-01) | branch `se3/1.5a-cnpg-backup-design`, #51, only docs. [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md) is accepted: the generation of a database is its name in Git, a restored one starts next to the old one, and the switch is a pull request. Tried on a throwaway kind cluster without Argo CD; not on EKS. See [handoffs/1.5a.md](handoffs/1.5a.md). Next: 1.5b, after 1.4c and 1.4d |
+| 1.5b – 12.1 | not started | update as sessions complete. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
 | D.2 – D.4 | built (2026-12-30) | in 1.0d3; run again after the kind MVP |

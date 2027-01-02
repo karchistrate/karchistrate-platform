@@ -8,6 +8,7 @@
 #   tenants_values <folder>                   that file, on stdout. Check the folder first: check-tenants.py
 #   tenants_unused <values file> <products>   name the grants whose product isn't deployed
 #   tenants_left <values file>                name the tenants and namespaces on the cluster without a document
+#   tenants_secrets <values file>             kind: name the secrets that have no value in their vault yet, and those that no document has
 #   tenants_credentials <values file>         create the repository Secret of each private repo whose credential is given
 #   tenants_unreadable <values file>          name the repos that can't be read from this machine
 #   tenant_git <tenant> <URL> <arguments>...  git with the credential of this repo
@@ -32,7 +33,10 @@ tenants_unused() {
   _tenants "$1" | jq -r --arg products "$2" '
     ($products | split("\n")) as $there
     | .[] | .metadata.name as $tenant | .spec.grants as $grants
-    | ([["kafka", "opensearch", "keycloak"][] | select($grants[.]) | {grant: ., product: .}]
+    | ([["kafka", "opensearch", "keycloak", "polaris", "clickhouse"][] | select($grants[.]) | {grant: ., product: .}]
+      + (if $grants.grafana then [{grant: "grafana", product: ("monitoring", "clickhouse")}] else [] end)
+      + (if $grants.secrets then [{grant: "secrets", product: "shared-infra"}] else [] end)
+      + (if $grants.buckets and .spec.environment == "kind" then [{grant: "buckets", product: "rustfs"}] else [] end)
       + ([$grants.namespaces.names[].runs // [] | .[]] | unique
         | map({grant: "namespaces with runs: \(.)", product: {agents: "kagent", kafkaConnect: "kafka", spark: "spark"}[.]}))
       + ([$grants.namespaces.names[].access // [] | .[]] | unique - ["kafka"]
@@ -40,13 +44,16 @@ tenants_unused() {
       + ($grants.namespaces.names | map(select(.gate) | {grant: "namespaces with gate (\(.name))", product: "argo-workflows"})))[]
     | select(.product | IN($there[]) | not)
     | "    \($tenant): the grant \(.grant) has no effect, because \(.product) isn'"'"'t deployed"'
+  _tenants "$1" | jq -r '.[] | select(.spec.grants.buckets and .spec.environment != "kind")
+    | "    \(.metadata.name): the grant buckets has no effect yet: the platform doesn'"'"'t make buckets in S3"'
 }
 
 tenants_left() {
   local there
   there="$(kubectl get namespaces -l "$TENANT_LABEL" -o json)" || return 1
   jq -r --argjson tenants "$(_tenants "$1")" --arg key "$TENANT_LABEL" '
-    ($tenants | map({key: .metadata.name, value: [.spec.grants.namespaces.names[].name]}) | from_entries) as $documents
+    ($tenants | map({key: .metadata.name, value: ([.spec.grants.namespaces.names[].name]
+      + if .spec.grants.secrets then ["tenant-\(.metadata.name)-vault"] else [] end)}) | from_entries) as $documents
     | [.items[] | {name: .metadata.name, tenant: .metadata.labels[$key]}] | group_by(.tenant)[]
     | .[0].tenant as $tenant | map(.name) as $names
     | if $documents[$tenant] == null
@@ -54,6 +61,21 @@ tenants_left() {
       else ($names - $documents[$tenant] - ["tenant-\($tenant)"])[]
         | "    the namespace \(.) isn'"'"'t in the document of \($tenant) any more. It is still there, with its data"
       end' <<<"$there"
+}
+
+# Only names: nothing here reads a value (docs/adr/0018).
+tenants_secrets() {
+  local tenant wanted there name
+  while read -r tenant wanted; do
+    [[ -n "$tenant" ]] || continue
+    there="$(kubectl -n "tenant-$tenant-vault" get secrets -o name 2>/dev/null | sed 's#^secret/##')" || there=""
+    for name in $wanted; do
+      grep -qxF "$name" <<<"$there" || echo "    $tenant: the secret $name has no value yet. Write it: kubectl -n tenant-$tenant-vault create secret generic $name --from-file=<key>=<file>"
+    done
+    for name in $there; do
+      [[ " $wanted " == *" $name "* ]] || echo "    $tenant: the secret $name is in tenant-$tenant-vault, but not in its document, so nobody gets it"
+    done
+  done < <(_tenants "$1" | jq -r '.[] | select(.spec.grants.secrets and .spec.environment == "kind") | "\(.metadata.name) \([.spec.grants.secrets[].name] | join(" "))"')
 }
 
 # <tenant>: its credential, or nothing.

@@ -202,7 +202,8 @@ PRODUCTS="$(yq -N 'select(.kind == "ApplicationSet") | .metadata.name' "$TMP/set
 # What is worth knowing about the tenants, but is no error.
 tenants_report() {
   local notes
-  notes="$(tenants_unused "$TENANTS_FILE" "$PRODUCTS"; tenants_unreadable "$TENANTS_FILE"; tenants_left "$TENANTS_FILE")"
+  notes="$(tenants_unused "$TENANTS_FILE" "$PRODUCTS"; tenants_unreadable "$TENANTS_FILE"; tenants_left "$TENANTS_FILE"
+    tenants_secrets "$TENANTS_FILE")"
   [[ -z "$notes" ]] || printf 'Tenants:\n%s\n' "$notes"
 }
 

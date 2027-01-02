@@ -98,6 +98,20 @@
       "uniqueItems": true,
       "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*[a-z0-9]/[a-z0-9]([a-z0-9.-]*[a-z0-9])?$" }
     },
+    "sqlUsers": {
+      "description": "<namespace>/<name>: an SQL user that the platform creates. Its address, name and password are in the Secret <tenant>-clickhouse-<name> of that namespace.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*[a-z0-9]/[a-z]([a-z0-9-]*[a-z0-9])?$", "maxLength": 90 }
+    },
+    "clientIds": {
+      "description": "Keycloak clients of the tenant, each with its service account. They begin with a prefix of keycloak.clients.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$", "maxLength": 60 }
+    },
     "grants": {
       "type": "object",
       "additionalProperties": false,
@@ -230,11 +244,18 @@
           }
         },
         "opensearch": {
+          "description": "On the shared cluster. A pod signs in with the token of its ServiceAccount, audience `opensearch`. Naming its namespace here opens the network too.",
           "type": "object",
           "additionalProperties": false,
           "required": ["indexPatterns"],
           "properties": {
+            "readWrite": {
+              "description": "May create, write, read and delete the indices. No aliases and no templates: both reach beyond the tenant's own names.",
+              "$ref": "#/$defs/identities"
+            },
+            "read": { "$ref": "#/$defs/identities" },
             "indexPatterns": {
+              "description": "The tenant's indices: every identity here has all of them.",
               "type": "array",
               "minItems": 1,
               "uniqueItems": true,
@@ -310,6 +331,20 @@
             }
           }
         },
+        "secrets": {
+          "description": "Secrets from outside of the cluster, like the key of an API. Only the operator of the installation writes their values: on kind as the Secret <name> in the namespace tenant-<tenant>-vault, on EKS as <namePrefix>/tenants/<tenant>/<name> in AWS Secrets Manager. The platform copies each one, with all its keys, as the Secret <tenant>-<name> into the namespaces listed. Never a value here.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "namespaces"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$", "maxLength": 40 },
+              "namespaces": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/namespace" } }
+            }
+          }
+        },
         "buckets": {
           "description": "The platform creates them: on kind in RustFS, on EKS in S3 as <namePrefix>-<name> with Terraform.",
           "type": "array",
@@ -323,6 +358,83 @@
               "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$", "maxLength": 30 },
               "readWrite": { "$ref": "#/$defs/identities" },
               "read": { "$ref": "#/$defs/identities" }
+            }
+          }
+        },
+        "polaris": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["catalogs"],
+          "properties": {
+            "catalogs": {
+              "description": "Iceberg catalogs of the tenant's own, in a folder of their own in the lakehouse bucket. The platform creates them. Taking one out takes away the rights and deletes no table. The network to Polaris is `access: [polaris]` of a namespace, because a client belongs to none.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": {
+                  "name": {
+                    "description": "It begins with a prefix of the tenant's namespaces.",
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$",
+                    "maxLength": 40
+                  },
+                  "readWrite": {
+                    "description": "May create, write, read and drop namespaces, tables and views. Each client has the realm role polaris-<client> for it, in spec.client.serviceAccountRoles.",
+                    "$ref": "#/$defs/clientIds"
+                  },
+                  "read": { "$ref": "#/$defs/clientIds" }
+                }
+              }
+            }
+          }
+        },
+        "clickhouse": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["databases"],
+          "properties": {
+            "databases": {
+              "description": "Databases of the tenant's own, which the platform creates. Taking one out takes away the rights and deletes no data. Naming a namespace here opens the network too.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": {
+                  "name": {
+                    "description": "It begins with a prefix of the tenant's namespaces, with _ for -: wl_ledger.",
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]*[a-z0-9]$",
+                    "maxLength": 40
+                  },
+                  "readWrite": {
+                    "description": "May create, write, read and drop tables and views. Not the database itself, and no dictionaries: ClickHouse would connect to their source itself.",
+                    "$ref": "#/$defs/sqlUsers"
+                  },
+                  "read": { "$ref": "#/$defs/sqlUsers" }
+                }
+              }
+            }
+          }
+        },
+        "grafana": {
+          "description": "An organization of the tenant's own in Grafana, tenant-<tenant>, for people. Its data source reads all databases and catalogs of the tenant, and nothing else.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["roles"],
+          "properties": {
+            "roles": {
+              "description": "Roles of keycloak.roles. Whoever has one gets in as an editor. It is the only role that a person needs to read the tenant's data. Who has it is decided in Keycloak, by the platform's owner.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/realmName" }
             }
           }
         },

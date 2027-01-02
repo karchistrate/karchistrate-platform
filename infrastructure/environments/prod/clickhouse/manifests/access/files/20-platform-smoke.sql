@@ -18,6 +18,7 @@ GRANT SELECT, INSERT, ALTER TABLE, ALTER VIEW, CREATE TABLE, CREATE VIEW, CREATE
       -- is secret (kafka-integration.yaml).
       NAMED COLLECTION ON kafka_platform_smoke_*, TABLE ENGINE ON Kafka
     TO platform_smoke_owner WITH REPLACE OPTION;
+GRANT table_engines TO platform_smoke_owner WITH REPLACE OPTION;
 
 CREATE USER IF NOT EXISTS platform_smoke IDENTIFIED WITH sha256_password BY '${secret:platform-smoke}';
 ALTER USER platform_smoke IDENTIFIED WITH sha256_password BY '${secret:platform-smoke}';

@@ -10,6 +10,7 @@
       * the annotation platform.karchistrate.dev/requires of each product has exactly the products
         whose CRDs, namespaces and Services its manifests use
       * each ExternalSecret spells out the defaults that External Secrets would fill in
+      * a ClusterSecretStore names exactly the namespaces that use it, and none of a tenant (docs/adr/0018)
       * Argo CD's impersonation is on and enforced, each AppProject maps an account for it, and each project
         permits what its Applications deploy (docs/adr/0014). With the example of a tenant, if the environment has one
 
@@ -210,6 +211,30 @@ def external_secrets(objects):
     return bad
 
 
+def secret_stores(objects):
+    """A ClusterSecretStore reads every secret of the installation, for every namespace that its conditions let in."""
+    stores, uses, bad = {}, collections.defaultdict(set), []
+    for product, items in objects.items():
+        for item in items:
+            if item["kind"] == "ClusterSecretStore":
+                stores[item["metadata"]["name"]] = item["spec"].get("conditions") or []
+            # Wherever it is named: secretStoreRef, sourceRef.storeRef, secretStoreRefs.
+            for name in re.findall(r'\{"kind": "ClusterSecretStore", "name": "([^"]+)"\}', json.dumps(item, sort_keys=True)):
+                uses[name].add(item["metadata"]["namespace"])
+                if product == "tenants":
+                    bad.append(f"{item['_app']} {item['kind']}/{item['metadata']['name']} uses the store {name}, which has the secrets of the platform")
+    for name, conditions in stores.items():
+        if len(conditions) != 1 or list(conditions[0]) != ["namespaces"]:
+            bad.append(f"the store {name} needs one condition, with the names of its namespaces")
+            continue
+        listed = set(conditions[0]["namespaces"])
+        bad += [f"the store {name} doesn't let in {namespace}, which uses it" for namespace in sorted(uses[name] - listed)]
+        bad += [f"the store {name} lets in {namespace}, which doesn't use it" for namespace in sorted(listed - uses[name])]
+    for line in bad:
+        print(f"  STORE {line}")
+    return len(bad)
+
+
 CONTROLLER = "argocd:argocd-application-controller"
 CLUSTER_KINDS = {"APIService", "CSIDriver", "ClusterRole", "ClusterRoleBinding", "CustomResourceDefinition", "IngressClass",
                  "MutatingAdmissionPolicy", "MutatingAdmissionPolicyBinding", "MutatingWebhookConfiguration", "Namespace",
@@ -292,10 +317,10 @@ def render(environment, out):
         subprocess.run([f"{ROOT}/scripts/staging/render-apps.sh", environment, out, file.name], check=True)
         bad = projects(environment, out, [file.name])
     objects, declared = load(out, environment)
-    bad += leftovers(objects) + needs(objects, declared) + external_secrets(objects)
+    bad += leftovers(objects) + needs(objects, declared) + external_secrets(objects) + secret_stores(objects)
     if not bad:
         print(f"  OK {environment}: no name of another installation in {sum(map(len, objects.values()))} objects, "
-              f"{len(declared)} products require exactly what they use, and no ExternalSecret lacks a default")
+              f"{len(declared)} products require exactly what they use, no ExternalSecret lacks a default, and no namespace too many reads the platform's secrets")
     return bad
 
 

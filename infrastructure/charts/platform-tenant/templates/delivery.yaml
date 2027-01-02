@@ -73,6 +73,8 @@ subjects:
 {{- end }}
 {{- include "tenant.keycloak" . }}
 {{- include "tenant.kafka" . }}
+{{- include "tenant.data" . }}
+{{- include "tenant.secretCopies" . }}
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -169,7 +171,7 @@ metadata:
   labels:
     {{- include "tenant.labels" $ | nindent 4 }}
   annotations:
-    argocd.argoproj.io/sync-wave: "3"
+    argocd.argoproj.io/sync-wave: "1"
 ---
 # The Harness of an agent here refers to it: spec.substrate.workerPoolRef.name: agents
 apiVersion: ate.dev/v1
@@ -183,7 +185,7 @@ metadata:
     kagent.dev/worker-pool-name: agents
     kagent.dev/worker-pool-namespace: {{ .name }}
   annotations:
-    argocd.argoproj.io/sync-wave: "3"
+    argocd.argoproj.io/sync-wave: "2"
 spec:
   replicas: 1
   {{- toYaml $.Values.workerPool | nindent 2 }}

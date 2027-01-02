@@ -92,7 +92,11 @@ restores on command. See
 
 ## Onboarding a consumer
 
-Prefer web identity:
+**A tenant** needs nothing of this: its buckets and who may use them are in its document
+([TENANTS.md](../../infrastructure/TENANTS.md#data)). The Job `tenant-<tenant>-buckets` makes the buckets and the policies, and takes a policy away again. The chart
+writes the tenant's own ConfigMap for the web identity. Its policies have the `Sid` `tenant-<tenant>`; `iam.yaml` doesn't touch them.
+
+For a product or an application of the platform, prefer web identity:
 
 1. Add `sa:<namespace>:<serviceaccount> <bucket> <prefixes|*> <rw|rd|ro>` to
    `grants.txt` in `manifests/iam.yaml`, and the namespace of a product to the allow-list in

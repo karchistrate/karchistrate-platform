@@ -22,6 +22,8 @@ a cluster rebootstrap.
 | Product clients (`agentregistry`, `argo-workflows`, `clickhouse`, `grafana`, `jaeger`, `kagent`, `rustfs`, `spark`, `kafka-app`, …) | machine / SSO client | `platform` realm | each product's `KeycloakOIDCClient` (Argo CD) | Registered applications. The operator grants the realm roles of their service accounts (`spec.client.serviceAccountRoles`). |
 | `realm-reconciler` | machine | `platform` realm | realm import; in a realm from before step 1.4a `sync-keycloak-realm.sh <env> --account` | Brings roles, groups, scope mappings and device grants into the realm ([ADR 0015](../docs/adr/0015-keycloak-realm-reconciler.md)). Administers this realm, not `master`. |
 | A tenant's clients, roles and groups | machine / SSO client | `platform` realm | clients: the tenant's repo. Roles, groups and client secrets: the tenant's document | See [TENANTS.md](TENANTS.md#keycloak-for-a-tenant). You decide who is in a tenant's group. |
+| A tenant's SQL users (`<namespace>_<name>`, `tenant_<tenant>_grafana`) | workload | ClickHouse | the tenant's document; the Job `tenant-<tenant>-clickhouse` | Generated passwords, in the cluster only. See [TENANTS.md](TENANTS.md#data). |
+| A tenant's principals in Polaris (`service-account-<client>`) | workload | Polaris | the tenant's document; the Job `tenant-<tenant>-polaris` | They sign in with Keycloak's token, which has the realm role `polaris-<client>`. |
 | Your own M2M clients | machine | `platform` realm | Git (`KeycloakOIDCClient`) **or** the local script | Client-credentials identities for workloads or laptop tools. See §6. |
 | kagent agents (Substrate actors) | workload | Agent Substrate | Substrate, automatically per actor | Actor JWTs (`sub=actor/<atespace>/<actor>`). No Keycloak identity. See §7. |
 | MCP servers | workload | the product's namespace | nothing, by default | Usually **no identity of their own**: they forward the caller's token. A server whose backend can't validate tokens gets its own least-privilege credential. See §7.7. |
@@ -49,6 +51,7 @@ user of your own in a private window.
 | Device grant | `loginFlows: [DEVICE]` of the client | `keycloak-realm-reconciler` | same |
 | Polaris realm + root principal | polaris bootstrap Job (`products/polaris/bootstrap-job`) | tracked Job: `kind-polaris-bootstrap` is Progressing until it completes, Degraded if it fails | re-runs when its spec changes; delete the Job to re-run |
 | Polaris principals + principal roles | `environments/<env>/polaris/manifests/config/files/polaris.json` | polaris config Job (tracked: `kind-polaris-config` health = its result) | same (additive) |
+| Polaris catalogs, principals and roles of a tenant; its databases, SQL users, buckets and its organization in Grafana | the tenant's document | the Jobs `tenant-<tenant>-…` in the products' namespaces (tracked: `tenant-<tenant>-delivery`) | same. They also take away what the document doesn't have any more |
 | Kafka ACLs per product client | `KafkaUser` in the kafka tier ([kafka-user.yaml](environments/kind/kafka/manifests/cluster/kafka-user.yaml)) | Argo CD (`kind-kafka-cluster`) + Strimzi | same |
 | Substrate access policies (`user:<sub>`) | **live state only** | **manual** (§7.3) | unchanged |
 | Your personal users, personal M2M clients, their Polaris principals and KafkaUsers | **untracked** `scripts/local/identities.sh` | **re-run the script** | re-run (idempotent) |
@@ -80,6 +83,7 @@ product only checks a different group or role in the token.
 | Spark History Server (`https://spark.kind.karchistrate.test`) | `spark-users` or `lakehouse-admins` | denied by oauth2-proxy | — |
 | Grafana (`https://grafana.kind.karchistrate.test`) | `grafana-admins` (server admin), `grafana-editors` (edit dashboards/alerts) or `grafana-viewers` (read-only) | login **refused** (`role_attribute_strict`) | — |
 | ClickHouse, in Grafana (`https://grafana.kind.karchistrate.test`, organization `ClickHouse`) | `clickhouse-users` (query, own dashboards) or `clickhouse-admins` (also manage the organization). Both are read-only in ClickHouse | the organization isn't in the list, and a query is refused | switch organizations at the top left when you are also in a `grafana-*` group. Desktop SQL clients use a personal SQL user instead ([platforms/clickhouse §14](../platforms/clickhouse/README.md#14-desktop-sql-clients)) |
+| The data of a tenant, in Grafana (organization `tenant-<tenant>`) | a group of the tenant with a role of its `grafana.roles`. No other group is needed | login refused, or the organization isn't in the list | everybody in it reads all databases and catalogs of the tenant |
 | Jaeger (`https://jaeger.kind.karchistrate.test`) | `jaeger-users` (read **all** traces — Jaeger has no per-trace RBAC) | denied by oauth2-proxy | — |
 | Agent Registry (`https://agentregistry.kind.karchistrate.test`, `arctl`) | `agentregistry-users` (browse, read API, registry MCP) or `agentregistry-admins` (also publish, edit, delete) | denied by oauth2-proxy / agentgateway 403 | `arctl` token via `scripts/agentregistry/agentregistry-token.sh` (device flow) |
 | RustFS console (`https://rustfs.kind.karchistrate.test`, kind only) | `rustfs-admins` (all buckets, IAM, config) · `rustfs-viewers` (list only, no object reads) | signs in, every request denied | — |
@@ -147,8 +151,8 @@ still need to create, and only for identities that aren't seeded test users.
 
 - **Not idempotent.** A second run fails on `create` (`409 Conflict`), so it
   can't be the "re-run after every rebootstrap" script.
-- **Fuzzy lookups.** `-q username=steve` is a *prefix/substring* search (it
-  also matches `steve2`), and `groups -q search=…` likewise. Use
+- **Fuzzy lookups.** `-q username=ann` is a *prefix/substring* search (it
+  also matches `ann2`), and `groups -q search=…` likewise. Use
   `-q exact=true` and filter by exact name.
 - **Hard-coded pod** `keycloak-0` and a `python3` dependency on the host.
 - **It creates realm content** (roles, groups) that belongs in Git, so it can

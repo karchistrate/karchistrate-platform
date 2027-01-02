@@ -6,7 +6,7 @@ AppProject `tenancy`: the two Applications that the platform renders for each te
 It can create only the kinds that they need, and nothing in a namespace of the platform, except in those where a
 grant gives a tenant single kinds, and in argocd. ex-*, the examples' namespaces on kind, are to become a tenant's.
 */ -}}
-{{- $allowed := list "argocd" "kafka" "keycloak" "ex-*" }}
+{{- $allowed := list "argocd" "clickhouse" "kafka" "keycloak" "monitoring" "polaris" "rustfs" "ex-*" }}
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -43,7 +43,9 @@ spec:
     - {group: rbac.authorization.k8s.io, kind: Role}
     - {group: rbac.authorization.k8s.io, kind: RoleBinding}
     - {group: ate.dev, kind: WorkerPool}
-    # The secrets of its Keycloak clients (docs/adr/0015).
+    # Its data grants: one job for each product (docs/adr/0017).
+    - {group: batch, kind: Job}
+    # The secrets of its Keycloak clients and its SQL users, and those from outside (docs/adr/0015, 0017, 0018).
     - {group: external-secrets.io, kind: ExternalSecret}
     - {group: external-secrets.io, kind: SecretStore}
     - {group: generators.external-secrets.io, kind: Password}

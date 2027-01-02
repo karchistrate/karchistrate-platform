@@ -18,8 +18,11 @@
 #   wave  0  keycloak-client        KeycloakOIDCClient `grafana` (+ its secret)
 #                                   in `keycloak`
 #   wave  0  grafana-db             cloudnative-pg-cluster chart -> Cluster grafana-db
+#   wave  0  grafana-orgs-before    the organizations that Grafana's mapping names,
+#                                   if there is a Grafana already
 #   wave  1  kube-prometheus-stack  Prometheus, Alertmanager, Grafana,
 #                                   exporters, rules, default dashboards
+#   wave  2  grafana-orgs-after     the same, for a new Grafana
 #   wave  2  servicemonitors        cert-manager ServiceMonitor
 #   wave  2  networking             https://grafana.<domain> route + NetworkPolicies
 #
@@ -99,6 +102,14 @@ spec:
             chart: infrastructure/charts/cloudnative-pg-cluster
             releaseName: grafana-db
             valuesFile: infrastructure/environments/kind/monitoring/db-cluster-values.yaml
+          # Before Grafana gets a mapping that names a new organization (the chart says why).
+          - name: kind-monitoring-grafana-orgs-before
+            namespace: monitoring
+            wave: "0"
+            type: helm
+            chart: infrastructure/products/monitoring/grafana-orgs
+            releaseName: grafana-orgs-before
+            valuesFile: infrastructure/environments/kind/monitoring/grafana-orgs-values.yaml
           - name: kind-monitoring-kube-prometheus-stack
             namespace: monitoring
             wave: "1"
@@ -106,6 +117,13 @@ spec:
             chart: infrastructure/charts/kube-prometheus-stack
             releaseName: kube-prometheus-stack
             valuesFile: infrastructure/environments/kind/monitoring/stack-values.yaml
+          - name: kind-monitoring-grafana-orgs-after
+            namespace: monitoring
+            wave: "2"
+            type: helm
+            chart: infrastructure/products/monitoring/grafana-orgs
+            releaseName: grafana-orgs-after
+            valuesFile: infrastructure/environments/kind/monitoring/grafana-orgs-values.yaml
           # ServiceMonitors for tiers that sync before monitoring (cert-manager).
           - name: kind-monitoring-servicemonitors
             namespace: monitoring

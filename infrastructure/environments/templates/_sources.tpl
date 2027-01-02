@@ -8,6 +8,8 @@ sources: spec.sources of the Application of one list element, as JSON.
                below). A base outside of infrastructure/environments can't have settings
                or a folder outside of infrastructure/environments. It can't have settings
 
+Only products/clickhouse/people gets the people of `settings.clickhouse`. Files can't have a list in them, and nobody else needs it.
+
 An Application gets its settings from here only. None reads a file with settings from Git as it is, so it can't
 deploy one before the root Application has filled it in.
 
@@ -28,6 +30,12 @@ Application could see a new commit before it gets the values of that commit, and
 {{-   end }}
 {{-   with get ($root.Values.databases | default dict) $element.releaseName }}{{ $values = mergeOverwrite $values . }}{{ end }}
 {{-   include "tenantLists" (dict "root" $root "chart" (base $element.chart) "values" $values) }}
+{{-   if eq $element.chart "infrastructure/products/clickhouse/people" }}
+{{-     $people := dig "clickhouse" "people" list $root.Values.settings }}
+{{-     $names := list }}{{ range $people }}{{ $names = append $names .name }}{{ end }}
+{{-     if ne (len $names) (len (uniq $names)) }}{{ fail (printf "settings.clickhouse.people has a name twice: %s" (join ", " $names)) }}{{ end }}
+{{-     $_ := set $values "people" $people }}
+{{-   end }}
 {{-   $source = dict "path" $element.chart "helm" (dict "releaseName" $element.releaseName) }}
 {{-   if $values }}{{ $_ := set $source.helm "valuesObject" $values }}{{ end }}
 {{- else if and (eq $element.type "path") (not (hasPrefix $here $element.path)) }}
@@ -45,7 +53,12 @@ Application could see a new commit before it gets the values of that commit, and
 {{-     end }}
 {{-     if not $files }}{{ fail (printf "%s: no files in %s" $element.name $element.path) }}{{ end }}
 {{-     $source = dict "path" (trimSuffix "/" $here) "helm" (dict "releaseName" $element.name
-          "valuesObject" (dict "files" $files "settings" $root.Values.settings)) }}
+          "valuesObject" (dict "files" $files "settings" (omit $root.Values.settings "clickhouse"))) }}
+{{-     range $files }}
+{{-       if contains "${tenants." ($root.Files.Get .) }}
+{{-         with include "tenantGrants" $root | fromJson }}{{ $_ := set $source.helm.valuesObject "tenantGrants" . }}{{ end }}
+{{-       end }}
+{{-     end }}
 {{-   end }}
 {{- else }}
 {{-   fail (printf "%s: type is helm or path, not %s" $element.name $element.type) }}

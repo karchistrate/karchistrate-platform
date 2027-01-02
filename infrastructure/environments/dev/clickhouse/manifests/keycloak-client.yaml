@@ -59,3 +59,4 @@ spec:
       - SERVICE_ACCOUNT
     serviceAccountRoles:
       - polaris-lakehouse-reader
+      - polaris-clickhouse

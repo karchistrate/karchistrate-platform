@@ -1,0 +1,13 @@
+# Grafana's organizations, by name: everything that org_mapping in stack-values.yaml names. Our own chart: edit it here.
+#
+# Grafana ignores the WHOLE mapping while one of its organizations doesn't exist, and looks again only after a minute or so.
+# Then nobody gets in who has only a role of a tenant or clickhouse-*. So the monitoring tier has this chart twice:
+#   grafana-orgs-before  before Grafana gets a new mapping: a new tenant's organization is there first, and nobody notices
+#   grafana-orgs-after   after it: on a new cluster, where there was no Grafana to ask before
+# What is in an organization comes later, from whoever owns it: products/clickhouse/grafana-job, and the grant `grafana` of a
+# tenant (charts/platform-tenant/files/grants/grafana.py).
+apiVersion: v2
+name: grafana-orgs
+description: The organizations that Grafana's org_mapping names.
+type: application
+version: 0.1.0

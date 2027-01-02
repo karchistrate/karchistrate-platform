@@ -69,7 +69,7 @@ Every rule has an example of what is allowed and what isn't: [`tenancy-test/poli
 
 ## Shared services
 
-Kafka, Polaris, ClickHouse, Jaeger and, on kind, RustFS accept connections only from namespaces with a label,
+Kafka, Polaris, ClickHouse, OpenSearch, Jaeger and, on kind, RustFS accept connections only from namespaces with a label,
 `access.platform.karchistrate.dev/<service>`. Only the platform sets it, from the tenant's document:
 
 ```yaml
@@ -83,6 +83,8 @@ namespaces:
 buckets:
   - {name: wl-lake, readWrite: [wl-lake/sink], read: [wl-ledger/ledger]}   # brings both namespaces the access to buckets
 ```
+
+A namespace that the document names for a bucket, a database in ClickHouse or an index in OpenSearch has the access to that service by this already ([below](#data)).
 
 * **Without `access`, a namespace reaches none of them.** Give each namespace only what its pods need.
 * **It opens the network and nothing else.** What a program may do there is decided by its own identity: a `KafkaUser`, a role in
@@ -99,7 +101,7 @@ buckets:
 * `kafka`: the ConfigMap `kafka-ca-bundle`. Java clients can read it as it is: `ssl.truststore.type=PEM` and `ssl.truststore.location=<file>`.
   Where `kafkaConnect` runs there is also a Secret of the same name, because Strimzi takes nothing else:
   `tls: {trustedCertificates: [{secretName: kafka-ca-bundle, certificate: ca.crt}]}`
-* `clickhouse` and buckets: the ConfigMap `platform-ca-bundle`
+* `clickhouse`, buckets and OpenSearch: the ConfigMap `platform-ca-bundle`
 * Polaris and Jaeger are reached without TLS inside the cluster
 
 Strimzi renews Kafka's CA once a year. The new certificate is there after at most 15 minutes, and a program that reads it only at its start has to be
@@ -171,7 +173,7 @@ A tenant writes its clients itself. What else they need is in its document, beca
 ```yaml
 keycloak:
   clients: [wl-]
-  realmRoles: [polaris-lakehouse-reader, wl-ledger-reader]  # what the service account of a client may have
+  realmRoles: [wl-ledger-reader]  # what the service account of a client may have
   roles: [{name: wl-ledger-reader, description: Reads the ledger}]
   groups: [{name: wl-ledger-readers, roles: [wl-ledger-reader]}]
   clientSecrets: [{name: ledger, namespaces: [wl-ledger]}]
@@ -202,6 +204,71 @@ keycloak:
   tenant's namespace within 5 minutes. In between, the client can't sign in. A pod that reads it at its start has to be restarted
 * **Taken out of the document,** a role or group stays in Keycloak, with the people in it, until the owner deletes it there. `clean-tenant.sh tenant` deletes
   those that the document has last. A secret is deleted at once in `keycloak`, and the client stops working
+
+## Secrets from outside
+
+The key of an API, or the token of a repo: nobody can generate it, and it must not be in Git. The document has its name and who gets it
+([ADR 0018](../docs/adr/0018-secrets-for-tenants.md)):
+
+```yaml
+secrets:
+  - {name: github, namespaces: [wl-platform-mcp]}
+```
+
+* **The value** is written by the operator of the installation, in a place where the tenant has no rights
+  ([OPERATORS-MANUAL.md](../docs/OPERATORS-MANUAL.md#give-a-tenant-a-secret)). Tell the operator which keys it needs. Never put it into a repo or an issue.
+* **The copy** is the Secret `<tenant>-<name>` in each of these namespaces, here `workloads-github`, with the same keys. A pod uses it like any other Secret. The tenant's other namespaces don't get it.
+* **A new value** is in the copy after at most 5 minutes on kind and 15 on EKS. A pod that reads it only at its start has to be restarted.
+* **Until the value is there,** the Secret doesn't exist, and a pod that needs it waits (`CreateContainerConfigError`, or `ContainerCreating` for a volume). Nothing else of the tenant waits for it. After that, the copy comes within 7 minutes.
+* **Taken out of the document,** the copy is deleted at once.
+* A tenant can't write a Secret, a `SecretStore` or an `ExternalSecret`: Argo CD says `is not permitted in project`.
+
+## Data
+
+Who may use which bucket, index, catalog or database is in the document ([ADR 0017](../docs/adr/0017-data-grants-for-tenants.md)). The platform makes what is missing, gives these rights and no others, and takes them away again:
+
+```yaml
+buckets:
+  - {name: wl-lake, readWrite: [wl-lake/sink], read: [wl-ledger/ledger]}             # <namespace>/<ServiceAccount>
+opensearch:
+  indexPatterns: [wl-*]
+  readWrite: [wl-ledger/ledger]                                                      # <namespace>/<ServiceAccount>
+  read: [wl-platform-mcp/mcp]
+polaris:
+  catalogs:
+    - {name: wl-lake, readWrite: [wl-sink], read: [wl-report]}                       # clients of the tenant in Keycloak
+clickhouse:
+  databases:
+    - {name: wl_ledger, readWrite: [wl-ledger/ledger], read: [wl-platform-mcp/mcp]}  # <namespace>/<name>: the platform makes this SQL user
+grafana:
+  roles: [wl-ledger-reader]                                                          # of keycloak.roles
+```
+
+**What belongs here, and what doesn't:** the document says who may read and write which store. Tables, index mappings, topics and the services themselves are the tenant's, in its repo. A new table, or a new program
+with an account that the document has already, needs no change of the document.
+
+**How a program signs in:**
+
+| Store | With what | Good to know |
+| --- | --- | --- |
+| Bucket (kind) | the token of its ServiceAccount, for the audience `rustfs-sts`: `AssumeRoleWithWebIdentity` at `https://rustfs-svc.rustfs.svc.cluster.local:9000`. A pod with this ServiceAccount gets the token, the certificate and the AWS variables by itself, when it is created | the platform makes the bucket. On EKS buckets don't work yet. Java needs its own trust store ([platforms/rustfs](../platforms/rustfs/README.md#onboarding-a-consumer)) |
+| OpenSearch | the token of its ServiceAccount, for the audience `opensearch`, as `Authorization: Bearer` | `indexPatterns` is for all of the tenant's programs. The program makes its index itself, with `PUT /<index>` before the first document: a document for an index that isn't there is refused with 404 |
+| Polaris | a token of its client from Keycloak, scope `microprofile-jwt`. The client asks for the role: `serviceAccountRoles: [polaris-<client>]`. Its namespace needs `access: [polaris]` | the tenant makes its namespaces and tables. The files are in `tenants/<catalog>/` of the lakehouse bucket, and Polaris hands out the credentials for them |
+| ClickHouse | the Secret `<tenant>-clickhouse-<name>` in the namespace: `host`, `url`, `username`, `password` | a writer may use the MergeTree engines, `Memory`, `Null` and views. Not dictionaries, and no engine or function that connects to something else |
+
+**People** read the tenant's data in Grafana. Each tenant with `grafana` has an organization `tenant-<tenant>`, with a data source for its databases in ClickHouse and for its catalogs (as `<catalog>_lake`).
+* **One role is enough:** whoever has one of `grafana.roles` can sign in to Grafana and read all of the tenant's data there. No role of Grafana or ClickHouse is needed too. Put the role into a group of the tenant; who is in the group
+  is the owner's decision.
+* Everybody asks as the same SQL user. ClickHouse can't tell them apart, and nobody sees only a part.
+* Who uses more than one organization changes it in Grafana's menu, at the top left.
+
+**Good to know**
+* **Changed or taken out of the document,** a right is gone when the job has run, about a minute after `deploy-argo-cd.sh`. Nothing is deleted: the bucket, catalog, database or organization stays, and nobody of the tenant gets in. `clean-tenant.sh tenant`
+  deletes it, and first shows what is there.
+* **`polaris-lakehouse-reader` and `-writer`** in `keycloak.realmRoles` are for the platform's catalog, with the tables of everybody in it. A tenant with a catalog of its own needs neither.
+* **A new password** for a SQL user: [platforms/clickhouse/README.md](../platforms/clickhouse/README.md), "Rotate".
+* **If it doesn't work:** the jobs are `tenant-<tenant>-buckets` in `rustfs`, `-polaris` in `polaris`, `-clickhouse` in `clickhouse` and `-grafana` in `monitoring`. Their logs say what they did. One that failed is also what makes the Application
+  `tenant-<tenant>-delivery` Degraded. To run one again, delete it: Argo CD makes it again.
 
 ## Deleting a database
 

@@ -351,7 +351,7 @@ The realm import adds the five roles, the three groups (`opensearch-admins`,
 | --- | --- | --- | --- |
 | `data-prepper` (opensearch tier) | SERVICE_ACCOUNT | — | Kafka principal (`azp`) via OAuth-over-PLAIN on the `internal` listener; secret shared with Data Prepper from `opensearch-local-vault/data-prepper-oidc-client-secret` |
 | `spark` (spark tier) | SERVICE_ACCOUNT | `polaris-lakehouse-writer` | Polaris catalog principal `service-account-spark` + Kafka principal `spark` |
-| `clickhouse` (clickhouse tier) | SERVICE_ACCOUNT | `polaris-lakehouse-reader` | Polaris catalog principal `service-account-clickhouse` + Kafka principal `clickhouse` |
+| `clickhouse` (clickhouse tier) | SERVICE_ACCOUNT | `polaris-lakehouse-reader`, `polaris-clickhouse` | Polaris catalog principal `service-account-clickhouse` + Kafka principal `clickhouse` |
 
 Roles are in `spec.client.serviceAccountRoles` of the product-owned client, and the operator grants them. It grants exactly these:
 when a client changes, Keycloak takes every other role away from its service account. So don't grant one by hand.
@@ -403,6 +403,8 @@ their secrets come through ESO from `spark-local-vault` (AWS SM
 | `polaris-lakehouse-admin` (`lakehouse-admins`) | Polaris `PRINCIPAL_ROLE:lakehouse-admin` → catalog role `catalog-admin` |
 | `polaris-lakehouse-writer` (service account `spark`) | `PRINCIPAL_ROLE:lakehouse-writer` → `content-writer` |
 | `polaris-lakehouse-reader` (`spark-users`) | `PRINCIPAL_ROLE:lakehouse-reader` → `content-reader` |
+| `polaris-clickhouse` (service account `clickhouse`) | `PRINCIPAL_ROLE:clickhouse` → `tenant-reader` in the catalogs of tenants with `grafana` |
+| `polaris-<client>` (service account of that client of a tenant) | `PRINCIPAL_ROLE:<client>` → `tenant-writer` or `tenant-reader` in the tenant's catalogs. Made from its document |
 | `spark-history-viewer` (`spark-users`, `lakehouse-admins`) | Spark History Server sign-in |
 | `spark-connect-user` (`spark-users`, `lakehouse-admins`) | Spark Connect through kgateway |
 

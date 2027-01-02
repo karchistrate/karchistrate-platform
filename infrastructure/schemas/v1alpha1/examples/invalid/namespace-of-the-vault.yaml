@@ -1,0 +1,19 @@
+# expect: namespace tenant-acme-vault is the vault with the secrets of a tenant
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  description: Programs next to the secrets that only the operator writes
+  environment: kind
+  sources:
+    - repoURL: https://example.com/acme/workloads.git
+      revision: main
+      units: ["apps/*"]
+  grants:
+    autonomy: A2
+    namespaces:
+      prefixes: [tenant-acme-]
+      names: [{name: tenant-acme-vault}]
+      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
+    secrets: [{name: github, namespaces: [tenant-acme-vault]}]

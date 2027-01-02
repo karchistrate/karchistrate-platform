@@ -48,7 +48,8 @@ settings_files() {
 _settings_known() {
   local chart="$_SETTINGS_ROOT/infrastructure/bootstrap" known keys unknown
   [[ -f "$chart/values.schema.json" ]] || return 0 # render-apps.sh of a commit from before the settings
-  # Of the settings every level: whatever is in a `properties` of the schema. A path there has `properties` between its keys.
+  # Of the settings every level: whatever is in a `properties` of the schema. A path there has `properties` between its keys, and
+  # `items` for the place in a list.
   known="$(yq -r '.definitions.settings | .. | select(parent | key == "properties") | path | .[2:] | map(select(. != "properties"))
       | "global.settings." + join(".")' "$chart/values.schema.json"
     yq -r '.properties.applicationSets.properties | keys | .[] | "applicationSets." + .' "$chart/values.schema.json"
@@ -56,7 +57,8 @@ _settings_known() {
   # Written to stand each part being absent, and a file without any content.
   keys="$(yq -r '(. // {}) | ((keys | .[]), ((.global // {}) | keys | .[] | "global." + .),
       ((.applicationSets // {}) | keys | .[] | "applicationSets." + .))' "$1" 2>/dev/null \
-    && yq -r '(.global.settings // {}) | .. | path | select(length > 2) | join(".")' "$1" 2>/dev/null)" \
+    && yq -r '(.global.settings // {}) | .. | path | select(length > 2 and (.[-1] | tag) != "!!int")
+      | (.[] | select(tag == "!!int")) = "items" | join(".")' "$1" 2>/dev/null)" \
     || { echo "Error: $1 isn't a YAML file with settings." >&2; return 1; }
   unknown="$(grep -vxF -e "$known" <<<"$keys" | grep . || true)"
   [[ -n "$unknown" ]] || return 0

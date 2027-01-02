@@ -1,0 +1,4 @@
+# The mirror registry.
+registry: docker.io/library
+# The names in org_mapping. The root Application adds those of tenants (environments/templates/_tenants.tpl).
+organizations: []

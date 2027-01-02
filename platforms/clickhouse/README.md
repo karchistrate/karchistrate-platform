@@ -150,7 +150,7 @@ limit is 512).
 
 **SQL in Git is the source of truth:** `environments/<env>/clickhouse/manifests/access/files/*.sql`. The Job
 `clickhouse-access` runs it as `platform_admin` whenever the SQL or the script changes. It revokes a privilege that
-someone granted by hand to one of these roles, and it logs a warning for a user or role that isn't in Git.
+someone granted by hand to one of these roles, and it logs a warning for a user or role that isn't in Git. It leaves tenants' users and people alone.
 
 | User | Defined in | Signs in from | Purpose |
 |---|---|---|---|
@@ -160,7 +160,7 @@ someone granted by hand to one of these roles, and it logs a warning for a user 
 | `platform_smoke` | SQL | allowed clients | `scripts/clickhouse/check.sh` |
 | `platform_backup` | SQL | allowed clients | CronJob `clickhouse-backup` (§10) |
 | `grafana` | SQL | allowed clients | Grafana's data source, shared by its users (§11) |
-| `steve` | SQL (`15-people.sql`) | allowed clients | a person, with DBeaver or `clickhouse-client` (§14) |
+| people, for example `ann` | the settings of the installation, not this repo | allowed clients | DBeaver or `clickhouse-client` (§14) |
 
 | Role | May | Limits on kind |
 |---|---|---|
@@ -275,6 +275,16 @@ the remote namespace `clickhouse`, and an `ExternalSecret` that copies `clickhou
 namespace label `platform.karchistrate.dev/trust-bundle: "true"`). It creates its own tables, and drops them on teardown.
 `check.sh --grant` does all of this for a scratch application.
 
+**A tenant's databases and users** aren't in these files. They come from `clickhouse.databases` in its document
+([TENANTS.md](../../infrastructure/TENANTS.md#data), [ADR 0017](../../docs/adr/0017-data-grants-for-tenants.md)), and the Job `tenant-<tenant>-clickhouse` makes them: users
+`<namespace>_<name>`, the role `tenant_<tenant>` without rights, by which the Job finds them again, and `tenant_<tenant>_grafana`. `clickhouse-access` leaves everything alone that has such a role.
+
+**What a table may be made of.** `CREATE TABLE` also needs the right to its engine (`table_engines_require_grant` in `cluster-values.yaml`), because some engines connect to other servers, open files, or read
+tables of others. ClickHouse's own default gives all of them to everybody.
+* An owner gets the role `table_engines`: the MergeTree engines, `Memory` and `Null`. Views need nothing. In your SQL file: `GRANT table_engines TO app_owner WITH REPLACE OPTION;`
+* Any other engine is a line of its own, like `TABLE ENGINE ON Kafka` in §9.
+* **A user that somebody made by hand** before this was there can't create tables until it gets the role. Existing tables aren't affected.
+
 **Retries without duplicates.** Send each batch with `insert_deduplication_token` and `async_insert = 0`: the profile
 `application` turns asynchronous inserts on, and the server would then merge several batches. ClickHouse forgets a token
 after an hour by default. If a retry can come later, set `replicated_deduplication_window_seconds` on the table.
@@ -318,6 +328,8 @@ kubectl -n clickhouse exec -it clickhouse-clickhouse-0-0-0 -- clickhouse-client
   minutes.
 * **Rotate the password of an SQL user:** change it in the vault, wait until ESO has copied it (15 minutes, or annotate
   the ExternalSecret), and delete the Job `clickhouse-access`. Argo CD re-creates it.
+* **Rotate the password of a tenant's SQL user:** `kubectl -n clickhouse delete secret tenant-<tenant>-<namespace>-<name>`. A new one is there at once. Then delete the Job `tenant-<tenant>-clickhouse`, which Argo CD re-creates. The tenant's
+  namespace has the new password after at most 5 minutes, and until then its program can't sign in. For Grafana's user (`tenant-<tenant>-grafana`), delete the Job `tenant-<tenant>-grafana` in `monitoring` after that as well.
 * **Rotate `default` or `platform_admin`:** change it in the vault, wait for ESO, then delete the server pods one at a
   time, waiting for `Ready` in between. The servers read these passwords only at start, so until then the access Job
   can't sign in.
@@ -537,8 +549,10 @@ is deleted after a day.
   `10-platform.sql`, 60 seconds per query, and one shared quota of 10,000 queries an hour.
 * **The dashboard "ClickHouse databases"** lists the tables. The Job writes it again on every run, so save your changes
   under another name.
-* **The Job `clickhouse-grafana`** creates the organization, the data source and the dashboard, and ends with a test query.
+* **The Job `clickhouse-grafana`** creates the data source and the dashboard, and ends with a test query. The organization is there before it ([platforms/monitoring](../monitoring/README.md#grafana)).
   After a rotated password, or when Grafana's database was restored, delete the Job. Argo CD re-creates it.
+* **A tenant with `grafana` has an organization of its own,** `tenant-<tenant>`, with an SQL user that reads only its databases and catalogs. Nobody needs a `clickhouse-*` group for it
+  ([TENANTS.md](../../infrastructure/TENANTS.md#data)).
 * **The plugin** comes from a platform-built image
   ([images/clickhouse](../../infrastructure/images/clickhouse/images.yaml)) that an init container copies into Grafana.
 
@@ -615,7 +629,7 @@ SELECT date, count() FROM s3(lake_<hash>, filename = 'delta/app/events/**/*.parq
 These are **personal SQL users with a password, not single sign-on.** Read yours once and keep it in a password manager:
 
 ```bash
-kubectl -n clickhouse get secret clickhouse-access-passwords -o jsonpath='{.data.user-steve}' | base64 -d; echo
+kubectl -n clickhouse get secret clickhouse-person-<name> -o jsonpath='{.data.password}' | base64 -d; echo
 ```
 
 **DBeaver:** new connection → ClickHouse (the current driver, not "Legacy"), and as the URL
@@ -635,14 +649,33 @@ openSSL:
     loadDefaultCAFile: false
     verificationMode: strict
 EOF
-clickhouse client --host clickhouse-native.kind.karchistrate.test --port 443 --secure --user steve --ask-password
+clickhouse client --host clickhouse-native.kind.karchistrate.test --port 443 --secure --user <name> --ask-password
 ```
 
 * **You sign in as a reader.** `SET ROLE clickhouse_admin` adds the admin's rights for the session, in both clients. The
   reader's limits stay (60 seconds and 512 MiB per query on kind), so a slip can't take the server.
-* **Add a person:** copy the four statements in `15-people.sql`, add the key `user-<name>-password` to
-  `deploy-clickhouse.sh` (kind) or to the Secrets Manager entry, and an entry `user-<name>` to
-  `clickhouse-access-passwords`. Leave out `clickhouse_admin` for someone who only reads.
+* **Add a person:** in the settings file of the installation ([ADR 0018](../../docs/adr/0018-secrets-for-tenants.md)), then run `deploy-argo-cd.sh <env>`. Leave out `admin` for someone who only reads:
+
+  ```yaml
+  global: {settings: {clickhouse: {people: [{name: ann, admin: true}, {name: bob}]}}}
+  ```
+
+  The Job `clickhouse-people` (chart [`products/clickhouse/people`](../../infrastructure/products/clickhouse/people/)) makes the user, and the cluster the password.
+* **Take a person out of the list,** and the same Job drops the user. If a view runs with its rights, ClickHouse doesn't drop it: the user loses its rights and its sign-in, and the Job's log names the views.
+* **Change a password:** delete its Secret, and the cluster makes a new one. Then sync the Application, which runs the Job again. Deleting the Job isn't enough: nothing
+  brings it back before the next sync. After a rebuild of the cluster every password is a new one.
+
+  ```bash
+  kubectl -n clickhouse delete secret clickhouse-person-<name>
+  kubectl -n argocd patch application <env>-clickhouse-people --type merge -p '{"operation":{"sync":{}}}'
+  ```
+* **The Job fails with `there is an SQL user … already that this job didn't make`:** it changes nobody else's user. Everybody else in the list is done. If it is the same person's, from the
+  time when people were in `15-people.sql`, drop it:
+
+  ```bash
+  kubectl -n clickhouse exec clickhouse-clickhouse-0-0-0 -c clickhouse-server -- clickhouse-client -q 'DROP USER <name>'
+  kubectl -n argocd patch application <env>-clickhouse-people --type merge -p '{"operation":{"sync":{}}}'
+  ```
 * **Only `/` and `/ping` are routed.** ClickHouse serves `/play` and `/dashboard` without a login.
 * **`http://` gets a 404, and no redirect,** because the client would already have sent the password in plaintext.
 * **The hostnames** need DNS or the managed block in `/etc/hosts` (`kind/scripts/quickstart.sh hosts`). The native route needs

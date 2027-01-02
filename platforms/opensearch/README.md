@@ -295,6 +295,12 @@ kind 3d, dev 7d, prod 14d) and excluded from the dev/prod daily snapshots
 
 ## 5. Consumer onboarding guide
 
+### A tenant
+
+Its rights come from `opensearch` in its document ([TENANTS.md](../../infrastructure/TENANTS.md#data)): the roles `tenant_<tenant>_read` and `tenant_<tenant>_write` on its index patterns, for the
+ServiceAccounts that the document names. The root Application writes them into `securityconfig.yaml` at the two lines with `${tenants.…}`, because OpenSearch takes roles and mappings only as whole files. So don't
+delete those lines. The namespace gets through the network policy by its label. The rest of this section is for everybody else.
+
 ### A) Use the platform-shared cluster (default)
 
 1. **Pick an identity**:

@@ -21,10 +21,10 @@ PAYLOADS = sorted(ENVIRONMENTS.glob("*/clickhouse/manifests/access/files"))
 
 
 class FakeServer:
-    """Records statements; answers the two catalog queries; fails on `fail`."""
+    """Records statements; answers the catalog queries; fails on `fail`. others: the users of tenants and people."""
 
-    def __init__(self, users=(), roles=(), fail=None):
-        self.users, self.roles, self.fail, self.sql = users, roles, fail, []
+    def __init__(self, users=(), roles=(), fail=None, others=()):
+        self.users, self.roles, self.fail, self.sql, self.others = users, roles, fail, [], others
 
     def __call__(self, req, timeout):
         sql = req.data.decode()
@@ -32,7 +32,7 @@ class FakeServer:
         if self.fail and self.fail in sql:
             raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", {},
                                          io.BytesIO(f"Code: 62. Syntax error near: {sql}".encode()))
-        for table, names in (("system.users", self.users), ("system.roles", self.roles)):
+        for table, names in (("system.role_grants", self.others), ("system.users", self.users), ("system.roles", self.roles)):
             if table in sql:
                 return io.BytesIO("".join(f"{n}\n" for n in names).encode())
         return io.BytesIO(b"")
@@ -94,7 +94,7 @@ class Applying(unittest.TestCase):
             ca.apply(client(Lagging(1000)), statements, {}, delay=0)
 
     def test_reports_users_and_roles_that_git_does_not_have(self):
-        fake = FakeServer(users=["app", "bob"], roles=["app_owner", "old_role"])
+        fake = FakeServer(users=["ann", "app", "bob", "wl_ledger"], roles=["app_owner", "old_role", "tenant_wl"], others=["wl_ledger", "ann"])
         self.assertEqual(ca.unmanaged(client(fake), self.STATEMENTS), [("USER", "bob"), ("ROLE", "old_role")])
 
     def test_missing_secret_fails_before_any_statement(self):
@@ -122,7 +122,8 @@ class Payloads(unittest.TestCase):
             if not stmt.upper().startswith("GRANT"):
                 continue
             self.assertRegex(stmt, r"(?i)\sWITH\s+REPLACE\s+OPTION$", where)
-            key = (where.split("/")[0], re.search(r"(?i)\sTO\s+(\S+)", stmt).group(1))
+            # REPLACE swaps either the privileges (with ON) or the roles of a grantee, and not the other ones.
+            key = (where.split("/")[0], re.search(r"(?i)\sTO\s+(\S+)", stmt).group(1), " ON " in stmt)
             self.assertNotIn(key, seen, f"{where}: a second REPLACE would revoke the first grant")
             seen.add(key)
 
@@ -143,6 +144,24 @@ class Payloads(unittest.TestCase):
             manifest = (payload.parents[1] / "external-secrets.yaml").read_text()
             block = manifest.split("name: clickhouse-access-passwords", 1)[1].split("\n---", 1)[0]
             self.assertEqual(used, set(re.findall(r"secretKey: (\S+)", block)), payload)
+
+
+class TableEngines(unittest.TestCase):
+    """The servers ask for a right on the engine (table_engines_require_grant)."""
+
+    def test_who_creates_tables_has_the_engines(self):
+        for payload in PAYLOADS:
+            env, statements = payload.parents[3], [s for _, s in ca.load_statements(payload)]
+            self.assertIn("table_engines_require_grant: true", (env / "clickhouse/cluster-values.yaml").read_text())
+            creating = {re.search(r"\sTO\s+(\S+)", s).group(1) for s in statements if re.search(r"(?s)^GRANT.*\bCREATE( TABLE|,)", s)} - {"clickhouse_reader"}
+            have = {re.search(r"\sTO\s+(\S+)", s).group(1) for s in statements if s.startswith("GRANT table_engines ") or "TABLE ENGINE ON KeeperMap" in s}
+            self.assertEqual(creating - have, set(), env.name)
+
+    def test_the_role_has_no_engine_that_reaches_out_of_its_database(self):
+        for payload in PAYLOADS:
+            grant = next(s for _, s in ca.load_statements(payload) if "TO table_engines" in s)
+            engines = re.findall(r"TABLE ENGINE ON (\w+)", grant)
+            self.assertEqual([e for e in engines if not e.endswith("MergeTree") and e not in ("Memory", "Null")], [])
 
 
 class KafkaGrants(unittest.TestCase):

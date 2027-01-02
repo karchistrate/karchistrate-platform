@@ -17,10 +17,14 @@ A tenant can't write any of this: in the namespace keycloak it may only write Ke
 {{- $tenant := .Values.tenant.metadata.name }}
 {{- $grant := .Values.tenant.spec.grants.keycloak | default dict }}
 {{- if has "keycloak" (include "tenant.shared" . | fromJsonArray) }}
-{{- if or $grant.roles $grant.groups }}
+{{- $roles := $grant.roles | default list }}
+{{- range include "tenant.polarisClients" . | fromJsonArray }}
+{{-   $roles = append $roles (dict "name" (printf "polaris-%s" .) "description" (printf "The client %s in Polaris. Only for its service account" .)) }}
+{{- end }}
+{{- if or $roles $grant.groups }}
 {{- $names := list }}
 {{- $groups := list }}
-{{- range $grant.roles }}{{ $names = append $names .name }}{{ end }}
+{{- range $roles }}{{ $names = append $names .name }}{{ end }}
 {{- range $grant.groups }}{{ $groups = append $groups (dict "name" .name "realmRoles" .roles) }}{{ end }}
 # keycloak-realm-reconciler brings this into the realm, and never takes it away again (docs/adr/0015).
 apiVersion: v1
@@ -33,7 +37,7 @@ metadata:
     platform.karchistrate.dev/realm-content: "true"
 data:
   # The scope microprofile-jwt puts realm roles into the claim `groups`.
-  realm.json: {{ dict "roles" ($grant.roles | default list) "groups" $groups "scopeMappings" ($names | empty | ternary list (list (dict "clientScope" "microprofile-jwt" "roles" $names))) | toJson | quote }}
+  realm.json: {{ dict "roles" $roles "groups" $groups "scopeMappings" ($names | empty | ternary list (list (dict "clientScope" "microprofile-jwt" "roles" $names))) | toJson | quote }}
 ---
 {{- end }}
 {{- if $grant.clientSecrets }}
@@ -81,58 +85,10 @@ spec:
 {{- range $namespace := .Values.tenant.spec.grants.namespaces.names }}
 {{- $secrets := include "tenant.clientSecrets" (dict "root" $ "namespace" $namespace.name) | fromJsonArray }}
 {{- if $secrets }}
-# {{ $namespace.name }} gets {{ join ", " $secrets }}. Its account there can read these and no other Secret of the namespace keycloak, not
-# even their names. The tenant's pods could use that account, and would read only what they have anyway.
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: tenant-{{ $namespace.name }}-client-secrets
-  namespace: keycloak
-  labels:
-    {{- include "tenant.labels" $ | nindent 4 }}
-rules:
-  - apiGroups: [""]
-    resources: [secrets]
-    resourceNames: {{ $secrets | toJson }}
-    verbs: [get]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: tenant-{{ $namespace.name }}-client-secrets
-  namespace: keycloak
-  labels:
-    {{- include "tenant.labels" $ | nindent 4 }}
-roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tenant-{{ $namespace.name }}-client-secrets}
-subjects:
-  - {kind: ServiceAccount, name: platform-client-secrets, namespace: {{ $namespace.name }}}
----
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: platform-client-secrets
-  namespace: {{ $namespace.name }}
-  labels:
-    {{- include "tenant.labels" $ | nindent 4 }}
-automountServiceAccountToken: false
----
-apiVersion: external-secrets.io/v1
-kind: SecretStore
-metadata:
-  name: platform-client-secrets
-  namespace: {{ $namespace.name }}
-  labels:
-    {{- include "tenant.labels" $ | nindent 4 }}
-spec:
-  provider:
-    kubernetes:
-      remoteNamespace: keycloak
-      server:
-        url: https://kubernetes.default.svc
-        caProvider: {type: ConfigMap, name: kube-root-ca.crt, key: ca.crt}
-      auth:
-        serviceAccount: {name: platform-client-secrets}
----
+{{- /* The tenant's pods could use this account too, and would read only what they have anyway. */}}
+# {{ $namespace.name }} gets {{ join ", " $secrets }}.
+{{- include "tenant.copy" (dict "root" $ "from" "keycloak" "to" $namespace.name "role" (printf "tenant-%s-client-secrets" $namespace.name)
+      "account" "platform-client-secrets" "secrets" $secrets) }}
 {{- range $secrets }}
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret

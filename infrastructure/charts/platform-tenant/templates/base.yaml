@@ -21,7 +21,29 @@ metadata:
     pod-security.kubernetes.io/enforce: restricted
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
+    # clean-tenant.sh reads them here, because this is there until the tenant's data is gone.
+    platform.karchistrate.dev/prefixes: {{ .Values.tenant.spec.grants.namespaces.prefixes | default list | join "," | quote }}
+    {{- with .Values.secretsManager }}
+    # Where its secrets are in AWS Secrets Manager. They stay there.
+    platform.karchistrate.dev/secrets: {{ .prefix | quote }}
+    {{- end }}
     {{- include "tenant.keep" . | nindent 4 }}
+{{- if and $grants.secrets (not .Values.secretsManager) (has "shared-infra" .Values.products) }}
+---
+# The vault of its secrets (_secrets.tpl). Nothing runs here, and the tenant has no rights in it: only the operator of the installation writes
+# the values. local-vaults.sh keeps them when the cluster is made again. Out of the document, it stays with its values.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tenant-{{ $tenant }}-vault
+  labels:
+    {{- include "tenant.labels" . | nindent 4 }}
+    platform.karchistrate.dev/vault: "true"
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+    {{- include "tenant.keep" . | nindent 4 }}
+{{- end }}
 ---
 # What Argo CD's controller creates in it. Roles and namespaces it may create everywhere (cluster-rbac.yaml).
 apiVersion: rbac.authorization.k8s.io/v1
@@ -98,7 +120,7 @@ metadata:
     {{- range $access }}
     access.platform.karchistrate.dev/{{ . }}: "true"
     {{- end }}
-    {{- if or (has "buckets" $access) (has "clickhouse" $access) }}
+    {{- if or (has "buckets" $access) (has "clickhouse" $access) (has "opensearch" $access) }}
     # The platform's CA, for their TLS: ConfigMap platform-ca-bundle.
     platform.karchistrate.dev/trust-bundle: "true"
     {{- end }}
@@ -123,9 +145,12 @@ rules:
     resources: [networkpolicies]
     verbs: [get, list, watch, create, update, patch, delete]
   {{- $secrets := include "tenant.clientSecrets" (dict "root" $ "namespace" $namespace.name) | fromJsonArray }}
-  {{- $copies := or $secrets (has $namespace.name (include "tenant.kafkaCa" $ | fromJsonArray)) }}
+  {{- $passwords := include "tenant.sqlSecrets" (dict "root" $ "namespace" $namespace.name) | fromJsonArray }}
+  {{- $fromVault := include "tenant.secrets" (dict "root" $ "namespace" $namespace.name) | fromJsonArray }}
+  {{- $copies := or $secrets $passwords $fromVault (has $namespace.name (include "tenant.kafkaCa" $ | fromJsonArray)) }}
   {{- if $copies }}
-  # For the copies of its clients' secrets (_keycloak.tpl) and of Kafka's CA (_kafka.tpl).
+  # For the copies of its clients' secrets (_keycloak.tpl), of its SQL passwords (_clickhouse.tpl), of its secrets from outside
+  # (_secrets.tpl) and of Kafka's CA (_kafka.tpl).
   - apiGroups: [external-secrets.io]
     resources: [secretstores, externalsecrets]
     verbs: [get, list, watch, create, update, patch, delete]

@@ -35,6 +35,8 @@ CONTRACT = f"{ROOT}/infrastructure/charts/platform-tenant/files/contract.yaml"
 SAME_NAMES = {"kafka.users": ("kafka.users", "keycloak.clients"), "keycloak.clients": ("keycloak.clients", "kafka.users")}
 # Not the name of a product, a namespace or a host today, but the platform's all the same.
 RESERVED = {"default", "karchistrate", "kube", "openshift", "platform", "tenant"}
+# The realm role with which the platform's own ClickHouse reads the catalogs that a tenant's Grafana shows.
+POLARIS_CLICKHOUSE = "polaris-clickhouse"
 # What the names of Applications begin with that aren't a tenant's: the platform's, and the examples of karchistrate-workloads.
 APPLICATIONS = {"kind", "dev", "prod", "tenant", "ex"}
 
@@ -52,7 +54,8 @@ def platform_names():
         if os.path.basename(path) == "realm-import.yaml":  # the realm roles, groups and clients
             names |= set(re.findall(r"^ +- (?:name|clientId): ([a-z0-9-]+)$", text, re.M))
         names |= set(re.findall(r"^kind: Namespace\nmetadata:\n(?:  .*\n)*?  name: ([a-z0-9-]+)$", text, re.M))
-    return names
+    # The realm role polaris-<name> is the principal role <name> in Polaris.
+    return names | {name.removeprefix("polaris-") for name in names}
 
 
 def read(path):
@@ -101,6 +104,10 @@ def prefixes(grants):
     }
 
 
+def twice(names):
+    return sorted({name for name in names if names.count(name) > 1})
+
+
 def overlap(one, other):
     """Prefixes end with a separator; anything else is one name."""
     return one == other or (one[-1] in "-." and other.startswith(one)) or (other[-1] in "-." and one.startswith(other))
@@ -112,7 +119,7 @@ def keycloak(tenant, grant, namespaces, platform):
     groups = [group["name"] for group in grant.get("groups", [])]
     secrets = [secret["name"] for secret in grant.get("clientSecrets", [])]
     for field, found in (("roles", roles), ("groups", groups), ("clientSecrets", secrets)):
-        for name in sorted({name for name in found if found.count(name) > 1}):
+        for name in twice(found):
             yield f"keycloak.{field}: {name} is there twice"
     for field, found in (("roles", roles), ("groups", groups)):
         for name in found:
@@ -133,6 +140,104 @@ def keycloak(tenant, grant, namespaces, platform):
                 yield f"keycloak.clientSecrets: {secret['name']} is for {namespace}, which isn't a namespace of the tenant"
 
 
+def identities(grant):
+    return grant.get("readWrite", []) + grant.get("read", [])
+
+
+def polaris_roles(grants):
+    """The realm roles with which the clients of the grant `polaris` sign in. The platform makes them, one for each client."""
+    return {f"polaris-{client}" for catalog in grants.get("polaris", {}).get("catalogs", []) for client in identities(catalog)}
+
+
+def sql_name(name):
+    """Names in ClickHouse have _ for -, so that nobody has to quote them."""
+    return name.replace("-", "_")
+
+
+def lake_database(catalog):
+    """The database in ClickHouse through which a tenant's Grafana reads a catalog (charts/platform-tenant/templates/_clickhouse.tpl)."""
+    return f"{sql_name(catalog)}_lake"
+
+
+def data(grants, own, names):
+    """opensearch, polaris, clickhouse and grafana: whose names, and for whom (docs/adr/0017)."""
+    closed = {item["name"]: "is an approval gate" if "gate" in item else "runs agents" for item in grants["namespaces"]["names"]
+              if "gate" in item or "agents" in item.get("runs", [])}
+
+    def outside(what, found):
+        for identity in dict.fromkeys(found):
+            namespace = identity.split("/")[0]
+            if namespace not in names:
+                yield f"{what}: {identity} isn't in a namespace of the tenant"
+            elif namespace in closed:
+                yield f"{what}: {identity} can't connect, because {namespace} {closed[namespace]}"
+
+    yield from outside("opensearch", identities(grants.get("opensearch", {})))
+
+    clients = grants.get("keycloak", {}).get("clients", [])
+    catalogs = grants.get("polaris", {}).get("catalogs", [])
+    for name in twice([catalog["name"] for catalog in catalogs]):
+        yield f"polaris.catalogs: {name} is there twice"
+    for catalog in catalogs:
+        if not catalog["name"].startswith(tuple(own)):
+            yield f"polaris.catalogs: {catalog['name']} doesn't begin with a prefix of the tenant ({', '.join(own)})"
+        for client in identities(catalog):
+            if not client.startswith(tuple(clients)):
+                yield f"polaris.catalogs: {catalog['name']} is for the client {client}, which doesn't begin with a prefix of keycloak.clients ({', '.join(clients) or 'the tenant has none'})"
+        for client in sorted(set(catalog.get("readWrite", [])) & set(catalog.get("read", []))):
+            yield f"polaris.catalogs: {catalog['name']} has {client} in readWrite and in read. readWrite includes read"
+
+    databases = grants.get("clickhouse", {}).get("databases", [])
+    for name in twice([database["name"] for database in databases]):
+        yield f"clickhouse.databases: {name} is there twice"
+    users = {}
+    for database in databases:
+        if not database["name"].startswith(tuple(sql_name(prefix) for prefix in own)):
+            yield f"clickhouse.databases: {database['name']} doesn't begin with a prefix of the tenant, with _ for - ({', '.join(sql_name(prefix) for prefix in own)})"
+        for identity in identities(database):
+            users.setdefault(sql_name(identity.replace("/", "-")), set()).add(identity)
+        for identity in sorted(set(database.get("readWrite", [])) & set(database.get("read", []))):
+            yield f"clickhouse.databases: {database['name']} has {identity} in readWrite and in read. readWrite includes read"
+    yield from outside("clickhouse.databases", [identity for database in databases for identity in identities(database)])
+    for name, found in sorted(users.items()):
+        if len(found) > 1:
+            yield f"clickhouse.databases: {' and '.join(sorted(found))} would be the same SQL user, {name}. Give one of them another name"
+
+    roles = grants.get("grafana", {}).get("roles", [])
+    if not roles:
+        return
+    if not databases and not catalogs:
+        yield "grafana: the tenant has no clickhouse.databases and no polaris.catalogs, so there is nothing that it could show"
+    for catalog in catalogs:
+        if lake_database(catalog["name"]) in [database["name"] for database in databases]:
+            yield f"clickhouse.databases: {lake_database(catalog['name'])} is the name under which Grafana reads the catalog {catalog['name']}. Use another one"
+    groups = grants.get("keycloak", {}).get("groups", [])
+    for role in roles:
+        if not role.startswith(tuple(clients)):
+            yield f"grafana.roles: {role} doesn't begin with a prefix of keycloak.clients ({', '.join(clients) or 'the tenant has none'})"
+        elif role not in [own_role["name"] for own_role in grants["keycloak"].get("roles", [])]:
+            yield f"grafana.roles: {role} isn't one of keycloak.roles, so nobody could have it"
+        elif not any(role in group["roles"] for group in groups):
+            yield f"grafana.roles: {role} is in none of keycloak.groups, so nobody would get in"
+
+
+def secrets(tenant, grants, names):
+    """Whose the secrets from outside are, and that no two of the platform's copies have the same name (docs/adr/0018)."""
+    own = [secret["name"] for secret in grants.get("secrets", [])]
+    for name in twice(own):
+        yield f"secrets: {name} is there twice"
+    for secret in grants.get("secrets", []):
+        for namespace in secret["namespaces"]:
+            if namespace not in names:
+                yield f"secrets: {secret['name']} is for {namespace}, which isn't a namespace of the tenant"
+    # Each copy is <tenant>-<name>: in the tenant's namespaces, and those of clientSecrets also in `keycloak`.
+    others = {secret["name"]: "keycloak.clientSecrets" for secret in grants.get("keycloak", {}).get("clientSecrets", [])}
+    others |= {f"clickhouse-{identity.split('/')[1]}": "an SQL user of clickhouse.databases"
+               for database in grants.get("clickhouse", {}).get("databases", []) for identity in identities(database)}
+    for name in sorted(set(own) & set(others)):
+        yield f"secrets: {name} would be the Secret {tenant}-{name}, which {others[name]} has already. Give it another name"
+
+
 def rules(document, others, platform):
     grants = document["spec"]["grants"]
     own = grants["namespaces"]["prefixes"]
@@ -147,7 +252,7 @@ def rules(document, others, platform):
     for name in names:
         if not name.startswith(tuple(own)):
             yield f"namespace {name} doesn't begin with a prefix of the tenant ({', '.join(own)})"
-    for name in sorted({name for name in names if names.count(name) > 1}):
+    for name in twice(names):
         yield f"namespace {name} is there twice"
     for item in grants["namespaces"]["names"]:
         if "gate" in item and "runs" in item:
@@ -160,7 +265,7 @@ def rules(document, others, platform):
         elif "kafka" in item.get("access", []) and "kafka" not in grants:
             yield f"{item['name']} has access to kafka, but the tenant has no grant kafka, so nothing could sign in there"
         parameters = [parameter["name"] for parameter in item.get("gate", {}).get("parameters", [])]
-        for name in sorted({name for name in parameters if parameters.count(name) > 1}):
+        for name in twice(parameters):
             yield f"the gate {item['name']} has the parameter {name} twice"
     for role in grants.get("keycloak", {}).get("realmRoles", []):
         if "approver" in role.split("-"):
@@ -168,7 +273,16 @@ def rules(document, others, platform):
         for other in others:
             if role.startswith(tuple(other["spec"]["grants"].get("keycloak", {}).get("clients", []))):
                 yield f"keycloak.realmRoles: {role} begins with a prefix of the tenant {other['metadata']['name']}, whose roles are its own"
+    others_polaris = {role for other in others for role in polaris_roles(other["spec"]["grants"])} | {POLARIS_CLICKHOUSE}
+    for role in sorted(set(grants.get("keycloak", {}).get("realmRoles", [])) & others_polaris):
+        yield f"keycloak.realmRoles: {role} is the role of one client, with which only that one signs in to Polaris"
     yield from keycloak(tenant, grants.get("keycloak", {}), names, platform)
+    yield from data(grants, own, names)
+    yield from secrets(tenant, grants, names)
+    # The vault of a tenant on kind is tenant-<name>-vault. No tenant can be called <name>-vault, because their names would overlap.
+    vaults = {f"tenant-{other['metadata']['name']}-vault" for other in [document, *others] if "secrets" in other["spec"]["grants"]}
+    for name in sorted(vaults & set(names)):
+        yield f"namespace {name} is the vault with the secrets of a tenant, where no tenant may be"
     for bucket in grants.get("buckets", []):
         if not bucket["name"].startswith(tuple(own)):
             yield f"bucket {bucket['name']} doesn't begin with a prefix of the tenant ({', '.join(own)})"

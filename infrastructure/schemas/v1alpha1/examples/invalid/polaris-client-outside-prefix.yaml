@@ -1,0 +1,20 @@
+# expect: polaris.catalogs: acme-lake is for the client spark, which doesn't begin with a prefix of keycloak.clients (acme-)
+apiVersion: config.autonomous.karchistrate.dev/v1alpha1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  description: Gives its catalog to a client of the platform
+  environment: kind
+  sources:
+    - repoURL: https://example.com/acme/workloads.git
+      revision: main
+      units: ["apps/*"]
+  grants:
+    autonomy: A2
+    namespaces:
+      prefixes: [acme-]
+      names: [{name: acme-shop}]
+      quota: {pods: 10, cpu: "1", memory: 2Gi, storage: 10Gi}
+    keycloak: {clients: [acme-]}
+    polaris: {catalogs: [{name: acme-lake, readWrite: [acme-sink], read: [spark]}]}

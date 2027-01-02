@@ -22,5 +22,12 @@ A setting that doesn't exist or is empty is an error, and then Argo CD keeps wha
 {{-   if or (not $value) (not (kindIs "string" $value)) }}{{ fail (printf "%s: %s is not set" $.path .) }}{{ end }}
 {{-   $text = replace . $value $text }}
 {{- end }}
+{{- /* A comment `# ${tenants.<key>}` becomes what the tenants have there (tenantGrants), or stays a comment. */}}
+{{- range regexFindAll "(?m)^ *# \\$\\{tenants\\.[A-Za-z]+\\}$" $text -1 | uniq }}
+{{-   $line := . }}
+{{-   with get ($.root.Values.tenantGrants | default dict) (regexFind "[A-Za-z]+}$" $line | trimSuffix "}") }}
+{{-     $text = replace $line (toYaml . | indent (regexFind "^ *" $line | len)) $text }}
+{{-   end }}
+{{- end }}
 {{- $text }}
 {{- end }}

@@ -16,8 +16,12 @@
 #       A namespace of a tenant with everything in it, and the policies of an approval gate. First clean its units, take it
 #       out of the tenant's document, and run deploy-argo-cd.sh.
 #   scripts/bootstrap/clean-tenant.sh tenant <tenant>
-#       All of the tenant: its units, namespaces, rights, project, account and policies. The account goes after the units,
-#       because Argo CD deletes with it. First take its document out of the configuration repo, and run deploy-argo-cd.sh.
+#       All of the tenant: its units, namespaces, data, rights, project, account and policies. The account goes after the
+#       units, because Argo CD deletes with it. First take its document out of the configuration repo, and run
+#       deploy-argo-cd.sh.
+#       Its data, also what was taken out of its document before: buckets on kind, catalogs in Polaris, databases and SQL
+#       users in ClickHouse, indices in OpenSearch, and its organization in Grafana with the dashboards (docs/adr/0017).
+#       On kind also the vault of its secrets, and what local-vaults.sh has saved of it on this machine (docs/adr/0018).
 #
 # To stop a tenant at once, without deleting its data, take away its document and run deploy-argo-cd.sh. Then:
 #   kubectl delete namespace tenant-<tenant>
@@ -29,7 +33,7 @@
 #   kubectl --as="$USER" --as-group=karchistrate:break-glass --as-group=system:masters -n <namespace> delete <kind>/<name>
 #
 # Uses KUBECONFIG and its current context, which it shows. --yes: don't ask (scripts/staging/tenancy-test.sh).
-# Not deleted, because the platform doesn't make them yet (step 1.4c): buckets, roles in OpenSearch.
+# Not deleted: on EKS, the files of its catalogs in S3, and its secrets in AWS Secrets Manager. It says where they are.
 # Needs kubectl, jq, yq and git.
 # ---------------------------------------------------------------------------
 set -euo pipefail
@@ -162,11 +166,12 @@ realm_content_of_others() {
   kubectl -n keycloak get configmaps -l platform.karchistrate.dev/realm-content=true -o json | jq -r --arg own "tenant-$1-realm" '.items[] | select(.metadata.name != $own)
     | .data["realm.json"] // "{}" | fromjson | (.groups // [] | .[] | "group \(.name)"), (.roles // [] | .[] | "role \(.name)")'
 }
-# <tenant>: delete them. First the ConfigMap, or keycloak-realm-reconciler would make them again. What can't be deleted is
-# named, and stops nothing else: once the ConfigMap is gone, nothing knows the names any more.
+# <tenant> <more of it, which the ConfigMap doesn't have>: delete them. First the ConfigMap, or keycloak-realm-reconciler would
+# make them again. What can't be deleted is named, and stops nothing else: once the ConfigMap is gone, nothing knows the names
+# any more.
 delete_realm_content() {
   local content others pod kind name id left="" config=/tmp/kcadm-clean-tenant.config
-  content="$(realm_content "$1")"
+  content="$({ realm_content "$1"; echo "$2"; } | awk 'NF && !seen[$0]++')"
   kubectl -n keycloak delete externalsecrets.external-secrets.io,passwords.generators.external-secrets.io -l "$TENANT_LABEL=$1" --ignore-not-found 2>/dev/null || true
   [[ -n "$content" ]] || return 0
   others="$(realm_content_of_others "$1")" || die "can't read which roles and groups of the realm belong to others. Nothing was deleted in Keycloak; run this again."
@@ -199,6 +204,82 @@ delete_realm_content() {
   done <<<"$content"
   [[ -z "$left" ]] || echo "Note: Keycloak didn't delete these. Delete them in the realm platform yourself, because this script won't find them again: $left" >&2
   [[ -z "$pod" ]] || kubectl -n keycloak exec "$pod" -- rm -f "$config" </dev/null >/dev/null 2>&1 || true
+}
+# <tenant>: the jobs of its data grants, one line of JSON each (charts/platform-tenant/templates/_data.tpl).
+data_jobs() { kubectl get jobs -A -l "$TENANT_LABEL=$1,platform.karchistrate.dev/grant" -o json | jq -c '.items[]'; }
+# <list|delete> <job>: the same job once more, for this. Prints what it found or did.
+data_job() {
+  local action="$1" job="$2" name namespace state="" said deadline=$((SECONDS + 300))
+  name="$(jq -r .metadata.name <<<"$job")-$action" namespace="$(jq -r .metadata.namespace <<<"$job")"
+  kubectl -n "$namespace" delete job "$name" --ignore-not-found >/dev/null || return 1
+  # Without the label of the grant: it isn't one of those jobs itself. And without passwords, which may be gone already.
+  jq --arg name "$name" --arg action "$action" --arg key "$TENANT_LABEL" '{apiVersion, kind,
+      metadata: {name: $name, namespace: .metadata.namespace, labels: {($key): .metadata.labels[$key]}},
+      spec: {backoffLimit: 2, ttlSecondsAfterFinished: 600, template: (.spec.template
+        | .metadata = {labels: (.metadata.labels | with_entries(select(.key | test("controller-uid|job-name") | not)))}
+        | .spec.volumes |= map(if .name | IN("passwords", "lake", "user") then {name, emptyDir: {}} else . end)
+        | .spec.containers[0].env += [{name: "ACTION", value: $action}])}}' <<<"$job" \
+    | kubectl create -f - >/dev/null || return 1
+  until [[ -n "$state" ]]; do
+    sleep 1
+    state="$(kubectl -n "$namespace" get job "$name" -o json </dev/null | jq -r '.status.conditions // [] | .[] | select(.status == "True" and (.type == "Complete" or .type == "Failed")) | .type')"
+    ((SECONDS < deadline)) || state="${state:-Late}"
+  done
+  said="$(kubectl -n "$namespace" logs "job/$name" </dev/null 2>/dev/null | grep -vE '^(waiting for |done$)' || true)"
+  [[ -z "$said" ]] || echo "$said"
+  kubectl -n "$namespace" delete job "$name" --ignore-not-found --wait=false </dev/null >/dev/null
+  [[ "$state" == Complete ]]
+}
+# curl in a pod of OpenSearch, as its administrator. The password goes through stdin.
+opensearch() {
+  kubectl -n opensearch get secret opensearch-admin-credentials -o json | jq -rj '.data | "user = \"\(.username | @base64d):\(.password | @base64d)\""' \
+    | kubectl -n opensearch exec -i "$(kubectl -n opensearch get pods -l opensearch.org/opensearch-cluster=opensearch -o json | jq -r '[.items[] | select(any(.status.conditions[]?; .type == "Ready" and .status == "True"))][0].metadata.name')" \
+      -c opensearch -- curl -sfk -K - "$@"
+}
+# <tenant>: its indices, "<name> <number of documents>". Each index pattern of a tenant begins with one of its prefixes.
+indices() {
+  local prefixes
+  kubectl -n opensearch get secret opensearch-admin-credentials >/dev/null 2>&1 || return 0
+  # From its namespace, which a run that failed has left. Or from its Application, if somebody deleted the namespace.
+  prefixes="$(kubectl get namespace "tenant-$1" --ignore-not-found -o json | jq -r '.metadata.annotations["platform.karchistrate.dev/prefixes"] // ""')"
+  [[ -n "$prefixes" ]] || prefixes="$(application "tenant-$1-delivery" | jq -r '.spec.source.helm.valuesObject.tenant.spec.grants.namespaces.prefixes // [] | join(",")')"
+  [[ -n "$prefixes" ]] || return 1
+  opensearch "https://localhost:9200/_cat/indices/${prefixes//,/*,}*?h=index,docs.count&expand_wildcards=all"
+}
+# <tenant> <folder>: what it has in the products, into a file of each. At the same time, because each is a pod.
+data_list() {
+  local job
+  while read -r job; do
+    [[ -n "$job" ]] || continue
+    { data_job list "$job" </dev/null || echo "$(jq -r .metadata.name <<<"$job") can't say what there is. It is tried again when it is deleted"; } >"$2/$(jq -r .metadata.name <<<"$job")" &
+  done <<<"$(data_jobs "$1")"
+  { indices "$1" || echo "OpenSearch can't say which indices there are"; } | awk 'NF == 2 {print "the index " $1 " in OpenSearch, with " $2 " documents"; next} {print}' >"$2/opensearch" &
+  wait
+}
+# <tenant> <its indices> <its jobs>: delete it all, and then what the grants made in the namespaces of the products.
+delete_data() {
+  local name job index failed="" namespace
+  for name in grafana clickhouse polaris buckets; do
+    job="$(jq -c --arg name "$name" 'select(.metadata.labels["platform.karchistrate.dev/grant"] == $name)' <<<"$3")"
+    [[ -z "$job" ]] || data_job delete "$job" </dev/null || failed+=" $name"
+  done
+  while read -r index _; do
+    [[ -n "$index" ]] || continue
+    if opensearch -X DELETE "https://localhost:9200/$index" </dev/null >/dev/null; then echo "deleted the index $index"; else failed+=" $index"; fi
+  done <<<"$2"
+  [[ -z "$failed" ]] || die "this couldn't be deleted:$failed. The rest of the tenant is still there. Run this again."
+  for namespace in clickhouse monitoring polaris rustfs; do
+    kubectl get namespace "$namespace" >/dev/null 2>&1 || continue
+    kubectl -n "$namespace" delete jobs,externalsecrets.external-secrets.io,secretstores.external-secrets.io,passwords.generators.external-secrets.io,configmaps,serviceaccounts \
+      -l "$TENANT_LABEL=$1" --ignore-not-found | grep -v "^No resources found" || true
+  done
+}
+# <tenant>: what local-vaults.sh has saved of its vault. Otherwise a later tenant with this name would get the old secrets.
+forget_vault() {
+  local file dir="${LOCAL_VAULTS_DIR:-$SCRIPT_DIR/../../local_mount/local-vaults}"
+  for file in "$dir/tenant-$1-vault".*.yaml; do
+    [[ ! -e "$file" ]] || { rm -f "$file"; echo "deleted the saved ${file##*/} on this machine"; }
+  done
 }
 delete_each() { while read -r name; do kubectl delete "$name" --ignore-not-found </dev/null; done; }
 
@@ -260,7 +341,8 @@ case "${1:-}:$#" in
     tenant="$(kubectl get namespace "$namespace" -o json | jq -r --arg key "$TENANT_LABEL" '.metadata.labels[$key] // ""')"
     [[ -n "$tenant" ]] || die "$namespace isn't a namespace of a tenant."
     [[ "$namespace" != "tenant-$tenant" ]] || die "$namespace has the account of $tenant, which goes last: $0 tenant $tenant"
-    if documents | jq -e --arg namespace "$namespace" 'any(.[].spec.grants.namespaces.names[]; .name == $namespace)' >/dev/null; then
+    if documents | jq -e --arg namespace "$namespace" 'any(.[]; any(.spec.grants.namespaces.names[]; .name == $namespace)
+      or (.spec.grants.secrets and $namespace == "tenant-\(.metadata.name)-vault"))' >/dev/null; then
       die "$namespace is still in the document of $tenant, so it would come back. Take it out, and run deploy-argo-cd.sh first."
     fi
     apps="$(argo get applications.argoproj.io -l "$TENANT_LABEL=$tenant" -o json | jq -r --arg namespace "$namespace" '[.items[] | select(.spec.destination.namespace == $namespace) | .metadata.name] | join(" ")')"
@@ -271,6 +353,7 @@ case "${1:-}:$#" in
     [[ -z "$gate" ]] || echo "  It is an approval gate: requests that wait are gone without an answer, and its policies go last."
     confirm "$namespace"
     delete_namespaces "$namespace"
+    [[ "$namespace" != "tenant-$tenant-vault" ]] || forget_vault "$tenant"
     [[ -z "$gate" ]] || delete_each <<<"$gate"
     echo "Done."
     ;;
@@ -295,8 +378,16 @@ case "${1:-}:$#" in
       echo "  the unit $name, and all that it made:"; objects="$(application "$name" | made)"; echo "$objects"; sessions "$objects"
     done
     for name in ${namespaces[@]+"${namespaces[@]}"}; do echo "  the namespace $name:"; contents "$name"; done
-    content="$(realm_content "$tenant")"
+    found="$(mktemp -d)"
+    data_list "$tenant" "$found"
+    # Polaris knows the clients that had a catalog before, too: each has the role polaris-<client> in the realm.
+    roles="$(cat "$found"/* | sed -n 's/^the client \(.*\) in Polaris$/role polaris-\1/p')"
+    content="$({ realm_content "$tenant"; echo "$roles"; } | awk 'NF && !seen[$0]++')"
     [[ -z "$content" ]] || { echo "  in Keycloak, also for the people who have them:"; sed 's/^/      /' <<<"$content"; }
+    [[ -z "$(cat "$found"/*)" ]] || { echo "  its data in the products:"; cat "$found"/* | sed 's/^/      /'; }
+    rm -rf "$found"
+    secrets="$(kubectl get namespace "tenant-$tenant" --ignore-not-found -o json | jq -r '.metadata.annotations["platform.karchistrate.dev/secrets"] // ""')"
+    data="$(data_jobs "$tenant")" indices="$(indices "$tenant" || true)" # before what makes them is gone
     echo "  and its ApplicationSet, project, rights, repository credentials, its account (tenant-$tenant), and last its policies"
     confirm "$tenant"
     # What would make the rest again goes first, and leaves its objects: Applications without a finalizer.
@@ -304,15 +395,18 @@ case "${1:-}:$#" in
     argo delete applicationsets.argoproj.io "tenant-$tenant" --ignore-not-found --cascade=orphan
     [[ ${#apps[@]} -eq 0 ]] || delete_with_objects "${apps[@]}"
     delete_namespaces ${namespaces[@]+"${namespaces[@]}"}
+    forget_vault "$tenant"
+    delete_data "$tenant" "$indices" "$data"
     kubectl get roles,rolebindings -A -l "$TENANT_LABEL=$tenant" -o json \
       | jq -r --arg account "tenant-$tenant" '.items[] | select(.metadata.namespace != $account) | "\(.metadata.namespace) \(.kind) \(.metadata.name)"' \
       | while read -r namespace kind name; do kubectl -n "$namespace" delete "$kind" "$name" </dev/null; done
-    delete_realm_content "$tenant"
+    delete_realm_content "$tenant" "$roles"
     argo delete appprojects.argoproj.io "tenant-$tenant" --ignore-not-found
     argo delete secrets -l "$TENANT_LABEL=$tenant,argocd.argoproj.io/secret-type=repository" --ignore-not-found
     kubectl delete namespace "tenant-$tenant" --ignore-not-found --timeout="${TIMEOUT}s"
     # They limit the account, so they go after it.
     policies "$tenant" | delete_each
+    [[ -z "$secrets" ]] || echo "Note: its secrets in AWS Secrets Manager are still there, if it had any. Their names begin with $secrets"
     echo "Done."
     ;;
   *) usage ;;
