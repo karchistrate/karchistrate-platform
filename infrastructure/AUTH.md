@@ -1118,7 +1118,7 @@ sequenceDiagram
   O->>P: client-admin-api v2 - create/update KeycloakOIDCClient clients and their service-account roles
   Note over O,P: KeycloakRealmImport runs once - skips an existing realm
   R->>P: client_credentials - realm-reconciler
-  R->>P: Admin API - add missing roles, groups, scope mappings, device grants
+  R->>P: Admin API - add missing roles, groups, scope mappings, device grants, audiences
 ```
 
 - `spec.bootstrapAdmin.user.secret: keycloak-bootstrap-admin` (human break-glass)
@@ -1126,7 +1126,8 @@ sequenceDiagram
   account), both ESO-materialised —
   [keycloak-instance.yaml](environments/kind/keycloak/manifests/keycloak-instance.yaml),
   [db-secrets.yaml](environments/kind/keycloak/manifests/db-secrets.yaml).
-- Realm import is **bootstrap only**. What it gains later, and the device grant, comes from
+- Realm import is **bootstrap only**. What it gains later, the device grant, and a client's own name as the audience of its
+  tokens (annotation `platform.karchistrate.dev/token-audience: "true"`) come from
   `keycloak-realm-reconciler`, with an account of its own in the realm `platform`: client credentials, four roles
   of `realm-management`, nothing in `master`. See [ADR 0015](../docs/adr/0015-keycloak-realm-reconciler.md) and
   [platforms/keycloak/README.md "Updating an existing realm"](../platforms/keycloak/README.md#updating-an-existing-realm).

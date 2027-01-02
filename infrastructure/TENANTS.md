@@ -194,6 +194,8 @@ keycloak:
 * **`roles` and `groups`** are the tenant's own. Their names begin with a prefix of `clients`, and a group has only roles of the tenant. The roles are in the
   token of whoever has them: claim `groups`, scope `microprofile-jwt`. **Who is in a group** is the owner's decision, in Keycloak. A service account
   gets such a role only if `realmRoles` has it too
+* **A route that takes only tokens for its own program** needs an audience in them. A client with the annotation `platform.karchistrate.dev/token-audience: "true"` has its own name as `aud` in
+  its access tokens, within 30 seconds. `platform-app` writes it
 * **`clientSecrets`** are generated in the cluster, in no repo and no vault. In this example the tenant `workloads` gets the Secret `workloads-ledger`, key
   `client-secret`, in `keycloak` and in `wl-ledger`. The client names it, and so does the tenant's pod:
 

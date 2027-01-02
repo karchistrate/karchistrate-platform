@@ -56,7 +56,7 @@
   namespace: acme-shop
   values: {name: shop, image: "registry.example.test/platform/shop:1.0", route: {host: shop, callers: app}, client: {enabled: true, redirectPaths: [/cb]}}
   objects: [ServiceAccount/shop, Service/shop, Deployment/shop, HTTPRoute/shop, KeycloakOIDCClient/acme-shop]
-  has: {KeycloakOIDCClient/acme-shop: {spec: {client: {loginFlows: [STANDARD], auth: {secretRef: {name: acme-shop}}}}}}
+  has: {KeycloakOIDCClient/acme-shop: {metadata: {annotations: {platform.karchistrate.dev/token-audience: "true"}}, spec: {client: {loginFlows: [STANDARD], auth: {secretRef: {name: acme-shop}}}}}}
 - case: metrics on a port of their own
   namespace: acme-shop
   values: {name: shop, image: "registry.example.test/platform/shop:1.0", metrics: {enabled: true, port: 9090}}

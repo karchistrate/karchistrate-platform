@@ -41,6 +41,8 @@ route:
   #   app  the program does it itself, for example with a sign-in of its own (`client`)
   #   jwt  the gateway: only with a token of Keycloak that is for one of `audiences`, from somebody with one of `roles`
   callers: ""
+  # An audience is the name of a client: this program's own, or another one that may call it. Only clients with the annotation
+  # platform.karchistrate.dev/token-audience: "true" have their name in their tokens. `client` below writes it.
   audiences: []
   roles: []
   # With jwt, the program gets the headers x-caller-sub and x-caller-name, and not the token. true: the token, too.

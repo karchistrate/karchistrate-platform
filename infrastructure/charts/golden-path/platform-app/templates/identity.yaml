@@ -9,6 +9,8 @@ metadata:
   namespace: keycloak
   labels:
     {{- $labels | nindent 4 }}
+  # Its tokens are for its own name, so a route can take them: `audiences: [<name of the client>]`. The realm reconciler does it.
+  annotations: {platform.karchistrate.dev/token-audience: "true"}
 spec:
   keycloakCRName: keycloak
   realm: platform

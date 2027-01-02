@@ -101,6 +101,30 @@ spec:
     serviceAccountRoles: [$2-reader${POLARIS:+, polaris-$1}]
 YAML
 }
+# A unit that is a chart: platform-app, with a route for everybody who has a token of its client and the tenant's role.
+app_unit() {
+  local folder="$WORK/$A/apps/app/deploy/envs/kind" chart version
+  echo "app|a program from the chart platform-app, with a route and a client|^successfully synced" >>"$WORK/units"
+  mkdir -p "$folder"
+  # In charts/, so it is the chart of this checkout and not the one in the registry.
+  chart="$("$REPO_ROOT/scripts/golden-path/package.sh" "$folder/charts" platform-app)"
+  version="${chart##*platform-app-}"; version="${version%.tgz}"
+  cat <<YAML >"$folder/Chart.yaml"
+apiVersion: v2
+name: app
+version: 0.0.0
+dependencies:
+  - {name: platform-app, version: "$version", repository: "oci://ghcr.io/karchistrate/charts"}
+YAML
+  cat <<YAML >"$folder/values.yaml"
+platform-app:
+  name: web
+  image: "$IMAGE"
+  command: [sh, -c, "mkdir -p /tmp/www && echo hello >/tmp/www/healthz && exec httpd -f -p 8080 -h /tmp/www"]
+  route: {host: ${PA}app, callers: jwt, audiences: [$A-app], roles: [$A-reader]}
+  client: {enabled: true, name: $A-app, secret: app, flows: [SERVICE_ACCOUNT], roles: [$A-reader]}
+YAML
+}
 client() { # <name> <redirect address>
   cat <<YAML
 ---
@@ -248,6 +272,7 @@ YAML
     client "$B-client" "https://tt-a-ok.$DOMAIN/" | unit other-client "write a client of the other tenant" "The client $B-client isn't one of the tenant $A"
     client "$A-phish" "https://login.example.test/" | unit redirect "send people's logins to another address" "The client uses the address https://login.example.test/"
     sso_client "$A-sso" "$A" | unit sso "a client with a secret and a role of its own" "^successfully synced"
+    app_unit
     POLARIS="" sso_client "$A-theft" "$B" | sed "s/$B-reader/$A-reader/" | unit other-secret "use the secret of the other tenant's client" "has to begin with $A-"
     client "$A-old" "https://tt-a-ok.$DOMAIN/" | unit old-client "a client that loses its grant later" "^successfully synced"
   fi
@@ -287,7 +312,7 @@ spec:
       realmRoles: [$tenant-reader]
       roles: [{name: $tenant-reader, description: A dummy of scripts/staging/tenancy-test.sh}]
       groups: [{name: $tenant-readers, roles: [$tenant-reader]}]
-      clientSecrets: [{name: sso, namespaces: [${prefix}ok]}] # the same name for both tenants
+      clientSecrets: [{name: sso, namespaces: [${prefix}ok]}$([[ "$tenant" != "$A" ]] || echo ", {name: app, namespaces: [${prefix}app]}")] # sso: the same name for both tenants
     secrets: [$secrets]
     kafka: {prefixes: [${prefix%-}.], users: [$prefix], operations: [Read, Write, Create, Describe]}
 $([[ -n "${NO_DATA:-}" ]] || cat <<DATA
@@ -582,6 +607,36 @@ keycloak_checks() {
   kill "$forward" 2>/dev/null || true; wait "$forward" 2>/dev/null || true
   got="$(realm_names)"
   if [[ "$got" == "group $A-readers group $B-readers ${POLARIS:+role polaris-$A-sso role polaris-$B-sso }role $A-reader role $B-reader" ]]; then ok "the realm has the roles and groups of both tenants"; else bad "roles and groups of the tenants in the realm: ${got:-none}"; fi
+}
+# The unit from the chart, from outside: only a token for its own client gets in. The other client has the same role.
+app_checks() {
+  local host="${PA}app.$DOMAIN" keycloak=18099 gateway=18443 forwards=() own="" other="" got="" _
+  [[ -n "$KEYCLOAK" ]] || return 0
+  echo "--- a program from the chart platform-app"
+  kubectl -n "${PA}app" rollout status deployment/web --timeout=120s >/dev/null || true
+  kubectl -n keycloak port-forward svc/keycloak-service "$keycloak:8080" >/dev/null 2>&1 & forwards+=($!)
+  kubectl -n kgateway-system port-forward svc/platform-gateway "$gateway:443" >/dev/null 2>&1 & forwards+=($!)
+  token_of() { # <client>: its token. No secret is in an argument
+    printf 'grant_type=client_credentials&client_id=%s&scope=microprofile-jwt&client_secret=%s' "$1" "$(kubectl -n keycloak get secret "$1" -o json | jq -r '.data["client-secret"] | @base64d')" \
+      | curl -s --max-time 10 --data @- "http://127.0.0.1:$keycloak/realms/platform/protocol/openid-connect/token" | jq -r '.access_token // ""' 2>/dev/null || true
+  }
+  answer() { # [<token>]: what the gateway says. Whose certificate it has isn't the question here
+    { [[ -z "${1:-}" ]] || printf 'header = "Authorization: Bearer %s"\n' "$1"; } \
+      | curl -sk --max-time 10 -K - -o /dev/null -w '%{http_code}' --connect-to "$host:443:127.0.0.1:$gateway" "https://$host/healthz" || true
+  }
+  for _ in $(seq 1 40); do # the operator and the reconciler each need up to a minute
+    own="$(token_of "$A-app")"; got="$(answer "$own")"
+    [[ -z "$own" || "$got" != 200 ]] || break
+    sleep 3
+  done
+  if [[ -n "$own" && "$got" == 200 ]]; then ok "with a token of its own client: 200"; else bad "with a token of its own client: ${got:-no answer}${own:+ (there is a token)}"; fi
+  other="$(token_of "$A-sso")"; got="$(answer "$other")"
+  if [[ -n "$other" && "$got" == 403 ]]; then ok "with one of another client, which has the same role: 403"; else bad "with a token of another client: ${got:-no answer}, not 403"; fi
+  got="$(answer)"
+  if [[ "$got" == 401 ]]; then ok "without a token: 401"; else bad "without a token: ${got:-no answer}, not 401"; fi
+  got="$(answer "${own%?????}AAAAA")"
+  if [[ "$got" == 401 ]]; then ok "with another signature: 401"; else bad "with another signature: ${got:-no answer}, not 401"; fi
+  kill "${forwards[@]}" 2>/dev/null || true; wait "${forwards[@]}" 2>/dev/null || true
 }
 realm_names() { # the dummy tenants' roles and groups in the realm, straight from Keycloak
   # The password stays in the pod's environment: nothing of it is in an argument here.
@@ -993,6 +1048,7 @@ checks() {
   unit_checks
   other_checks
   keycloak_checks
+  app_checks
   secret_checks
   data_checks
   [[ "$ACTION" != run ]] || data_gone_checks
