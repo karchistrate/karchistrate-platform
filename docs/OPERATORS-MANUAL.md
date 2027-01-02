@@ -33,13 +33,13 @@ Where it belongs:
 | Decision | Where | Who changes it |
 | --- | --- | --- |
 | Which products exist, how they are set up, the platform's roles and groups | this repo | the project, by pull request |
-| Domain, products and sizes of an installation | `<env>/settings.yaml` in the operator's private configuration repo | the operator |
+| Domain, products and sizes of an installation, and who has an SQL user of their own in ClickHouse | `<env>/settings.yaml` in the operator's private configuration repo | the operator |
 | Which tenants there are, and what each may use | `<env>/tenants/<tenant>/tenant.yaml` in the same repo | the operator. A tenant can propose a change by pull request |
 | What a tenant runs, and its clients, topics and routes | the tenant's own repo, public or private | the tenant, within its document |
 | Which people exist, and who is in which group | Keycloak's database | the operator |
-| The values of secrets | kind: Secrets in the cluster, which the scripts generate. EKS: AWS Secrets Manager. The secrets of tenants' clients: generated in the cluster | the operator, or nobody, because a program generates them |
+| The values of secrets | kind: Secrets in the cluster, which the scripts generate. EKS: AWS Secrets Manager. The secrets of tenants' clients and SQL users: generated in the cluster. Those of tenants from outside: [section G](#g-secrets) | the operator, or nobody, because a program generates them |
 
-Two things are never in Git: **secrets** and **people**. Git has the name of a secret and the name of a group, not the value and not the members.
+Two things are never in this repo or a tenant's: **secrets** and **people**. Git has the name of a secret and the name of a group, not the value and not the members. The one list of people in Git is in the operator's private settings: who has an SQL user in ClickHouse.
 
 After a change to this repo, Argo CD does the rest. After a change to the configuration repo, the operator also runs `deploy-argo-cd.sh <env>`, because only the script reads that repo.
 After a change to a tenant's repo, Argo CD does the rest, as the tenant's own account.
@@ -121,7 +121,7 @@ So the tenant decides which clients it has, and the operator decides what they m
 
 ## E. People
 
-**There are no people in Git, and no user is created for a tenant.** One person is one user in the realm `platform`, whatever they use. Groups decide the rest.
+**No person is in a public repo, and no user is created for a tenant.** One person is one user in the realm `platform`, whatever they use. Groups decide the rest.
 
 To add somebody:
 1. **Create the user** with its groups: `scripts/keycloak/user.sh create <env> --username <name> --groups <a,b>`. It asks for what is missing, and for the password.
@@ -132,10 +132,34 @@ To add somebody:
 3. **Three products need one step more,** because a Keycloak group isn't enough for them: Polaris needs a *principal* with the user's name, ClickHouse a SQL user if somebody wants a desktop client instead of
    Grafana, and Substrate an access policy.
 
+**An SQL user in ClickHouse,** for DBeaver or `clickhouse-client`: add the person to your settings file and run `deploy-argo-cd.sh <env>`. Everybody is a reader; with `admin`, they may switch to `clickhouse_admin`.
+
+```yaml
+global:
+  settings:
+    clickhouse:
+      people: [{name: ann, admin: true}, {name: bob}]   # lower-case letters and digits
+```
+
+`kubectl -n clickhouse logs job/clickhouse-people` says whom it made, and whom it couldn't. The cluster makes the password. Read it once, give it to the person, and they keep it in a password manager:
+
+```bash
+kubectl -n clickhouse get secret clickhouse-person-ann -o jsonpath='{.data.password}' | base64 -d; echo
+```
+
+**Read it again after a rebuild of the cluster,** which makes new passwords, and after you changed one. A change of the settings leaves the passwords of the others as they are. To change one, delete it, and let the Job `clickhouse-people` run again:
+
+```bash
+kubectl -n clickhouse delete secret clickhouse-person-ann
+kubectl -n argocd patch application <env>-clickhouse-people --type merge -p '{"operation":{"sync":{}}}'
+```
+
+More, also if that Job fails: [platforms/clickhouse/README.md §14](../platforms/clickhouse/README.md#14-desktop-sql-clients).
+
 **To let somebody read a tenant's data,** put them into the tenant's group with a role of `grafana.roles`. That is all: this one role gives the sign-in to Grafana and the tenant's data in ClickHouse and Polaris.
 
-To take access away, take the person out of the group, or delete the user (`user.sh delete`). It applies at the next sign-in, or at once when the operator ends the session in the console. The principal, SQL user
-and policy of step 3 have to be deleted too. Grafana keeps a user of its own for everybody who signed in once. If you delete somebody in Keycloak and create them again with the same name, Grafana refuses the sign-in
+To take access away, take the person out of the group, or delete the user (`user.sh delete`). It applies at the next sign-in, or at once when the operator ends the session in the console. The principal
+and policy of step 3 have to be deleted too, and the SQL user goes when you take the person out of the settings. Grafana keeps a user of its own for everybody who signed in once. If you delete somebody in Keycloak and create them again with the same name, Grafana refuses the sign-in
 until you delete the old user there, under *Administration → Users*.
 
 Who may approve an agent's action is such a group as well, and always the operator's decision ([TENANTS.md](../infrastructure/TENANTS.md#an-approval-gate)).
@@ -208,17 +232,57 @@ Grafana the new setting. Nobody else notices a new tenant, except that Grafana g
 
 ## G. Secrets
 
-**Today** a tenant gets only the secrets that the platform generates: those of its Keycloak clients and of its SQL users. It can't create a Secret or a store in Git. For its own secrets from outside, like the key of an API, there is no way yet.
+A tenant gets two kinds of secrets, and writes neither of them itself:
 
-**Planned** (step 1.4d, agreed):
+* **Those that the platform generates:** for its Keycloak clients and its SQL users. Nobody has to do anything.
+* **Those from outside,** like the key of an API. You write the value, and the tenant's document says which of its namespaces gets a copy ([ADR 0018](adr/0018-secrets-for-tenants.md)):
 
-* **Where the values are:** on EKS in AWS Secrets Manager, under a path of this tenant. On kind in a *vault namespace*.
-* **A vault namespace** is an ordinary Kubernetes namespace with nothing in it but one tenant's secrets. No pod runs there, and the tenant has no rights in it. External Secrets copies from it. It is our word for it
-  and has nothing to do with the product HashiCorp Vault. The products on kind do the same on a smaller scale: their Secret `<product>-local-vault` is the source, and their applications get copies.
-* **Who writes the values:** only the operator of the installation. They are never in Git.
-* **How they get to the tenant:** the platform makes a store (`SecretStore`) in the tenant's namespaces that reads only this tenant's place. The tenant can't make or change one.
-* **Which namespace gets which secret** is in the tenant's document, like `clientSecrets`: `secrets: [{name: github, namespaces: [wl-platform-mcp]}]`. So a unit doesn't see the secrets of another unit of the same tenant.
-* On EKS, the platform's store `aws-secrets-manager` gets `conditions`, so that only the platform's namespaces can use it. **Before that, no tenant may be on EKS:** an `ExternalSecret` in any namespace could read all secrets of the platform.
+  ```yaml
+  secrets:
+    - {name: github, namespaces: [wl-platform-mcp]}
+  ```
+
+**Where the value is:** in one place outside of Git, and only the operator of the installation writes it. For the tenant `acme`:
+
+| | The value | The copy in each namespace of the list |
+| --- | --- | --- |
+| kind | the Secret `github` in the namespace `tenant-acme-vault` | the Secret `acme-github`, with the same keys |
+| EKS | `<namePrefix>/tenants/acme/github` in AWS Secrets Manager, one JSON object | the same |
+
+A **vault namespace** is an ordinary Kubernetes namespace with nothing in it but one tenant's secrets. The platform makes it. No pod runs there, and the tenant has no rights in it. It has nothing to do with the product HashiCorp
+Vault. The products on kind do the same on a smaller scale, with their Secret `<product>-local-vault`.
+
+### Give a tenant a secret
+1. Put the entry into its document and run `deploy-argo-cd.sh <env>`. On kind it says which secrets have no value yet. Everything else of the tenant works without it.
+2. **On kind,** write the value. This asks for it, so that it is neither on the screen nor in the shell's history. For a second key, repeat `--from-file`, each with a file:
+
+   ```bash
+   printf 'token: '; read -rs value; echo; printf %s "$value" | kubectl -n tenant-acme-vault create secret generic github --from-file=token=/dev/stdin; unset value
+   scripts/bootstrap/local-vaults.sh snapshot kind   # saves it for a rebuild of the cluster, outside of Git. Every deploy-argo-cd.sh does it too
+   ```
+
+   **On EKS:**
+
+   ```bash
+   printf 'token: '; read -rs value; echo; printf %s "$value" | jq -Rs '{token: .}' \
+     | aws secretsmanager create-secret --name <namePrefix>/tenants/acme/github --secret-string file:///dev/stdin; unset value
+   ```
+3. The copy is there after at most 7 minutes, and a changed value after at most 5 on kind and 15 on EKS. At once: `kubectl -n wl-platform-mcp annotate --overwrite externalsecret acme-github force-sync=$(date +%s)`.
+
+**To change a value:** on kind `kubectl -n tenant-acme-vault delete secret github`, then step 2 again. In between, the copies keep the old value. On EKS `aws secretsmanager put-secret-value --secret-id …` instead of `create-secret --name …`.
+A pod that reads the secret only at its start has to be restarted.
+
+**To take one back:** take it out of the document and run `deploy-argo-cd.sh <env>`. The copy is deleted, and the value stays in the vault. To delete that too, on kind, delete what was saved with it:
+otherwise the next `deploy-argo-cd.sh` brings it back.
+
+```bash
+kubectl -n tenant-acme-vault delete secret github && rm -f local_mount/local-vaults/tenant-acme-vault.github.yaml
+```
+
+If somebody may have seen the value, change it at its source.
+With a whole tenant, `clean-tenant.sh tenant` deletes the vault on kind and what was saved of it. In AWS you delete the secrets yourself.
+
+**The platform's own secrets on EKS** are in the same Secrets Manager. Its store `aws-secrets-manager` accepts only the namespaces of the platform, by name. A new product adds its own ([ADDING-A-PRODUCT.md](../infrastructure/ADDING-A-PRODUCT.md)).
 
 ## H. The network
 

@@ -39,8 +39,11 @@ echo '{applicationSets: {products: [kafka, polaris]}}' >"$TMP/list2.yaml"
 echo '{global: {settings: {models: {default: openai}}}}' >"$TMP/openai.yaml"
 echo '{global: {settings: {models: {openia: gpt-5.5}}}}' >"$TMP/unknown-model.yaml"
 echo '{applicationSets: {product: [kagent]}}' >"$TMP/unknown-list.yaml"
+echo '{global: {settings: {clickhouse: {people: [{name: ann, admin: true}, {name: bob}]}}}}' >"$TMP/people.yaml"
+echo '{global: {settings: {clickhouse: {people: [{name: ann}, {name: bob, role: admin}]}}}}' >"$TMP/unknown-person.yaml"
 yq '.global.settings.domain = "full.example.test"' <<<"$defaults" >"$TMP/complete.yaml"
 
+people() { kind "$1" settings | yq '[.global.settings.clickhouse.people[].name] | join(",")'; }
 others() { kind "$TMP/domain.yaml" settings | without_domain; }
 
 expect "kind works without a file" "$(yq .global.settings.domain "$ROOT/infrastructure/environments/kind/settings.yaml")" "$LIB" setting domain
@@ -52,6 +55,8 @@ refuses "an unknown setting" "global.settings.domian" kind "$TMP/unknown.yaml" s
 refuses "a setting on the wrong level" "doesn't exist: domain" kind "$TMP/level.yaml" setting domain
 refuses "an unknown setting below models" "global.settings.models.openia" kind "$TMP/unknown-model.yaml" setting domain
 refuses "an unknown key of applicationSets" "applicationSets.product" kind "$TMP/unknown-list.yaml" setting domain
+expect "a list of people" "ann,bob" people "$TMP/people.yaml"
+refuses "an unknown key inside of a list" "global.settings.clickhouse.people.items.role" kind "$TMP/unknown-person.yaml" setting domain
 refuses "a file that isn't there" "there is no file" kind "$TMP/missing.yaml" setting domain
 refuses "dev takes no missing setting from its template" "no global.settings.namePrefix" dev "$TMP/domain.yaml" setting namePrefix
 refuses "dev without the AWS account" "no global.settings.aws.accountId" dev "$TMP/domain.yaml" setting aws.accountId

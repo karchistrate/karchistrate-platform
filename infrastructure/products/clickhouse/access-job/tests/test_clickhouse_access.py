@@ -21,10 +21,10 @@ PAYLOADS = sorted(ENVIRONMENTS.glob("*/clickhouse/manifests/access/files"))
 
 
 class FakeServer:
-    """Records statements; answers the catalog queries; fails on `fail`. tenants: the users that are a tenant's."""
+    """Records statements; answers the catalog queries; fails on `fail`. others: the users of tenants and people."""
 
-    def __init__(self, users=(), roles=(), fail=None, tenants=()):
-        self.users, self.roles, self.fail, self.sql, self.tenants = users, roles, fail, [], tenants
+    def __init__(self, users=(), roles=(), fail=None, others=()):
+        self.users, self.roles, self.fail, self.sql, self.others = users, roles, fail, [], others
 
     def __call__(self, req, timeout):
         sql = req.data.decode()
@@ -32,7 +32,7 @@ class FakeServer:
         if self.fail and self.fail in sql:
             raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", {},
                                          io.BytesIO(f"Code: 62. Syntax error near: {sql}".encode()))
-        for table, names in (("system.role_grants", self.tenants), ("system.users", self.users), ("system.roles", self.roles)):
+        for table, names in (("system.role_grants", self.others), ("system.users", self.users), ("system.roles", self.roles)):
             if table in sql:
                 return io.BytesIO("".join(f"{n}\n" for n in names).encode())
         return io.BytesIO(b"")
@@ -94,7 +94,7 @@ class Applying(unittest.TestCase):
             ca.apply(client(Lagging(1000)), statements, {}, delay=0)
 
     def test_reports_users_and_roles_that_git_does_not_have(self):
-        fake = FakeServer(users=["app", "bob", "wl_ledger"], roles=["app_owner", "old_role", "tenant_wl"], tenants=["wl_ledger"])
+        fake = FakeServer(users=["ann", "app", "bob", "wl_ledger"], roles=["app_owner", "old_role", "tenant_wl"], others=["wl_ledger", "ann"])
         self.assertEqual(ca.unmanaged(client(fake), self.STATEMENTS), [("USER", "bob"), ("ROLE", "old_role")])
 
     def test_missing_secret_fails_before_any_statement(self):

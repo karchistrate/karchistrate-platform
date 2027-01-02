@@ -140,14 +140,14 @@ account of the tenant (1). A namespace per unit.**
 | images (optional) | policy. The installation's own registry is always allowed. The grant adds repositories, for example those that a tenant's own CI pushes to | the same |
 | gateway hostnames | policy, because the gateways accept routes from all namespaces | the policy is the same. kind has a list of hostnames (`KIND_HOSTNAMES`), on EKS ExternalDNS makes a public record for every one |
 | buckets | the object store | **different:** RustFS's `iam.yaml` and web identity on kind; Terraform and a Pod Identity role per ServiceAccount on EKS |
-| secrets | the platform creates the tenant's store, the tenant only `ExternalSecret`s | **different:** a vault namespace on kind, Secrets Manager with a path of the tenant on EKS |
+| secrets from outside (optional) | the platform creates the store and the copies ([ADR 0018](0018-secrets-for-tenants.md)); `check-tenants.py` for the namespaces and names | **different:** a vault namespace on kind, Secrets Manager with a path of the tenant on EKS |
 | egress | for agents: Substrate, and policy for the `EgressPolicy`. **For other pods only "the internet or not":** a NetworkPolicy doesn't know hostnames | the same rules, but another network plugin |
 | an approval gate (`gate` of a namespace, optional) | the platform creates it, with three policies for every caller ([ADR 0011](0011-approval-gates-for-application-workflows.md#gates-of-tenants-step-13b)) | the same |
 | autonomy | the charter compiler and policy (Phase 5) | the same |
 
-**Secrets on EKS need a change first.** The store `aws-secrets-manager` has no `conditions`, so an `ExternalSecret` in any namespace can read
-every secret of the platform. And a `SecretStore` without `auth` uses the AWS role of External Secrets itself (its documentation, `aws-access.md`). So the
-platform's store gets `conditions` before a tenant exists on EKS, and tenants can't create stores.
+**Secrets on EKS needed a change first** (done in 1.4d, [ADR 0018](0018-secrets-for-tenants.md)). The store `aws-secrets-manager` had no `conditions`, so an `ExternalSecret` in any namespace can read
+every secret of the platform, before it had them. And a `SecretStore` without `auth` uses the AWS role of External Secrets itself (its documentation, `aws-access.md`). So the
+platform's store has `conditions`, and tenants can't create stores.
 
 **The policies are Kubernetes' own** (`ValidatingAdmissionPolicy`, D11), so nothing runs for them in the cluster, and nothing can be down. They cover route hostnames,
 Kafka names and ACLs, Keycloak clients, `NetworkPolicy`, image registries, what a tenant's objects make the platform's operators and gateways do, and the deletion of databases. What each one allows is in

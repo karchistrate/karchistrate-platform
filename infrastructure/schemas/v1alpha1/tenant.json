@@ -331,6 +331,20 @@
             }
           }
         },
+        "secrets": {
+          "description": "Secrets from outside of the cluster, like the key of an API. Only the operator of the installation writes their values: on kind as the Secret <name> in the namespace tenant-<tenant>-vault, on EKS as <namePrefix>/tenants/<tenant>/<name> in AWS Secrets Manager. The platform copies each one, with all its keys, as the Secret <tenant>-<name> into the namespaces listed. Never a value here.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "namespaces"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$", "maxLength": 40 },
+              "namespaces": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/namespace" } }
+            }
+          }
+        },
         "buckets": {
           "description": "The platform creates them: on kind in RustFS, on EKS in S3 as <namePrefix>-<name> with Terraform.",
           "type": "array",

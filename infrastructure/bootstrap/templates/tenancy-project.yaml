@@ -45,7 +45,7 @@ spec:
     - {group: ate.dev, kind: WorkerPool}
     # Its data grants: one job for each product (docs/adr/0017).
     - {group: batch, kind: Job}
-    # The secrets of its Keycloak clients and its SQL users (docs/adr/0015, 0017).
+    # The secrets of its Keycloak clients and its SQL users, and those from outside (docs/adr/0015, 0017, 0018).
     - {group: external-secrets.io, kind: ExternalSecret}
     - {group: external-secrets.io, kind: SecretStore}
     - {group: generators.external-secrets.io, kind: Password}

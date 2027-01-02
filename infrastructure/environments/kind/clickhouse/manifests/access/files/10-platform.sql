@@ -71,6 +71,10 @@ GRANT SHOW, SELECT, INSERT, ALTER, CREATE, DROP, UNDROP TABLE, TRUNCATE, OPTIMIZ
     TO clickhouse_admin WITH REPLACE OPTION;
 GRANT table_engines TO clickhouse_admin WITH REPLACE OPTION;
 
+-- platform_people: no rights. It marks the personal SQL users, which aren't in Git: they come from the settings of
+-- the installation (products/clickhouse/people), and that job finds them by this role.
+CREATE ROLE IF NOT EXISTS platform_people;
+
 -- Quotas, per user and hour, so that one user can't take the server.
 CREATE QUOTA IF NOT EXISTS reader;
 ALTER QUOTA reader KEYED BY user_name

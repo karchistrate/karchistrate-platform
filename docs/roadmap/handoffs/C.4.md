@@ -2,7 +2,7 @@
 
 ## What changed (branch `se3/C.4-clickhouse-lake-clients`; kind, dev, prod)
 * **Tier, wave 5:** `lake` (collection `lake_<hash>`, Job `clickhouse-access-lake`: database `lakehouse`), `routes` (HTTPS and native on 443).
-* **Servers:** `remote_url_allow_hosts`, masking of `lake_*`, `allow_database_iceberg`. **SQL:** user `steve`; lake grants per namespace.
+* **Servers:** `remote_url_allow_hosts`, masking of `lake_*`, `allow_database_iceberg`. **SQL:** a personal user; lake grants per namespace.
 * **Other tiers:** Polaris principal, slash and NetworkPolicy; RustFS user `clickhouse-lake` (only `delta/`); Gateway listener; Terraform role.
 * **Rebased onto K.5c** (`bc58a27`): now `fbcc437`, was `67e8bb2`. Both sides kept (K.7a's users and grants, C.2b's alert).
 * **Fixed in the verify** (`07cb6e6`):

@@ -55,6 +55,7 @@ ARGO=""; ! product argo-workflows || ARGO=1
 CLICKHOUSE=""; ! product clickhouse || CLICKHOUSE=1
 POLARIS=""; [[ -z "$KEYCLOAK" ]] || ! product polaris || POLARIS=1
 GRAFANA=""; [[ -z "$CLICKHOUSE" || -z "$KEYCLOAK" ]] || ! product monitoring || GRAFANA=1
+SECRETS=""; ! product shared-infra || SECRETS=1 # External Secrets (docs/adr/0018)
 DATA=(); ! product rustfs || DATA+=(buckets); ! product opensearch || DATA+=(opensearch); [[ -z "$POLARIS" ]] || DATA+=(polaris); [[ -z "$CLICKHOUSE" ]] || DATA+=(clickhouse)
 
 # --- the units of tenant A --------------------------------------------------
@@ -204,6 +205,8 @@ YAML
     | unit label "label its namespace for access to Kafka" "Namespace is not permitted in project"
   printf 'apiVersion: v1\nkind: Secret\nmetadata: {name: x}\n' \
     | unit secret "write a Secret" "Secret is not permitted in project"
+  [[ -z "$SECRETS" ]] || printf 'apiVersion: external-secrets.io/v1\nkind: ExternalSecret\nmetadata: {name: x}\nspec: {secretStoreRef: {name: platform-secrets}, dataFrom: [{extract: {key: api}}]}\n' \
+    | unit external-secret "copy a secret with an ExternalSecret of its own" "ExternalSecret is not permitted in project"
   printf 'apiVersion: v1\nkind: ResourceQuota\nmetadata: {name: platform-quota}\nspec: {hard: {pods: "1000"}}\n' \
     | unit quota "raise its quota" "ResourceQuota is not permitted in project"
   cat <<YAML | unit application "choose another project with an Application" "Application is not permitted in project"
@@ -262,9 +265,11 @@ YAML
 }
 
 # document <tenant> <prefix> <name of a namespace>... : the tenant document, in the folder with the dummy tenants.
-# With NO_DATA=1 without its data grants.
+# With NO_DATA=1 without its data grants, and with only one of its secrets.
 document() {
-  local tenant="$1" prefix="$2" name; shift 2
+  local tenant="$1" prefix="$2" name secrets; shift 2
+  secrets="{name: api, namespaces: [${prefix}ok]}" # the same name for both tenants
+  [[ "$tenant" != "$A" ]] || secrets="$([[ -n "${NO_DATA:-}" ]] || echo "$secrets, {name: later, namespaces: [${prefix}ok]}, "){name: more, namespaces: [${prefix}no-access]}"
   mkdir -p "$WORK/with/$tenant"
   cat <<YAML >"$WORK/with/$tenant/tenant.yaml"
 apiVersion: config.autonomous.karchistrate.dev/v1alpha1
@@ -283,6 +288,7 @@ spec:
       roles: [{name: $tenant-reader, description: A dummy of scripts/staging/tenancy-test.sh}]
       groups: [{name: $tenant-readers, roles: [$tenant-reader]}]
       clientSecrets: [{name: sso, namespaces: [${prefix}ok]}] # the same name for both tenants
+    secrets: [$secrets]
     kafka: {prefixes: [${prefix%-}.], users: [$prefix], operations: [Read, Write, Create, Describe]}
 $([[ -n "${NO_DATA:-}" ]] || cat <<DATA
     buckets: [{name: ${prefix}files, readWrite: [${prefix}ok/data]}]
@@ -587,6 +593,68 @@ realm_names() { # the dummy tenants' roles and groups in the realm, straight fro
       $k get groups $c -r platform -q search=tenancy-test- --fields name --format csv --noquotes | sed "s/^/group /"
       rm -f /tmp/kcadm-tenancy-test.config' 2>/dev/null || echo "x can-not-ask-Keycloak"; } | sort | paste -sd' ' -
 }
+# What the grant `secrets` copies (docs/adr/0018). No value is printed, or in an argument.
+secret_value() { # <tenant> <name>: a new value, as the operator writes one
+  local _
+  for _ in $(seq 1 60); do ! kubectl get namespace "tenant-$1-vault" >/dev/null 2>&1 || break; sleep 2; done
+  kubectl -n "tenant-$1-vault" delete secret "$2" --ignore-not-found >/dev/null
+  openssl rand -hex 24 | kubectl -n "tenant-$1-vault" create secret generic "$2" --from-file=token=/dev/stdin >/dev/null
+}
+secret_now() { # <tenant> <name> <namespace>: External Secrets looks now, not at its next turn
+  kubectl -n "$3" annotate --overwrite externalsecrets.external-secrets.io "$1-$2" "force-sync=$(date +%s%N)" >/dev/null
+}
+secret_hash() { kubectl -n "$1" get secret "$2" --ignore-not-found -o json | jq -r '.data.token // ""' | sha256sum; } # <namespace> <name>
+# Every Secret of the cluster that has the value of the vault's has to be one of these, and each of these has to have it.
+secret_is() { # <what> <tenant> <name> [<namespace with a copy>]
+  local expected got deadline=$((SECONDS + 330)) start=$SECONDS # External Secrets looks every five minutes
+  expected="$(printf '%s\n' "tenant-$2-vault/$3" ${4:+"$4/$2-$3"} | sort | paste -sd' ' -)"
+  while true; do
+    got="$(kubectl get secrets -A -o json | jq -r --arg vault "tenant-$2-vault" --arg name "$3" '
+      (.items[] | select(.metadata.namespace == $vault and .metadata.name == $name) | .data.token) as $value
+      | .items[] | select(any(.data // {} | .[]; . == $value)) | "\(.metadata.namespace)/\(.metadata.name)"' | sort | paste -sd' ' -)"
+    if [[ "$got" == "$expected" ]]; then ok "$1: $got$( ((SECONDS - start < 10)) || echo " (after $((SECONDS - start)) s)")"; return; fi
+    ((SECONDS < deadline)) || { bad "$1: ${got:-nowhere}, not $expected"; return; }
+    sleep 3
+  done
+}
+secret_checks() {
+  local account="system:serviceaccount:${PA}ok:platform-secrets" deployer="system:serviceaccount:tenant-$A:deployer" before
+  echo "--- its secrets"
+  [[ -n "$SECRETS" ]] || { echo "  skipped: External Secrets isn't deployed"; return; }
+  secret_is "a secret is where the document says, and nowhere else" "$A" api "${PA}ok"
+  secret_is "another one is in the other namespace" "$A" more "${PA}no-access"
+  secret_is "the other tenant has its own under the same name" "$B" api "${PB}ok"
+  may yes "control: the account that copies it reads it" get secrets/api -n "tenant-$A-vault" --as "$account"
+  may no "it reads the secret of another namespace" get secrets/more -n "tenant-$A-vault" --as "$account"
+  may no "it reads the one of the other tenant" get secrets/api -n "tenant-$B-vault" --as "$account"
+  may no "it lists the vault" list secrets -n "tenant-$A-vault" --as "$account"
+  may no "the tenant's account reads the vault" get secrets/api -n "tenant-$A-vault" --as "$deployer"
+  may no "it writes into the vault" create secrets -n "tenant-$A-vault" --as "$deployer"
+  may no "it writes an ExternalSecret" create externalsecrets.external-secrets.io -n "${PA}ok" --as "$deployer"
+  may no "it writes a SecretStore" create secretstores.external-secrets.io -n "${PA}ok" --as "$deployer"
+  [[ "$ACTION" == run ]] || return 0
+  # One has no value yet. Nothing waited for it: unit_checks saw all the units.
+  if grep -q "$A: the secret later has no value yet" "$WORK/deploy.log"; then ok "deploy-argo-cd.sh names the secret that has no value"; else bad "deploy-argo-cd.sh doesn't say that the secret later has no value"; fi
+  secret_value "$A" later; secret_now "$A" later "${PA}ok"
+  secret_is "with its value it is there" "$A" later "${PA}ok"
+  before="$(secret_hash "tenant-$A-vault" api)"
+  kubectl -n "tenant-$A-vault" delete secret api >/dev/null
+  "$REPO_ROOT/scripts/bootstrap/local-vaults.sh" restore kind "tenant-$A-vault" >"$WORK/restore.log" 2>&1 || true
+  if [[ "$(secret_hash "tenant-$A-vault" api)" == "$before" ]]; then ok "local-vaults.sh brings a lost one back"; else bad "local-vaults.sh: $(tail -2 "$WORK/restore.log")"; fi
+  secret_value "$A" api; secret_now "$A" api "${PA}ok"
+  secret_is "a new value replaces the old one" "$A" api "${PA}ok"
+  if [[ "$(secret_hash "${PA}ok" "$A-api")" != "$before" ]]; then ok "and that one is gone"; else bad "the copy still has the old value"; fi
+}
+secret_gone_checks() {
+  [[ -n "$SECRETS" ]] || return 0
+  secret_is "out of the document, a secret is only in the vault" "$A" api
+  secret_is "the other one of this namespace, too" "$A" later
+  if [[ -z "$(kubectl -n "${PA}ok" get externalsecrets.external-secrets.io,secretstores.external-secrets.io,serviceaccounts -o name | grep -E "/(platform-secrets|$A-api|$A-later)$")" ]]; then ok "and what copied it is gone"; else bad "what copied it is still in ${PA}ok"; fi
+  may no "its account reads the vault no more" get secrets/api -n "tenant-$A-vault" --as "system:serviceaccount:${PA}ok:platform-secrets"
+  secret_is "the one that is still in the document stays" "$A" more "${PA}no-access"
+  secret_is "and the other tenant's" "$B" api "${PB}ok"
+  if grep -q "$A: the secret api is in tenant-$A-vault, but not in its document" "$WORK/deploy.log"; then ok "deploy-argo-cd.sh names what nobody gets any more"; else bad "deploy-argo-cd.sh doesn't say that nobody gets the secret api"; fi
+}
 # A program of a tenant with all its data grants: SQL user, token for OpenSearch, client in Keycloak. The access to buckets is
 # put into it by the platform (environments/kind/rustfs/manifests/prereq/web-identity.yaml).
 data_pod() { # <tenant> <prefix>
@@ -710,13 +778,15 @@ repo_error() { # waits until the ApplicationSet of A can't read its repo, and pr
 }
 data_gone_checks() {
   local own other service got deadline
-  [[ ${#DATA[@]} -gt 0 ]] || return 0
-  echo "--- its data, out of its document"
+  [[ ${#DATA[@]} -gt 0 || -n "$SECRETS" ]] || return 0
+  echo "--- its data and secrets, out of its document"
   # While its repo can't be read, too: or a tenant could keep its data by breaking the repo.
   kubectl -n "$GIT_NS" exec git -- mv "/repos/$A.git" "/repos/$A.away"
   if [[ -n "$(repo_error)" ]]; then ok "meanwhile its repo can't be read"; else bad "the tenant's ApplicationSet doesn't notice that its repo is away"; fi
   NO_DATA=1 document "$A" "$PA" "${names[@]}" connect
-  deploy with "with the tenant $A without its data grants"
+  deploy with "with the tenant $A without its data grants, and with one secret"
+  secret_gone_checks
+  if [[ ${#DATA[@]} -eq 0 ]]; then push; refresh; return; fi
   data_jobs_done "$A"
   deadline=$((SECONDS + 180)) # Argo CD and the operator of OpenSearch need a moment
   while true; do
@@ -913,7 +983,8 @@ down() {
     [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get configmaps,externalsecrets.external-secrets.io,passwords.generators.external-secrets.io -l "$LABEL in ($A,$B)" -o name
     [[ -z "$KEYCLOAK" ]] || realm_names
     kubectl get validatingadmissionpolicies,validatingadmissionpolicybindings -l "$LABEL in ($A,$B)" -o name
-    [[ -z "$KAFKA" ]] || kubectl -n kafka get kafkatopics.kafka.strimzi.io "${PA%-}.ok" --ignore-not-found -o name; } | paste -sd' ' -)"
+    [[ -z "$KAFKA" ]] || kubectl -n kafka get kafkatopics.kafka.strimzi.io "${PA%-}.ok" --ignore-not-found -o name
+    find "${LOCAL_VAULTS_DIR:-$REPO_ROOT/local_mount/local-vaults}" -name "tenant-tenancy-test-*" 2>/dev/null; } | paste -sd' ' -)"
   if [[ -z "$left" ]]; then ok "clean-tenant.sh left nothing of the two tenants"; else bad "still there: $left"; fi
 }
 
@@ -922,6 +993,7 @@ checks() {
   unit_checks
   other_checks
   keycloak_checks
+  secret_checks
   data_checks
   [[ "$ACTION" != run ]] || data_gone_checks
   database_checks
@@ -936,6 +1008,7 @@ clean_checks() {
   refuses "a tenant that still has a document" "still has a document" tenant "$A"
   refuses "a namespace that is still in the document" "still in the document" namespace "${PA}ok"
   refuses "the namespace of the account" "goes last" namespace "tenant-$A"
+  [[ -z "$SECRETS" ]] || refuses "the vault of its secrets" "still in the document" namespace "tenant-$A-vault"
   refuses "a namespace that isn't a tenant's" "isn't a namespace of a tenant" namespace "$GIT_NS" # if it fails, only this one is gone
 }
 refuses() { # <what> <message> <arguments>...
@@ -961,10 +1034,12 @@ case "$ACTION" in
     refresh
     for _ in $(seq 1 60); do ! grep -q "^successfully synced" <<<"$(says "$A-ok")" || break; sleep 3; done
     kubectl -n "${PA}ok" rollout status deployment/ok --timeout=60s >/dev/null || true
+    if [[ -n "$SECRETS" ]]; then secret_value "$A" api; secret_value "$A" more; fi
     before="$(fingerprint)"
     document "$B" "$PB" ok
     deploy with "with the tenant $B, while $A runs"
     refresh
+    [[ -z "$SECRETS" ]] || secret_value "$B" api
     echo "--- a second tenant"
     for _ in $(seq 1 60); do ! grep -q "^successfully synced" <<<"$(says "$B-ok")" || break; sleep 3; done
     if grep -q "^successfully synced" <<<"$(says "$B-ok")"; then ok "its unit is there"; else bad "its unit: $(says "$B-ok")"; fi

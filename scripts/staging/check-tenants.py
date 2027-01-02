@@ -221,6 +221,23 @@ def data(grants, own, names):
             yield f"grafana.roles: {role} is in none of keycloak.groups, so nobody would get in"
 
 
+def secrets(tenant, grants, names):
+    """Whose the secrets from outside are, and that no two of the platform's copies have the same name (docs/adr/0018)."""
+    own = [secret["name"] for secret in grants.get("secrets", [])]
+    for name in twice(own):
+        yield f"secrets: {name} is there twice"
+    for secret in grants.get("secrets", []):
+        for namespace in secret["namespaces"]:
+            if namespace not in names:
+                yield f"secrets: {secret['name']} is for {namespace}, which isn't a namespace of the tenant"
+    # Each copy is <tenant>-<name>: in the tenant's namespaces, and those of clientSecrets also in `keycloak`.
+    others = {secret["name"]: "keycloak.clientSecrets" for secret in grants.get("keycloak", {}).get("clientSecrets", [])}
+    others |= {f"clickhouse-{identity.split('/')[1]}": "an SQL user of clickhouse.databases"
+               for database in grants.get("clickhouse", {}).get("databases", []) for identity in identities(database)}
+    for name in sorted(set(own) & set(others)):
+        yield f"secrets: {name} would be the Secret {tenant}-{name}, which {others[name]} has already. Give it another name"
+
+
 def rules(document, others, platform):
     grants = document["spec"]["grants"]
     own = grants["namespaces"]["prefixes"]
@@ -261,6 +278,11 @@ def rules(document, others, platform):
         yield f"keycloak.realmRoles: {role} is the role of one client, with which only that one signs in to Polaris"
     yield from keycloak(tenant, grants.get("keycloak", {}), names, platform)
     yield from data(grants, own, names)
+    yield from secrets(tenant, grants, names)
+    # The vault of a tenant on kind is tenant-<name>-vault. No tenant can be called <name>-vault, because their names would overlap.
+    vaults = {f"tenant-{other['metadata']['name']}-vault" for other in [document, *others] if "secrets" in other["spec"]["grants"]}
+    for name in sorted(vaults & set(names)):
+        yield f"namespace {name} is the vault with the secrets of a tenant, where no tenant may be"
     for bucket in grants.get("buckets", []):
         if not bucket["name"].startswith(tuple(own)):
             yield f"bucket {bucket['name']} doesn't begin with a prefix of the tenant ({', '.join(own)})"

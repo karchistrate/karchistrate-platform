@@ -67,6 +67,8 @@ spec:
           read: [wl-platform-mcp/mcp]
     grafana:                        # its own organization, which shows wl_ledger and wl-lake
       roles: [wl-ledger-reader]
+    secrets:                        # from outside. The operator writes the value, the platform makes the Secret workloads-github
+      - {name: github, namespaces: [wl-platform-mcp]}
     egress:
       origins: ["https://api.github.com"]
     gateway:

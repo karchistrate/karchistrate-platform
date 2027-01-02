@@ -127,9 +127,9 @@ class Test:
         text = run("helm", "template", release, f"{ROOT}/{chart}", "-f", values).stdout
         return {(item["kind"], item["metadata"]["name"]): item for item in documents(text)}
 
-    def applications(self, *tenants):
+    def applications(self, *tenants, settings=None):
         """What the root Application has for the products: {name of the Application: its Helm values}"""
-        settings = self.write(f"root-{time.monotonic_ns()}.json", json.dumps({"global": {"settings": {"domain": DOMAIN, "registry": REGISTRY}},
+        settings = self.write(f"root-{time.monotonic_ns()}.json", json.dumps({"global": {"settings": {"domain": DOMAIN, "registry": REGISTRY, **(settings or {})}},
                               "applicationSets": {"products": ["clickhouse", "monitoring", "opensearch", "polaris"], "tenants": tenants}}))
         env = {key: value for key, value in os.environ.items() if key != "SETTINGS_FILE"}
         sets = documents(run(f"{ROOT}/scripts/staging/render-apps.sh", "sets", "kind", settings, env=env).stdout)
@@ -552,9 +552,9 @@ def clickhouse_server(test, tls):
                       "-v", f"{test.folder}/clickhouse/config.yaml:/etc/clickhouse-server/config.d/platform.yaml:ro", "-v", f"{test.folder}/clickhouse/users.yaml:/etc/clickhouse-server/users.d/platform.yaml:ro",
                       "-v", f"{tls}:/tls:ro", alias=[SQL_HOST], port=8443)
 
-    def sql(user, password, statement):
-        """(whether it worked, its answer)"""
-        status, text = http("POST", f"https://127.0.0.1:{port}/?wait_end_of_query=1&distributed_ddl_output_mode=throw&max_execution_time=20", {"X-ClickHouse-User": user, "X-ClickHouse-Key": password, "Content-Type": "text/plain"},
+    def sql(user, password, statement, role=""):
+        """(whether it worked, its answer). With a role, as after SET ROLE."""
+        status, text = http("POST", f"https://127.0.0.1:{port}/?wait_end_of_query=1&distributed_ddl_output_mode=throw&max_execution_time=20{role and f'&role={role}'}", {"X-ClickHouse-User": user, "X-ClickHouse-Key": password, "Content-Type": "text/plain"},
                             raw=statement.encode(), ca=f"{tls}/ca.crt", timeout=40)
         return status == 200, text.strip()
     until("ClickHouse", lambda: sql("platform_admin", admin, "SELECT 1")[0])
@@ -695,6 +695,57 @@ def clickhouse(test):
     left = admin("SELECT name FROM system.databases SETTINGS show_data_lake_catalogs_in_system_tables = 1")[1] + admin("SELECT name FROM system.users")[1] + admin("SELECT name FROM system.roles")[1] + admin("SELECT name FROM system.quotas")[1]
     test.check("delete leaves nothing of it", "tt_a" not in left and "test_a" not in left, (left, said))
     test.check("and everything of the others", "tt_b_ledger" in left and "tt_b_lake" in left and "platform_smoke" in left and other("SELECT count() FROM tt_b_ledger.t") == (True, "0"), left)
+    personal_users(test, sql, admin, access)
+
+
+def personal_users(test, sql, admin, access):
+    """products/clickhouse/people: the SQL users of people, from the settings of the installation."""
+    values = test.applications(settings={"clickhouse": {"people": [{"name": "ann", "admin": True}, {"name": "bob"}]}})["kind-clickhouse-people"]
+
+    def job(*people, expected=0):
+        chart = "infrastructure/products/clickhouse/people"
+        return test.run_job(test.template("clickhouse-people", chart, test.write("people.json", json.dumps({**values, "people": people}))), "clickhouse-people", expected=expected)
+    passwords(test, ann="password-of-ann", bob="password-of-bob")
+    test.secrets.update({"people/ann": "password-of-ann", "people/bob": "password-of-bob"})  # so that no job shows them
+    ann, bob = (lambda text, who=who, **more: sql(who, f"password-of-{who}", text, **more) for who in ("ann", "bob"))
+    there = lambda: admin("SELECT name FROM system.users WHERE name IN ('ann', 'bob', 'carl') ORDER BY name")[1].split()
+    test.check("without people in the settings, the job has nothing to do", job() == "done: 0 people" and there() == [])
+    said = job(*values["people"])
+    got = [ann("SELECT currentUser()"), bob("SELECT currentUser()"), ann("SELECT arrayStringConcat(currentRoles())"), bob("SELECT count() FROM platform_smoke.x")]
+    test.check("people of the settings sign in, as readers", got == [(True, "ann"), (True, "bob"), (True, "clickhouse_reader"), (True, "0")], (got, said))
+    got = [who(text) for who in (ann, bob) for text in ("INSERT INTO platform_smoke.x VALUES (1)", "CREATE TABLE platform_smoke.p (x UInt64) ORDER BY x", "SELECT * FROM system.query_log", "CREATE USER x", "SELECT * FROM tt_b_ledger.t")]
+    test.check("and change nothing, and see no tenant", all(map(refused, got)), [answer for answer in got if not refused(answer)])
+    got = [ann(text, role="clickhouse_admin") for text in ("CREATE TABLE platform_smoke.p (x UInt64) ORDER BY x", "INSERT INTO platform_smoke.p VALUES (1)")]
+    test.check("who is an admin may switch to it", all(good for good, _ in got), got)
+    test.check("the other one may not", refused(bob("SELECT 1", role="clickhouse_admin"), 512), bob("SELECT 1", role="clickhouse_admin"))
+    test.check("and the admin makes no users", refused(ann("CREATE USER x", role="clickhouse_admin")) and refused(ann("GRANT clickhouse_admin TO bob", role="clickhouse_admin")))
+    said = access()
+    test.check("the platform's access job leaves people alone", "0 unmanaged users or roles" in said and ann("SELECT 1", role="clickhouse_admin")[0], said[-400:])
+
+    passwords(test, bob="new-password-of-bob")
+    job({"name": "ann"}, {"name": "bob", "admin": True})
+    test.check("admin moves from one to the other", refused(ann("SELECT 1", role="clickhouse_admin"), 512) and sql("bob", "new-password-of-bob", "SELECT 1", role="clickhouse_admin")[0])
+    test.check("a new password: the old one is worth nothing", refused(bob("SELECT 1"), 516), bob("SELECT 1"))
+    said = job({"name": "bob", "admin": True})
+    test.check("out of the settings: the user is gone", refused(ann("SELECT 1"), 516) and there() == ["bob"] and "- ann" in said, said)
+    sql("bob", "new-password-of-bob", "CREATE VIEW platform_smoke.as_bob DEFINER = CURRENT_USER SQL SECURITY DEFINER AS SELECT 1", role="clickhouse_admin")
+    said = job({"name": "ann"})
+    test.check("also with a view that runs with its rights, and the job names it", refused(sql("bob", "new-password-of-bob", "SELECT 1"), 516, 195) and "platform_smoke.as_bob" in said
+               and admin("SHOW GRANTS FOR bob")[1] == "GRANT platform_people TO bob" and ann("SELECT 1")[0], (said, sql("bob", "new-password-of-bob", "SELECT 1"), admin("SHOW GRANTS FOR bob")))
+    admin("DROP VIEW platform_smoke.as_bob")
+    job({"name": "ann"})
+    test.check("without the view, the next run drops it", there() == ["ann"], there())
+
+    admin("CREATE USER carl IDENTIFIED WITH sha256_password BY 'password-of-carl'")
+    passwords(test, carl="another", platform_smoke="another")
+    said = job({"name": "bob"}, {"name": "carl"}, expected=1)
+    test.check("somebody else's user with that name is refused, and stays as it is", "there is an SQL user carl already" in said and sql("carl", "password-of-carl", "SELECT 1")[0], said)
+    test.check("everybody else is done all the same: who left is gone, who came is there", there() == ["bob", "carl"] and sql("bob", "new-password-of-bob", "SELECT 1")[0], (said, there()))
+    said = job({"name": "platform_smoke"}, expected=1)
+    test.check("one of the platform is refused, too", "there is an SQL user platform_smoke already" in said and sql("platform_smoke", "password-of-platform-smoke", "SELECT 1")[0], said)
+    admin("DROP USER carl")
+    said = job()
+    test.check("without people again, nobody is left", there() == [] and "done: 0 people" in said, said)
 
 
 # --- grafana ----------------------------------------------------------------------

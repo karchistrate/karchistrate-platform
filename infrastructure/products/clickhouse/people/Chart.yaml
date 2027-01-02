@@ -1,0 +1,11 @@
+# The people who use ClickHouse with DBeaver or clickhouse-client: one SQL user each. Our own chart: edit it here.
+#
+# Who they are is a setting of the installation, never a file of this repo (docs/adr/0018):
+#   global: {settings: {clickhouse: {people: [{name: ann, admin: true}, {name: bob}]}}}
+# The root Application puts that list into `people` (environments/templates/_sources.tpl). Use it, read a password and
+# change one: platforms/clickhouse/README.md §14.
+apiVersion: v2
+name: people
+description: Personal SQL users of ClickHouse, from the settings of the installation.
+type: application
+version: 0.1.0
