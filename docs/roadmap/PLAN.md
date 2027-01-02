@@ -2934,7 +2934,7 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * Docs: TENANTS.md (restore, switch, and what a rebuilt cluster means) and OPERATORS-MANUAL.md.
 * *Done when:* a tenant DB can be backed up, PITR-restored into a new generation, and switched over through pull requests, with no laptop script; the drill has run on its schedule; and with Argo CD, a rebuilt cluster shows
   that the database isn't the old one.
-* *Result:* built and tested on throwaway kind clusters, see [handoffs/1.5b.md](handoffs/1.5b.md) and "As built" in [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md). Contract `v1alpha1.5`. The verify session on the Mac is next.
+* *Result:* done, and verified on the Mac with all products (2027-01-02): see [handoffs/1.5b.md](handoffs/1.5b.md) and "As built" in [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md). Contract `v1alpha1.5`. Not on EKS (D.6).
 
 **1.6 Golden-path charts v1** · L · E (R for review) · deps: 1.0b, 1.2–1.5, E.1–E.4
 * The charts take domains and names from the central settings (1.0b) from the start.

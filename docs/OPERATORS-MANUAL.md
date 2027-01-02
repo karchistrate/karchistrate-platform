@@ -349,6 +349,9 @@ The platform's own databases on EKS have no backups yet, and neither have bucket
 ### When the alert comes
 Every hour the job `database-backups` in `cnpg-system` looks at all databases. If it fails, the alert is `KubeJobFailed`, and the log says what is wrong: `kubectl -n cnpg-system logs -l app.kubernetes.io/name=database-backups --tail=50`
 
+* **It comes 15 minutes after the job has failed. On kind nobody gets a message:** it is only in Alertmanager and Prometheus ([monitoring](../platforms/monitoring/README.md)).
+* **It ends within about a minute when the failed job is gone.** That happens by itself after 90 minutes. Or delete the job when the cause is fixed: `kubectl -n cnpg-system get jobs`, then `kubectl -n cnpg-system delete job <name>`.
+
 | What it says | What it is, and what to do |
 | --- | --- |
 | `has no backup` | nobody has set one up. Set it up, or write down why it needs none: the annotation `platform.karchistrate.dev/no-backup: "<reason>"` |
