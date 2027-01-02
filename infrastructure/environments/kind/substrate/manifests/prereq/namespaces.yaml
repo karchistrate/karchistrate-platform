@@ -41,7 +41,7 @@ metadata:
 # (substrate-values.yaml) render a Secret-reader Role here, so the namespace
 # must exist before the control plane syncs; without it the control-plane app
 # never syncs on a fresh cluster. Prune=false: the book lab owns its contents,
-# so dropping this entry (roadmap E.10) must never delete them.
+# so dropping this entry (roadmap E.11) must never delete them.
 apiVersion: v1
 kind: Namespace
 metadata:

@@ -1006,7 +1006,7 @@ Phases 2–7. Phases 0, E (up to E.8), K, C and R are done.
 E.9 comes after 1.7 because it needs the tenancy of 1.2–1.4.
 
 **Postponed, to be picked up at any time (owner, 2026-12-29):** **0.8c3** (what is left of going public) and **0.8d** (the web UIs
-from the phone). No step waits for them. The check by a friend in 0.8c3 is ready to run as soon as 1.2d is merged. E.10 is optional and also independent.
+from the phone). No step waits for them. The check by a friend in 0.8c3 is ready to run as soon as 1.2d is merged. E.11 is optional and also independent.
 
 **Critical path to "agentic SDLC MVP on kind":** 1.0 → 1.1–1.7 → 2 → 3.1–3.2 → 4.1–4.4 → 5.1–5.3 → 7.0–7.6. The estimate of
 2026-12-06 was **5–7 weeks** of focused sessions for the whole path, including Phases 0 and E. Phase E
@@ -1683,7 +1683,21 @@ client. The scheduled half needs a different security decision, because kagent c
 * *Done when:* every example still passes `deploy`/`verify`/`teardown`, with no admin-only steps beyond creating the
   namespace.
 
-**E.10 (optional) `10-raw-substrate-actor`: port the Substrate book's Repo Workbench** · M · E · deps: E.0
+**E.10 `10-opensearch-notes`: a program writes documents into OpenSearch, and an agent answers from them through MCP** · M · R · deps: E.9, 1.4c (owner, 2027-01-01)
+* **What it shows:** how a tenant gets its own data to an agent. No example uses OpenSearch yet. The platform's own agents (`opensearch-rag-agent`, `opensearch-obo-agent`) read only the platform's knowledge base `rag-*`; the suite for
+  them in E.9 is a test, and stays there.
+* **Writing:** a small program creates an index with the tenant's prefix and puts a few documents into it, with the token of its ServiceAccount and the grant `opensearch.readWrite`. No password. Start from `opensearch()` in
+  `scripts/staging/tenancy-test/data.py` (1.4c), which does exactly this for a dummy tenant.
+* **Reading:** an MCP server with one read-only search tool, and a kagent Agent that calls it through agentgateway with its own identity, as in `02-mcp-actor-jwt`.
+* **Two namespaces:** the program and the MCP server in one, the agent in the other. A namespace with agents gets no grants for data (ADR 0014, ADR 0017).
+* **To decide before the build: which MCP server.**
+  * ★ One of the example's own, whose ServiceAccount has only `opensearch.read`. It needs no new right in the platform
+  * The platform's `/mcp/actors/opensearch`. Today it lets in only agents of the namespace `kagent`, and OpenSearch gives them only `rag-*`. So the platform would need a new grant: which agent may read which index
+* `verify.sh`: one document has a random value that no model can guess. A throwaway user asks the agent for it, and the answer has the value and names the document. Refused are: writing with the MCP server's account, an agent of another
+  namespace at agentgateway, and the index for an account without the grant.
+* *Done when:* `deploy`/`verify`/`teardown` pass, and nothing is left over: the index, the agent's sessions and the user are gone too.
+
+**E.11 (optional) `12-raw-substrate-actor`: port the Substrate book's Repo Workbench** · M · E · deps: E.0 · was E.10 until 2027-01-01; the folder 11 is `11-kafka-markets`
 * Bring the `substrate-book-src` workbench (ActorTemplate, WorkerPool, credential-brokering source-control service)
   under the examples harness with Argo CD.
 * It shows Substrate *without* kagent: actors you create directly, suspend/resume, durable files. Its existing
@@ -1692,7 +1706,7 @@ client. The scheduled half needs a different security decision, because kagent c
 **E.0 extra (optional):** a `karchistrate-workloads/.devcontainer/` with the toolchains the examples need (Rust,
 kubectl, argocd, helm, yq, crane), so the repo builds on any machine or in Codespaces.
 
-E.1–E.4 were the **minimum** before Phase 1; E.0–E.8 are done. E.9 comes after 1.7, because it needs the tenancy of 1.2–1.4. E.10 is optional, at any time.
+E.1–E.4 were the **minimum** before Phase 1; E.0–E.8 are done. E.9 comes after 1.7, because it needs the tenancy of 1.2–1.4, and E.10 after E.9. E.11 is optional, at any time.
 
 ### Phase R: rename to Karchistrate (detour, added 2026-12-26)
 **Goal:** the name "Archistrate" becomes **Karchistrate** everywhere: GitHub, images, domains, cluster, code and docs. The
@@ -1780,7 +1794,7 @@ workloads commits use the owner's noreply address (checked 2026-12-26). To keep 
 * Verify `karchistrate.dev` for the organization (a TXT record), then set it as the organization's website and both repos'.
 * *Done when:* `curl -sI` on `.com` and `.io`, with and without `www`, shows a 301 to `.dev` with the path kept.
 
-**R.3 Rename in Git, both repos** · L · R (build session) · deps: R.1, E.8 (and E.10, if it's done at all), 0.9b–0.9d (owner's order)
+**R.3 Rename in Git, both repos** · L · R (build session) · deps: R.1, E.8 (and E.11, if it's done at all), 0.9b–0.9d (owner's order)
 * *Context pack:* this phase, [0.3a](handoffs/0.3a.md) and [0.8b2](handoffs/0.8b2.md) handoffs, [identifier-inventory.md](identifier-inventory.md).
 * *Size (2026-12-26):* platform 585 files / 2,422 lines, workloads 156 files / 395 lines. Most of it is mechanical.
 * **Rewrite with a guard**, because `karchistrate` contains `archistrate` and a second pass would write `kkarchistrate`:
@@ -3614,6 +3628,7 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | E.7b | done (2026-12-24) | branches `se3/E.7b-scheduled-agent` in both repos (build and verify sessions). Owner decision: an Argo Events calendar (Mondays 06:00 UTC) in front of the `waker`, not kagent's `ScheduledRunService` (ADR 0008 decision 6): same identity, route and rate limit, in Git, no new grant. One slot is one run. Mac: deploy 22 s → verify **23/23** (E.7a's 19 and 4 new; two ticks of one slot gave one kagent session; the real model answered) → teardown 46 s, zero leftovers, idempotent; Ctrl-C during verify deletes `schedule-now`, and Argo CD leaves it alone. No fixes, no `helm upgrade`, no platform app touched. Not proven: a real Monday tick. See [handoffs/E.7b.md](handoffs/E.7b.md). |
 | E.8 | done (2026-12-24) | branches `se3/E.8-approval-gate` in both repos (build and verify sessions). Platform (kind only): [ADR 0011](../adr/0011-approval-gates-for-application-workflows.md), agent namespace `ex-08-approval-gate`, gate namespace `ex-08-approval-gate-workflows` with an approver account, two admission policies and a quota (`kind-argo-workflows-approval-gates`), `WorkflowTemplate` in the `examples` whitelist (`helm upgrade argocd`, revision 11). Workloads: `examples/08-approval-gate`, one Rust binary (MCP tool, notify, publish) and ntfy. Mac: deploy 46 s → verify **52/52** with the full 30 minutes (nothing is published without a person; the agent and the tool server can't approve, change or forge a request; the same request publishes once) → the owner's approval in a browser → teardown 60 s, zero leftovers, idempotent; `02-mcp-actor-jwt` still 20/20, `spark-platform-smoke` succeeded. One fix: the route syncs after its policy. Merged as #187 + archistrate/archistrate-workloads#26. Then, on `se3/E.8-approval-form`: the approval form asks `approve-or-reject` and starts with `choose`, because the owner overlooked the preselected `reject` twice (`verify.sh` **53/53**). See [handoffs/E.8.md](handoffs/E.8.md). |
 | E.9 | not started | after 1.7; needs the tenancy of 1.2–1.4 |
+| E.10 | not started | after E.9; `10-opensearch-notes`, added by the owner on 2027-01-01. The optional step that had this number is E.11 |
 | R.0 | done (2026-12-26) | organization `karchistrate`, the empty organization `archistrate` holds the old name, repos renamed, old SSH and HTTPS URLs redirect, rulesets and secrets kept, 163/163 Synced/Healthy; mirrors in `~/backups/karchistrate-pre-rename-2026-12-26/`. Display name and organization profile updated; the owner did the trademark search |
 | R.1 | done (2026-12-26) | #9 and karchistrate/karchistrate-workloads#33 merged after a backup of all 6 databases; Argo CD's own image through the bootstrap `helm upgrade` (revision 13). About 5 minutes to 163/163 Synced/Healthy; only finished Jobs still name the old registry. `cnpg-backups.sh backup` timed out on the idle `kagent-db`: `select pg_switch_wal()` archived its end WAL. Do the same in R.4 |
 | R.2 | done (2026-12-26) | `.com` and `.io`, with and without `www`: 301 to `https://karchistrate.dev`, path and query kept. `karchistrate.dev` and `www`: 302 to the GitHub organization until there is a website. Domain verified on GitHub and set as the website of the organization and both repos. The API token's new zone moved to R.4 |
