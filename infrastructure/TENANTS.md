@@ -49,7 +49,7 @@ apiVersion: v2
 name: lake
 version: 0.0.0
 dependencies:
-  - {name: platform-db, version: 0.1.0, repository: "oci://ghcr.io/karchistrate/charts"}
+  - {name: platform-db, version: 0.1.1, repository: "oci://ghcr.io/karchistrate/charts"}
 ```
 
 ```yaml
