@@ -190,6 +190,9 @@ def main(with_policies):
         sys.stdout, refused = out, len(BAD) > len(before)
         BAD[:] = before
         check(refused, "the control, a program with the account of a database, isn't let through")
+        print("--- what lets the gateway read Keycloak's keys, for route.callers: jwt")
+        for count in (0, 1, 16, 17, 40):
+            check(*keys(folder, count))
         if with_policies:
             print("--- the policies of the tenant")
             crds = policies.crds(folder)
@@ -201,6 +204,20 @@ def main(with_policies):
                 check(not refused and checked, f"{what}: {len(objects)} objects, {len(checked)} checked by a policy", "; ".join(refused) or "no policy looked at it")
     print(f"\n{len(BAD)} failed" if BAD else "\nAll ok")
     return bool(BAD)
+
+
+def keys(folder, count):
+    """A ReferenceGrant takes 1 to 16 namespaces, and a tenant may have any number. The one with agents needs none."""
+    tenant = yaml(None, f"{policies.CASES}/tenants/acme/tenant.yaml")[0]
+    expected = [f"acme-{number}" for number in range(count)]
+    tenant["spec"]["grants"]["namespaces"]["names"] = [{"name": "acme-bot", "runs": ["agents"]}, *({"name": name} for name in expected)]
+    tenant["spec"]["grants"] = {key: tenant["spec"]["grants"][key] for key in ("autonomy", "gateway", "namespaces")}
+    with open(f"{folder}/keys.json", "w", encoding="utf-8") as file:
+        json.dump({**policies.VALUES, "part": "delivery", "tenant": tenant, "products": ["keycloak"]}, file)
+    grants = [item for item in yaml(run("helm", "template", "x", f"{policies.CHARTS}/platform-tenant", "-f", f"{folder}/keys.json").stdout) if item["kind"] == "ReferenceGrant"]
+    found = [[item["namespace"] for item in grant["spec"]["from"]] for grant in grants]
+    good = sum(found, []) == expected and all(1 <= len(names) <= 16 for names in found) and len({grant["metadata"]["name"] for grant in grants}) == len(grants)
+    return good, f"{count} namespaces: {len(grants)} ReferenceGrants", str(found)
 
 
 def cases(chart):

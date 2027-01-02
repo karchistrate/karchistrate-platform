@@ -16,25 +16,29 @@ A tenant can't write any of this: in the namespace keycloak it may only write Ke
 {{- define "tenant.keycloak" }}
 {{- $tenant := .Values.tenant.metadata.name }}
 {{- if and (has "keycloak" .Values.products) (.Values.tenant.spec.grants.gateway | default dict).hostnames }}
+{{- $from := list }}
+{{- range .Values.tenant.spec.grants.namespaces.names }}
+{{- if not (or .gate (has "agents" (.runs | default list))) }}{{ $from = append $from .name }}{{ end }}
+{{- end }}
+{{- range $i, $names := chunk 16 $from }}{{- /* a ReferenceGrant takes 16, and not none */}}
 # The gateway checks Keycloak's tokens at the tenant's routes, and gets the keys from the Service in the cluster. Without this it answers every
 # request there with 500. Only for the keys: no route of the tenant can lead here.
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
 metadata:
-  name: tenant-{{ $tenant }}-jwks
+  name: tenant-{{ $tenant }}-jwks{{ if $i }}-{{ add1 $i }}{{ end }}
   namespace: keycloak
   labels:
-    {{- include "tenant.labels" . | nindent 4 }}
+    {{- include "tenant.labels" $ | nindent 4 }}
 spec:
   from:
-    {{- range .Values.tenant.spec.grants.namespaces.names }}
-    {{- if not (or .gate (has "agents" (.runs | default list))) }}
-    - {group: gateway.kgateway.dev, kind: GatewayExtension, namespace: {{ .name }}}
-    {{- end }}
+    {{- range $names }}
+    - {group: gateway.kgateway.dev, kind: GatewayExtension, namespace: {{ . }}}
     {{- end }}
   to:
     - {group: "", kind: Service, name: keycloak-service}
 ---
+{{- end }}
 {{- end }}
 {{- $grant := .Values.tenant.spec.grants.keycloak | default dict }}
 {{- if has "keycloak" (include "tenant.shared" . | fromJsonArray) }}
