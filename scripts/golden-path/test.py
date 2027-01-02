@@ -151,6 +151,12 @@ def main(with_policies):
         rendered = policies.tenants(folder)
         project = next(item for item in rendered["acme"] if item["kind"] == "AppProject")
         kinds = {(kind["group"], kind["kind"]) for kind in project["spec"]["namespaceResourceWhitelist"]}
+        print("--- the tenant's namespaces")
+        # Without this ConfigMap, the gateway refuses every agent at a platform-mcp with 401.
+        without = [item["metadata"]["name"] for item in rendered["acme"] if item["kind"] == "Namespace" and item["metadata"]["name"] != "tenant-acme"
+                   and item["metadata"]["labels"]["pod-security.kubernetes.io/enforce"] != "privileged"  # that is one with agents
+                   and item["metadata"]["labels"].get("platform.karchistrate.dev/substrate-trust-bundle") != "true"]
+        check(not without, "each one without agents gets Substrate's CA (substrate-ca-bundle)", ", ".join(without))
         for chart, package in packages.items():
             print(f"--- {chart}")
             out = run("helm", "lint", "--strict", "--quiet", "-f", "-", package, stdin=json.dumps({**cases(chart)[0]["values"], "global": {"platform": PLATFORM}}), check=False)
