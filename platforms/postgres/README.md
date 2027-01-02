@@ -218,7 +218,7 @@ kubectl -n cnpg-system create job --from=cronjob/database-backups now   # don't 
 kubectl -n cnpg-system logs job/now
 ```
 
-A database that needs no backup says why, as `argo-postgres` does: the annotation
+A database that needs no backup says why, as `argo-workflows-db` does: the annotation
 `platform.karchistrate.dev/no-backup: "<reason>"`.
 
 ## Related docs
