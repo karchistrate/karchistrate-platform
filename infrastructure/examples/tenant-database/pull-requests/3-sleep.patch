@@ -1,13 +1,9 @@
 diff --git a/deploy/envs/kind/values.yaml b/deploy/envs/kind/values.yaml
-index 0d19fe6..ac028d4 100644
+index e490e80..50c0cad 100644
 --- a/deploy/envs/kind/values.yaml
 +++ b/deploy/envs/kind/values.yaml
-@@ -2,7 +2,7 @@ platform-db:
-   name: orders
-   generations:
+@@ -4,3 +4,3 @@ platform-db:
      - name: g1
 -      state: stopped
 +      state: asleep
      - name: g2 # restored from g1 to just before the mistake. g1 isn't touched
-       from: g1
-       targetTime: "2027-01-15 09:30:00+00" # at least five minutes ago. Without it: the newest state

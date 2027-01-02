@@ -1,16 +1,13 @@
 diff --git a/deploy/envs/kind/values.yaml b/deploy/envs/kind/values.yaml
-index 9a65cc6..0d19fe6 100644
+index 82af34b..e490e80 100644
 --- a/deploy/envs/kind/values.yaml
 +++ b/deploy/envs/kind/values.yaml
-@@ -2,9 +2,10 @@ platform-db:
-   name: orders
-   generations:
+@@ -4,2 +4,3 @@ platform-db:
      - name: g1
 +      state: stopped
      - name: g2 # restored from g1 to just before the mistake. g1 isn't touched
-       from: g1
-       targetTime: "2027-01-15 09:30:00+00" # at least five minutes ago. Without it: the newest state
+@@ -8,3 +9,3 @@ platform-db:
+       # The time is at least five minutes ago. Without it: the newest state
 -  inUse: g1
 +  inUse: g2
    drill:
-     query: SELECT count(*) || ' orders, the last one from ' || max(created) FROM orders HAVING count(*) > 0

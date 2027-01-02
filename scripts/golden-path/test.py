@@ -168,6 +168,12 @@ def main(with_policies):
             run("cp", "-R", f"{EXAMPLE}/deploy", work)
             for patch in patches:
                 run("git", "-C", work, "apply", f"{EXAMPLE}/pull-requests/{patch}.patch")
+                # Whoever uses them sets a real time. The next patch has to fit then, too.
+                values = f"{work}/deploy/envs/kind/values.yaml"
+                with open(values, encoding="utf-8") as file:
+                    text = file.read()
+                with open(values, "w", encoding="utf-8") as file:
+                    file.write(text.replace("2027-01-15 09:30:00+00", "2027-01-16 10:00:00+00"))
             unit = f"{work}/deploy/envs/kind"
             run("mkdir", f"{unit}/charts")
             run("cp", packages["platform-db"], f"{unit}/charts")
