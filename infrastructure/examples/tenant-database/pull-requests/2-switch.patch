@@ -1,0 +1,61 @@
+diff --git a/deploy/envs/kind/orders-drill.yaml b/deploy/envs/kind/orders-drill.yaml
+index f3673ea..9f531f9 100644
+--- a/deploy/envs/kind/orders-drill.yaml
++++ b/deploy/envs/kind/orders-drill.yaml
+@@ -78,7 +78,7 @@ spec:
+                     name: barman-cloud.cloudnative-pg.io
+                     parameters:
+                       barmanObjectName: orders
+-                      serverName: orders-g1
++                      serverName: orders-g2
+       - name: query
+         activeDeadlineSeconds: 600
+         archiveLocation: {archiveLogs: false}
+diff --git a/deploy/envs/kind/orders-g1.yaml b/deploy/envs/kind/orders-g1.yaml
+index 7778829..e301213 100644
+--- a/deploy/envs/kind/orders-g1.yaml
++++ b/deploy/envs/kind/orders-g1.yaml
+@@ -7,7 +7,8 @@ metadata:
+   labels: {app.kubernetes.io/name: orders}
+   annotations:
+     # The last wave, for which Argo CD doesn't wait. A database that fails, or one that is being restored, would hold up everything after it.
+-    argocd.argoproj.io/sync-wave: "3"
++    argocd.argoproj.io/sync-wave: "1" # then: this one stops, before the Service changes (wave 2)
++    cnpg.io/fencedInstances: '["*"]'
+ spec:
+   instances: 1
+   enablePDB: false # with one instance it would only block the node
+@@ -35,6 +36,7 @@ metadata:
+   labels: {app.kubernetes.io/name: orders}
+   annotations: {argocd.argoproj.io/sync-wave: "3"}
+ spec:
++  suspend: true
+   schedule: "0 0 3 * * *" # the first field is the second
+   immediate: true # without a first base backup, nothing of it can be restored
+   backupOwnerReference: cluster
+diff --git a/deploy/envs/kind/orders-g2.yaml b/deploy/envs/kind/orders-g2.yaml
+index 39ae1f0..ce3d6b8 100644
+--- a/deploy/envs/kind/orders-g2.yaml
++++ b/deploy/envs/kind/orders-g2.yaml
+@@ -5,7 +5,7 @@ metadata:
+   name: orders-g2
+   labels: {app.kubernetes.io/name: orders}
+   annotations:
+-    argocd.argoproj.io/sync-wave: "3"
++    argocd.argoproj.io/sync-wave: "0" # first: it has to run
+ spec:
+   instances: 1
+   enablePDB: false
+diff --git a/deploy/envs/kind/orders.yaml b/deploy/envs/kind/orders.yaml
+index b98ad42..d81e4c2 100644
+--- a/deploy/envs/kind/orders.yaml
++++ b/deploy/envs/kind/orders.yaml
+@@ -14,7 +14,7 @@ metadata:
+   labels: {app.kubernetes.io/name: orders}
+   annotations: {argocd.argoproj.io/sync-wave: "2"}
+ spec:
+-  selector: {cnpg.io/cluster: orders-g1, cnpg.io/instanceRole: primary}
++  selector: {cnpg.io/cluster: orders-g2, cnpg.io/instanceRole: primary}
+   ports: [{name: postgres, port: 5432, targetPort: 5432}]
+ ---
+ # Where its backups are. Each generation has the folder with its own name in it.

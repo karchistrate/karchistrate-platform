@@ -14,6 +14,7 @@ infrastructure/
                     #   (clickhouse-operator, jaeger, kagent, spark-kubernetes-operator, substrate)
   images/           # per-product image tracking (images.yaml) + Dockerfiles of platform-built images
   products/         # environment-agnostic raw manifests / kustomize bases (operators with no Helm chart, config Jobs)
+  examples/         # what a tenant copies into its own repo. Nothing deploys it
   environments/     # per-environment config + the static ApplicationSets
     kind/
     dev/

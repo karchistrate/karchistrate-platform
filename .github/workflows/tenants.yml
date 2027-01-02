@@ -6,7 +6,8 @@
 #   - live: the same cases on a kind cluster with only the CRDs, also changes and deletions
 #   - manifests: the policies refuse nothing that the platform deploys itself
 #   - grants: the jobs for a tenant's data, against the real products in containers (docs/adr/0017)
-# Locally: scripts/staging/check-tenants.py, scripts/staging/test-policies.py, scripts/staging/test-grants.py
+#   - health: when a tenant's database is Degraded, in the CLI of our Argo CD version (docs/adr/0016)
+# Locally: scripts/staging/check-tenants.py, test-policies.py, test-grants.py and test-health.py
 # ---------------------------------------------------------------------------
 name: tenants
 
@@ -99,3 +100,11 @@ jobs:
       - name: Install helm + yq
         run: *tools
       - run: scripts/staging/test-grants.py ${{ matrix.product }}
+
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install helm + yq
+        run: *tools
+      - run: scripts/staging/test-health.py

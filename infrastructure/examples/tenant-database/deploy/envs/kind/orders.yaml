@@ -1,0 +1,75 @@
+# What stays the same for the whole life of the database (docs/adr/0016). The generations are in files of their own.
+# Only the database runs with this account, because it can delete the backups: grant buckets.databases.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: orders
+  annotations: {argocd.argoproj.io/sync-wave: "-3"}
+---
+# The address for programs: orders.acme-orders.svc, and never orders-g1-rw. It selects the generation that is in use.
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders
+  labels: {app.kubernetes.io/name: orders}
+  annotations: {argocd.argoproj.io/sync-wave: "2"}
+spec:
+  selector: {cnpg.io/cluster: orders-g1, cnpg.io/instanceRole: primary}
+  ports: [{name: postgres, port: 5432, targetPort: 5432}]
+---
+# Where its backups are. Each generation has the folder with its own name in it.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: orders
+  labels: {app.kubernetes.io/name: orders}
+spec:
+  retentionPolicy: 7d
+  configuration:
+    destinationPath: s3://acme-orders-db/
+    endpointURL: https://rustfs-svc.rustfs.svc.cluster.local:9000
+    endpointCA: {name: platform-ca-bundle, key: ca.crt}
+    s3Credentials: {inheritFromIAMRole: true}
+    wal: {compression: gzip}
+    data: {compression: gzip}
+---
+# One certificate for all generations, with the name of the Service. CloudNativePG would make a new CA for each one, and a program that
+# checks the certificate (sslmode=verify-full) would refuse the next generation. Such a program mounts only ca.crt of the Secret orders-tls.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: orders-self
+  annotations: {argocd.argoproj.io/sync-wave: "-3"}
+spec: {selfSigned: {}}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: orders-ca
+  annotations: {argocd.argoproj.io/sync-wave: "-2"}
+spec:
+  isCA: true
+  commonName: orders-ca
+  secretName: orders-ca
+  duration: 87600h # ten years: programs have a copy of it
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Never}
+  issuerRef: {name: orders-self, kind: Issuer}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: orders-ca
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec: {ca: {secretName: orders-ca}}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: orders-tls
+spec:
+  secretName: orders-tls
+  dnsNames: [orders, orders.acme-orders, orders.acme-orders.svc, orders.acme-orders.svc.cluster.local]
+  usages: [server auth]
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  issuerRef: {name: orders-ca, kind: Issuer}
+  secretTemplate: {labels: {cnpg.io/reload: "true"}} # the database takes a new one without a restart

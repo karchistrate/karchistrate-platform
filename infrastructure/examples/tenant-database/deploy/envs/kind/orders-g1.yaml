@@ -1,0 +1,43 @@
+# The first generation. Its name is also its folder in the bucket, so a name is never used twice: not for a restored database, and
+# not after the cluster was made again.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: orders-g1
+  labels: {app.kubernetes.io/name: orders}
+  annotations:
+    # The last wave, for which Argo CD doesn't wait. A database that fails, or one that is being restored, would hold up everything after it.
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  instances: 1
+  enablePDB: false # with one instance it would only block the node
+  imageName: registry.example.com/platform/postgresql:18.4
+  serviceAccountName: orders
+  storage: {size: 1Gi}
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 512Mi}
+  certificates: {serverTLSSecret: orders-tls, serverCASecret: orders-tls}
+  bootstrap:
+    initdb:
+      database: orders
+      owner: orders
+      secret: {name: acme-orders-db} # username and password, from the grant `secrets`
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters: {barmanObjectName: orders}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: orders-g1
+  labels: {app.kubernetes.io/name: orders}
+  annotations: {argocd.argoproj.io/sync-wave: "3"}
+spec:
+  schedule: "0 0 3 * * *" # the first field is the second
+  immediate: true # without a first base backup, nothing of it can be restored
+  backupOwnerReference: cluster
+  cluster: {name: orders-g1}
+  method: plugin
+  pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}

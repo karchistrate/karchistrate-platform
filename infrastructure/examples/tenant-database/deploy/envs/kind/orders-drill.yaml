@@ -1,0 +1,112 @@
+# The restore drill: every Sunday, the newest backup into a database that archives nothing, a query, and its deletion. Only a database
+# with this label, which has to be a copy, may be deleted without the platform's owner (infrastructure/TENANTS.md).
+# The result: kubectl -n acme-orders get workflows -l platform.karchistrate.dev/restore-drill
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: orders-drill}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: orders-drill}
+rules:
+  - {apiGroups: [postgresql.cnpg.io], resources: [clusters], verbs: [create, get, list, watch, delete]}
+  - {apiGroups: [argoproj.io], resources: [workflowtaskresults], verbs: [create, patch]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: orders-drill}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: orders-drill}
+subjects: [{kind: ServiceAccount, name: orders-drill, namespace: acme-orders}]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata:
+  name: orders-drill
+  labels: {app.kubernetes.io/name: orders, platform.karchistrate.dev/restore-drill: "true"}
+spec:
+  schedules: ["0 4 * * 0"]
+  timezone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 43200 # a cluster that slept catches up
+  workflowMetadata:
+    labels: {platform.karchistrate.dev/restore-drill: "true"}
+  workflowSpec:
+    entrypoint: drill
+    onExit: remove
+    serviceAccountName: orders-drill
+    archiveLogs: false # the logs go to the platform's bucket otherwise, which this account can't write
+    ttlStrategy: {secondsAfterCompletion: 691200} # eight days, so there is always a last result
+    templates:
+      - name: drill
+        steps:
+          - - {name: leftover, template: remove}
+          - - {name: restore, template: restore}
+          - - {name: query, template: query}
+      - name: restore
+        activeDeadlineSeconds: 7200
+        archiveLocation: {archiveLogs: false}
+        resource:
+          action: create
+          successCondition: status.readyInstances == 1
+          manifest: |
+            apiVersion: postgresql.cnpg.io/v1
+            kind: Cluster
+            metadata:
+              name: orders-drill
+              namespace: acme-orders
+              labels:
+                app.kubernetes.io/name: orders
+                platform.karchistrate.dev/restore-drill: "true"
+            spec:
+              instances: 1
+              enablePDB: false
+              imageName: registry.example.com/platform/postgresql:18.4
+              serviceAccountName: orders
+              storage: {size: 1Gi}
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {memory: 512Mi}
+              bootstrap:
+                recovery:
+                  source: in-use
+                  database: orders
+                  owner: orders
+                  secret: {name: acme-orders-db}
+              externalClusters:
+                - name: in-use
+                  plugin:
+                    name: barman-cloud.cloudnative-pg.io
+                    parameters:
+                      barmanObjectName: orders
+                      serverName: orders-g1
+      - name: query
+        activeDeadlineSeconds: 600
+        archiveLocation: {archiveLogs: false}
+        outputs:
+          parameters: [{name: result, valueFrom: {path: /tmp/result}}]
+        container:
+          image: registry.example.com/platform/postgresql:18.4
+          command: [bash, -ec]
+          # No row is a failure: a database that is empty was restored, but its data wasn't.
+          args: ['psql -v ON_ERROR_STOP=1 -Atc "$QUERY" | tee /tmp/result; test -s /tmp/result']
+          env:
+            - {name: QUERY, value: "SELECT count(*) || ' orders, the last one from ' || max(created) FROM orders HAVING count(*) > 0"}
+            - {name: PGHOST, value: orders-drill-rw}
+            - {name: PGDATABASE, value: orders}
+            - {name: PGSSLMODE, value: require}
+            - {name: PGUSER, valueFrom: {secretKeyRef: {name: acme-orders-db, key: username}}}
+            - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: acme-orders-db, key: password}}}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+      - name: remove
+        activeDeadlineSeconds: 900
+        archiveLocation: {archiveLogs: false}
+        resource:
+          action: delete # also if there is none
+          manifest: |
+            apiVersion: postgresql.cnpg.io/v1
+            kind: Cluster
+            metadata:
+              name: orders-drill
+              namespace: acme-orders
