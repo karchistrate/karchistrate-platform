@@ -4,8 +4,8 @@
 # (user-token-passthrough agents, IDENTITIES.md §7.6 Pattern A).
 #
 # 1. Signs the user in through the `kagent` client's authorization-code flow
-#    (the same ID token oauth2-proxy forwards from the browser: aud=kagent,
-#    realm roles in `groups`), by posting the Keycloak login form.
+#    (the same access token that kagent gets when somebody uses its UI:
+#    aud=agentgateway, realm roles in `groups`), by posting the login form.
 # 2. Port-forwards kagent-controller:8083 and sends one A2A 1.0 `SendMessage`
 #    to /agents/<namespace>/<agent> with that token. The controller identifies
 #    the user from it (trusted-proxy) and forwards it to the agent runtime.

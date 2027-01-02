@@ -3,16 +3,23 @@
 The operator creates a realm once and never changes it again (KeycloakRealmImport), and it ignores the login flow DEVICE of a
 client. It has no field for a mapper, either. This loop reads what Git wants from the cluster, and adds what is missing in Keycloak:
 
-  KeycloakRealmImport            realm roles, groups with their roles, the roles in client scopes, the addresses of its clients,
-                                 and the groups of its users. New clients and users it doesn't create
-  ConfigMap with the label       the same for a tenant: {"roles": [...], "groups": [...], "scopeMappings": [...]}. Written by
-  .../realm-content: "true"      charts/platform-tenant from the tenant's document. A tenant can't write in this namespace
+  KeycloakRealmImport            realm roles, groups with their roles, the addresses of its clients, and the groups of its users.
+                                 New clients and users it doesn't create
+  ConfigMap with the label       of the platform (clients.yaml): {"clients": [...]}, for each client the roles and audiences that its
+  .../realm-content: "true"      tokens may have, and whether it may exchange tokens.
+                                 Of a tenant, with the label .../tenant too: {"roles": [...], "groups": [...], "clients": [prefixes]}.
+                                 Its own roles go to its own clients, and to the platform's with "tenantRoles". Written by
+                                 charts/platform-tenant from the tenant's document. A tenant can't write in this namespace
   KeycloakOIDCClient             the device grant, if its loginFlows have DEVICE, and its own name as an audience of its access tokens,
-                                 with the annotation .../token-audience: "true". A client that isn't there yet is left for later
+                                 with the annotation .../token-audience: "true". If nobody but its service account can sign in with
+                                 it, also the roles of that account, and the audience polaris for a role of Polaris.
+                                 A client that isn't there yet is left for later
 
-IT ONLY ADDS. It never deletes or takes away anything, and never sends a whole client back: a change of a client has the one
-field that is missing, so what the operator wrote stays. The roles of service accounts are the operator's
-(spec.client.serviceAccountRoles) and aren't touched here.
+A ROLE IS IN A TOKEN ONLY IF ITS CLIENT HAS IT (docs/adr/0020). So a program gets no role that it doesn't need, whoever signs in.
+
+IT ONLY ADDS, WITH ONE EXCEPTION. It never sends a whole client back: a change of a client has the one field that is missing, so what
+the operator wrote stays. The exception is the client scope microprofile-jwt, which every client may ask for: after the clients have
+their roles, every role in it is taken out. The roles of service accounts are the operator's (spec.client.serviceAccountRoles).
 
 No DNS: the API server's address is in the environment, and Keycloak's comes from the API server. So the pod's NetworkPolicy
 needs no way out of the namespace but the API server.
@@ -28,8 +35,11 @@ import urllib.parse
 import urllib.request
 
 LABEL = "platform.karchistrate.dev/realm-content"
+TENANT = "platform.karchistrate.dev/tenant"
 AUDIENCE = "platform.karchistrate.dev/token-audience"
 DEVICE = "oauth2.device.authorization.grant.enabled"
+EXCHANGE = "standard.token.exchange.enabled"
+SHARED = "microprofile-jwt"  # its mapper writes the roles that the client has into the claim `groups`
 ACCOUNT = "/var/run/secrets/kubernetes.io/serviceaccount"
 
 
@@ -96,14 +106,24 @@ def wanted(imports, contents, realm):
     """What Git wants, as a list of (source, content), and what is wrong with it."""
     found = [(f"KeycloakRealmImport {item['metadata']['name']}", item["spec"]["realm"]) for item in imports if item["spec"]["realm"].get("realm") == realm]
     platform = {role["name"] for _, content in found for role in content.get("roles", {}).get("realm", [])}
-    problems = []
+    problems = [f"{source}: scopeMappings isn't used. The roles of a client are in clients.yaml" for source, content in found if content.get("scopeMappings")]
     for item in contents:
         source = f"ConfigMap {item['metadata']['name']}"
+        tenant = (item["metadata"].get("labels") or {}).get(TENANT)
         try:
             data = json.loads(item["data"]["realm.json"])
-            content = {"roles": {"realm": data.get("roles", [])}, "groups": data.get("groups", []), "scopeMappings": data.get("scopeMappings", [])}
+            content = {"roles": {"realm": data.get("roles", [])}, "groups": data.get("groups", [])}
             own = {role["name"] for role in content["roles"]["realm"]}
-            used = {role for group in content["groups"] for role in group.get("realmRoles", [])} | {role for scope in content["scopeMappings"] for role in scope["roles"]}
+            used = {role for group in content["groups"] for role in group.get("realmRoles", [])}
+            if tenant:
+                prefixes = data.get("clients", [])
+                content["prefixes"] = tuple(prefixes)
+                if not isinstance(prefixes, list) or not all(isinstance(prefix, str) and prefix for prefix in prefixes):
+                    raise ValueError("clients has to be a list of prefixes")
+            else:
+                content["grants"] = [{"clientId": client["clientId"], "roles": list(client.get("roles", [])), "audiences": list(client.get("audiences", [])),
+                                      "tokenExchange": client.get("tokenExchange") is True, "tenantRoles": client.get("tenantRoles") is True}
+                                     for client in data.get("clients", [])]
         except (KeyError, TypeError, AttributeError, ValueError) as error:
             problems.append(f"{source} can't be read: {error!r}")
             continue
@@ -115,18 +135,57 @@ def wanted(imports, contents, realm):
     return found, problems
 
 
+def wanted_of_clients(contents, clients, realm):
+    """{client: {"roles": {role: who wants it}, "account": {the roles of its service account}, "audiences", "own", "device", "exchange"}}"""
+    found = {}
+
+    def of(name):
+        return found.setdefault(name, {"roles": {}, "account": set(), "audiences": set(), "own": False, "device": False, "exchange": False})
+
+    # Without those for Polaris: each of them is for one service account, which has it below.
+    tenants = [(source, content["prefixes"], [role["name"] for role in content["roles"]["realm"] if role["name"].startswith(content["prefixes"])])
+               for source, content in contents if content.get("prefixes")]
+    for source, content in contents:
+        for grant in content.get("grants", []):
+            client = of(grant["clientId"])
+            client["roles"].update({role: source for role in grant["roles"]})
+            client["audiences"].update(grant["audiences"])
+            client["exchange"] |= grant["tokenExchange"]
+            if grant["tenantRoles"]:
+                client["roles"].update({role: of_tenant for of_tenant, _, roles in tenants for role in roles})
+    for item in clients:
+        metadata, spec = item["metadata"], item["spec"]
+        name, settings = metadata["name"], spec.get("client", {})
+        if spec.get("realm") != realm or metadata.get("deletionTimestamp"):
+            continue
+        flows, client = settings.get("loginFlows") or [], of(name)
+        client["device"] = "DEVICE" in flows
+        # Only its own name. With a name to choose, a tenant's client could make tokens for somebody else's program.
+        client["own"] = (metadata.get("annotations") or {}).get(AUDIENCE) == "true"
+        for source, prefixes, roles in tenants:
+            if name.startswith(prefixes):
+                client["roles"].update({role: source for role in roles})
+        # Who may ask for which roles of an account is decided at admission (charts/platform-tenant). If people could sign in with the
+        # client too, its program would get these roles in the tokens of everybody who has them.
+        if flows == ["SERVICE_ACCOUNT"]:
+            client["account"].update(settings.get("serviceAccountRoles") or [])
+            if any(role.startswith("polaris-") for role in client["account"]):
+                client["audiences"].add("polaris")
+    return found
+
+
 def reconcile(keycloak, contents, clients, realm, log):
     """One pass. Returns what is wrong; what isn't there yet, but can still come, isn't wrong."""
     problems = []
 
-    def add(what, method, path, body=None):
+    def add(what, method, path, body=None, sign="+"):
         try:
             keycloak.call(method, path, body)
         except urllib.error.HTTPError as error:
             if error.code != 409:  # somebody else was faster
                 problems.append(f"{what}: HTTP {error.code} {error.read()[:200].decode(errors='replace')}")
                 return False
-        log(f"+ {what}")
+        log(f"{sign} {what}")
         return True
 
     def find(clients_or_users, key, name):
@@ -160,22 +219,15 @@ def reconcile(keycloak, contents, clients, realm, log):
             if new:
                 add(f"group {name}: {', '.join(role['name'] for role in new)}", "POST", path, new)
 
-    scopes = {scope["name"]: scope["id"] for scope in keycloak.call("GET", "/client-scopes")}
-    for source, content in contents:
-        for mapping in content.get("scopeMappings", []):
-            scope = mapping.get("clientScope")
-            if scope not in scopes:
-                problems.append(f"{source}: there is no client scope {scope}")
-                continue
-            path = f"/client-scopes/{scopes[scope]}/scope-mappings/realm"
-            new = missing(f"{source}: the client scope {scope}", mapping["roles"], {role["name"] for role in keycloak.call("GET", path)})
-            if new:
-                add(f"client scope {scope}: {', '.join(role['name'] for role in new)}", "POST", path, new)
-
     def change(what, client, fields):
         # Keycloak switches Authorization Services off, and deletes their settings, if a change doesn't say that they are on.
         keep = {"authorizationServicesEnabled": True} if client.get("authorizationServicesEnabled") else {}
         add(f"client {client['clientId']}: {what}", "PUT", f"/clients/{client['id']}", {"clientId": client["clientId"], **keep, **fields})
+
+    def audience(client, mapper, name):
+        add(f"client {client['clientId']}: the audience {name}", "POST", f"/clients/{client['id']}/protocol-mappers/models", {
+            "name": mapper, "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+            "config": {"included.client.audience": name, "access.token.claim": "true", "id.token.claim": "false"}})
 
     for source, content in contents:
         for client in content.get("clients", []):
@@ -196,21 +248,38 @@ def reconcile(keycloak, contents, clients, realm, log):
                     if name not in member and name in groups:
                         add(f"user {user['username']} in the group {name}", "PUT", f"/users/{there['id']}/groups/{groups[name]['id']}")
 
-    for item in clients:
-        metadata, spec = item["metadata"], item["spec"]
-        name = metadata["name"]
-        device = "DEVICE" in (spec.get("client", {}).get("loginFlows") or [])
-        # Only its own name. With a name to choose, a tenant's client could make tokens for somebody else's program.
-        audience = (metadata.get("annotations") or {}).get(AUDIENCE) == "true"
-        if spec.get("realm") != realm or not (device or audience) or metadata.get("deletionTimestamp"):
+    complete = True
+    for name, client in sorted(wanted_of_clients(contents, clients, realm).items()):
+        there = find("clients", "clientId", name) if any(client.values()) else None
+        if not there:
             continue
-        there = find("clients", "clientId", name)
-        if there and device and (there.get("attributes") or {}).get(DEVICE) != "true":
+        attributes, before = there.get("attributes") or {}, len(problems)
+        if client["device"] and attributes.get(DEVICE) != "true":
             change("device grant", there, {"attributes": {DEVICE: "true"}})
-        if there and audience and not any(mapper["name"] == AUDIENCE for mapper in there.get("protocolMappers") or []):
-            add(f"client {name}: its name as an audience", "POST", f"/clients/{there['id']}/protocol-mappers/models", {
-                "name": AUDIENCE, "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
-                "config": {"included.client.audience": name, "access.token.claim": "true", "id.token.claim": "false"}})
+        if client["exchange"] and attributes.get(EXCHANGE) != "true":
+            change("token exchange", there, {"attributes": {EXCHANGE: "true"}})
+        mappers = there.get("protocolMappers") or []
+        if client["own"] and not any(mapper["name"] == AUDIENCE for mapper in mappers):
+            audience(there, AUDIENCE, name)
+        for other in sorted(client["audiences"]):
+            if not any(mapper["name"] == f"audience-{other}" for mapper in mappers):
+                audience(there, f"audience-{other}", other)
+        if client["roles"] or client["account"]:
+            path = f"/clients/{there['id']}/scope-mappings/realm"
+            has = {role["name"] for role in keycloak.call("GET", path)}
+            # A role that an account asks for, and that isn't there, is the operator's to complain about. It can be a tenant's mistake.
+            names = {**{role: f"KeycloakOIDCClient {name}" for role in client["account"] if role in roles}, **client["roles"]}
+            new = [role for who in sorted(set(names.values())) for role in missing(f"{who}: the client {name}", sorted(role for role in names if names[role] == who), has)]
+            if new:
+                add(f"client {name}: may have {', '.join(role['name'] for role in new)} in its tokens", "POST", path, new)
+        complete = complete and len(problems) == before
+
+    # Last, and only if every client has its roles: until then, this scope is where they get them from.
+    for scope in keycloak.call("GET", "/client-scopes") if complete else []:
+        path = f"/client-scopes/{scope['id']}/scope-mappings/realm"
+        shared = keycloak.call("GET", path) if scope["name"] == SHARED else []
+        if shared:
+            add(f"{', '.join(sorted(role['name'] for role in shared))}: not in everybody's tokens any more (client scope {SHARED})", "DELETE", path, shared, sign="-")
     return problems
 
 

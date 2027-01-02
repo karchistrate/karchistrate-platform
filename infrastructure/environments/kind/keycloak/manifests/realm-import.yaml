@@ -7,7 +7,8 @@
 # `grafana-admins`/`-editors`/`-viewers`, `clickhouse-admins`/`-users`, `jaeger-users`,
 # `agentregistry-users`/`-admins`, `rustfs-admins`/`-viewers`,
 # `kafka-admins`/`-viewers` and their
-# realm roles (exposed via the microprofile-jwt `groups` claim). Product OIDC
+# realm roles (in the `groups` claim of the scope microprofile-jwt, for the clients
+# that products/keycloak/realm-reconciler/clients.yaml names). Product OIDC
 # clients are NOT here — each product ships its own KeycloakOIDCClient.
 # kind also seeds test users (platform-admin, limited-user). The operator
 # applies this via a one-shot import Job against the RUNNING instance — this
@@ -260,39 +261,8 @@ spec:
       - name: kafka-admins
         realmRoles:
           - kafka-admin
-    # Operator-created clients have fullScopeAllowed=false, so a role only reaches
-    # the token if a scope maps it; without this `groups` is omitted entirely.
-    scopeMappings:
-      - clientScope: microprofile-jwt
-        roles:
-          - argo-workflows-admin
-          - argo-workflows-viewer
-          - approval-gate-approver
-          - agentgateway-ui-viewer
-          - kagent-user
-          - opensearch-admin
-          - opensearch-user
-          - opensearch-rag-reader
-          - opensearch-rag-writer
-          - opensearch-agent-memory
-          - polaris-lakehouse-admin
-          - polaris-lakehouse-writer
-          - polaris-lakehouse-reader
-          - polaris-clickhouse
-          - spark-history-viewer
-          - spark-connect-user
-          - grafana-admin
-          - grafana-editor
-          - grafana-viewer
-          - clickhouse-admin
-          - clickhouse-user
-          - jaeger-viewer
-          - agentregistry-user
-          - agentregistry-publisher
-          - rustfs-admin
-          - rustfs-viewer
-          - kafka-viewer
-          - kafka-admin
+    # No scopeMappings: a role is in a token only if the client has it. Which client has which roles is in
+    # products/keycloak/realm-reconciler/clients.yaml (docs/adr/0020). A new role needs a line there too.
     # Seeded kind TEST users (not break-glass: break-glass is the master-realm
     # `admin`, see keycloak-instance.yaml). Personal users belong in a local,
     # untracked script (infrastructure/IDENTITIES.md).

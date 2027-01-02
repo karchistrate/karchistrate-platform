@@ -85,8 +85,14 @@ away what the document doesn't have any more:
 * **Everything of a tenant has the property `karchistrate.tenant`.** The Job never changes something without it.
 
 Realm roles `polaris-lakehouse-{admin,writer,reader}` live in every
-environment's realm import (scope-mapped into `microprofile-jwt`, so clients
-must request that scope). Polaris registers no Keycloak client of its own.
+environment's realm import. A client whose service account has one of them gets it
+into its tokens by itself, together with the audience `polaris`; it must request the
+scope `microprofile-jwt`. Polaris registers no Keycloak client of its own.
+
+**Audience**: Polaris takes only tokens with the audience `polaris`
+(`quarkus.oidc.token.audience`, [ADR 0020](../../docs/adr/0020-tokens-only-for-their-service.md)). Its
+address is public, so without this check the token that an admin gets for any other
+program would open the catalog. No client for people has this audience yet.
 
 **Issuer**: kind relaxes the issuer check (`quarkus.oidc.token.issuer=any`)
 because in-cluster tokens carry `http://iam.kind.karchistrate.test:8080/…` (Keycloak derives it
@@ -146,8 +152,8 @@ version with the fix (26.11, 26.12, or a later 26.8 patch).
 
 ## 3. Deferred / gaps
 
-- Human principals are not auto-provisioned from tokens; token `audiences` are
-  not checked.
+- Human principals are not auto-provisioned from tokens, and no client gives a
+  person a token for Polaris.
 - No Polaris console/UI (the separate Polaris console project could be added
   behind oauth2-proxy).
 - Catalog policies / table maintenance (Polaris policy store) unused.

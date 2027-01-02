@@ -12,7 +12,7 @@ A tenant is one document, `<environment>/tenants/<tenant>/tenant.yaml`, in the i
 
 * [Add a tenant](#add-a-tenant)
 * [Change a tenant](#change-a-tenant)
-* [Tokens, as they work today](#tokens-as-they-work-today)
+* [Tokens of people who sign in](#tokens-of-people-who-sign-in)
 * [Remove a tenant](#remove-a-tenant), and [what happens to its data](#what-happens-to-the-data)
 
 ## Add a tenant
@@ -109,7 +109,7 @@ apiVersion: v2
 name: shop
 version: 0.0.0
 dependencies:
-  - {name: platform-app, version: 0.1.0, repository: "oci://ghcr.io/karchistrate/charts"}
+  - {name: platform-app, version: 0.1.1, repository: "oci://ghcr.io/karchistrate/charts"}
 ```
 
 `values.yaml`:
@@ -145,22 +145,14 @@ A pull request for the document, then the same two commands as in step 4. The te
 * **A namespace that is taken out** stays with everything in it, until you [remove it](#one-namespace).
 * **A rename** is a new name next to the old one: add a second prefix, copy the data, then remove the old one. The first prefix in the list decides the namespace of every unit, so another order moves all of them at once.
 
-## Tokens, as they work today
+## Tokens of people who sign in
 
-> Roadmap step 1.8 changes this part. Until it is done, this is what the operator has to know before the first tenant with people or agents.
+A token is **for** the service that is named in it, its *audience*. agentgateway, OpenSearch, Polaris, Spark Connect, RustFS, and the gateway for a `platform-app` with `callers: jwt` refuse every other token ([ADR 0020](../docs/adr/0020-tokens-only-for-their-service.md)). Kafka doesn't look at the audience, but at the client's name.
 
-A token is **for** the service that is named in it, its *audience*. Not every service looks at that yet:
-
-| Who checks the token | Looks at the audience? |
-| --- | --- |
-| the gateway, for a `platform-app` with `callers: jwt` and for a `platform-mcp` | **yes** |
-| OpenSearch, for the token of a ServiceAccount or an agent; RustFS | **yes** |
-| agentgateway's general rule for Keycloak's tokens; OpenSearch, Polaris and Kafka for Keycloak's tokens | **no:** they take a token that was made for another client, and then look at its name or roles |
-
-* **What follows for a tenant with a sign-in:** its client can ask for the scope `microprofile-jwt`, and then the token has the platform roles of whoever signs in. If an administrator of OpenSearch signs in to the tenant's program, that program holds a token that OpenSearch could accept as an administrator's. It also needs network access
-  to OpenSearch, which the grant `opensearch` gives. This is read from the configuration, not tried.
-* **Until 1.8:** let in only tenants whose programs you trust with such a token. Don't sign in to a tenant's program with an account that has a platform role. Use one that is only in the tenant's groups.
+* **When somebody signs in to a tenant's program,** the program gets a token with only the tenant's own roles, also if it is an administrator of the platform. No service of the platform takes it. So a tenant's program can't act as an administrator.
+* **A program that signs in to Polaris as itself** gets the right token with the grant `polaris.catalogs`. Its client has to have `SERVICE_ACCOUNT` as its only login flow, or the token has no roles. For people who sign in, the tenant makes a second client.
 * **An agent uses its own identity,** and not that of the person who talks to it. Everybody in the group `kagent-users` can use every agent of the installation, also this tenant's, and so can do what the agent can do.
+* **On an installation that is older than step 1.8:** first deploy the platform, and wait until the pod `keycloak-realm-reconciler` is ready. `scripts/staging/token-test.sh check` shows that it works.
 
 More: [AUTH.md §7](AUTH.md#7-known-gaps--hardening-backlog) and [IDENTITIES.md §7.6](IDENTITIES.md#user-token-passthrough-is-not-oauth-obo).
 

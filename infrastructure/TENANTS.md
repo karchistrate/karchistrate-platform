@@ -49,7 +49,7 @@ apiVersion: v2
 name: lake
 version: 0.0.0
 dependencies:
-  - {name: platform-db, version: 0.1.0, repository: "oci://ghcr.io/karchistrate/charts"}
+  - {name: platform-db, version: 0.1.1, repository: "oci://ghcr.io/karchistrate/charts"}
 ```
 
 ```yaml
@@ -270,26 +270,40 @@ keycloak:
 ```
 
 * **`roles` and `groups`** are the tenant's own. Their names begin with a prefix of `clients`, and a group has only roles of the tenant. The roles are in the
-  token of whoever has them: claim `groups`, scope `microprofile-jwt`. **Who is in a group** is the owner's decision, in Keycloak. A service account
+  token of whoever has them: claim `groups`, scope `microprofile-jwt`. But only in the tokens of the tenant's own clients, and of kagent, Grafana and Argo Workflows. **The platform's
+  roles are in none of the tenant's tokens**, whoever signs in ([ADR 0020](../docs/adr/0020-tokens-only-for-their-service.md)). **Who is in a group** is the owner's decision, in Keycloak. A service account
   gets such a role only if `realmRoles` has it too
 * **A route that takes only tokens for its own program** needs an audience in them. A client with the annotation `platform.karchistrate.dev/token-audience: "true"` has its own name as `aud` in
   its access tokens, within 30 seconds. `platform-app` writes it
+* **A program that signs in as itself** has the roles in `serviceAccountRoles`, which have to be in `realmRoles`. **Its client needs `SERVICE_ACCOUNT` as its only flow, or the
+  token has no roles:** if people signed in with it too, the program would get these roles in their tokens. For them, make a second client. A role that begins with `polaris-` also gives the tokens the audience `polaris`. Otherwise no service of the platform takes a token of a tenant
 * **`clientSecrets`** are generated in the cluster, in no repo and no vault. In this example the tenant `workloads` gets the Secret `workloads-ledger`, key
   `client-secret`, in `keycloak` and in `wl-ledger`. The client names it, and so does the tenant's pod:
 
   ```yaml
   apiVersion: k8s.keycloak.org/v2alpha1
   kind: KeycloakOIDCClient
-  metadata: {name: wl-ledger, namespace: keycloak}
+  metadata: {name: wl-ledger, namespace: keycloak}      # for the people who use the program
   spec:
     keycloakCRName: keycloak
     realm: platform
     client:
       enabled: true
-      loginFlows: [STANDARD, SERVICE_ACCOUNT]   # DEVICE too, for a command line
+      loginFlows: [STANDARD]   # DEVICE too, for a command line
+      auth: {method: client-secret, secretRef: {name: workloads-ledger, key: client-secret}}
+      redirectUris: ["https://wl-ledger.example.com/oauth2/callback"]
+  ---
+  apiVersion: k8s.keycloak.org/v2alpha1
+  kind: KeycloakOIDCClient
+  metadata: {name: wl-ledger-job, namespace: keycloak}  # for a job that signs in as itself
+  spec:
+    keycloakCRName: keycloak
+    realm: platform
+    client:
+      enabled: true
+      loginFlows: [SERVICE_ACCOUNT]
       auth: {method: client-secret, secretRef: {name: workloads-ledger, key: client-secret}}
       serviceAccountRoles: [wl-ledger-reader]
-      redirectUris: ["https://wl-ledger.example.com/oauth2/callback"]
   ```
 
 * **To change a secret,** the owner deletes it: `kubectl -n keycloak delete secret <tenant>-<name>`. A new one is there at once, in Keycloak within a minute, and in the
@@ -345,7 +359,7 @@ with an account that the document has already, needs no change of the document.
 | --- | --- | --- |
 | Bucket (kind) | the token of its ServiceAccount, for the audience `rustfs-sts`: `AssumeRoleWithWebIdentity` at `https://rustfs-svc.rustfs.svc.cluster.local:9000`. A pod with this ServiceAccount gets the token, the certificate and the AWS variables by itself, when it is created | the platform makes the bucket. On EKS buckets don't work yet. Java needs its own trust store ([platforms/rustfs](../platforms/rustfs/README.md#onboarding-a-consumer)) |
 | OpenSearch | the token of its ServiceAccount, for the audience `opensearch`, as `Authorization: Bearer` | `indexPatterns` is for all of the tenant's programs. The program makes its index itself, with `PUT /<index>` before the first document: a document for an index that isn't there is refused with 404 |
-| Polaris | a token of its client from Keycloak, scope `microprofile-jwt`. The client asks for the role: `serviceAccountRoles: [polaris-<client>]`. Its namespace needs `access: [polaris]` | the tenant makes its namespaces and tables. The files are in `tenants/<catalog>/` of the lakehouse bucket, and Polaris hands out the credentials for them |
+| Polaris | a token of its client from Keycloak, scope `microprofile-jwt`. The client asks for the role: `serviceAccountRoles: [polaris-<client>]`, and has only the flow `SERVICE_ACCOUNT`. That also gives its tokens the audience `polaris`. Its namespace needs `access: [polaris]` | the tenant makes its namespaces and tables. The files are in `tenants/<catalog>/` of the lakehouse bucket, and Polaris hands out the credentials for them |
 | ClickHouse | the Secret `<tenant>-clickhouse-<name>` in the namespace: `host`, `url`, `username`, `password` | a writer may use the MergeTree engines, `Memory`, `Null` and views. Not dictionaries, and no engine or function that connects to something else |
 
 **People** read the tenant's data in Grafana. Each tenant with `grafana` has an organization `tenant-<tenant>`, with a data source for its databases in ClickHouse and for its catalogs (as `<catalog>_lake`).

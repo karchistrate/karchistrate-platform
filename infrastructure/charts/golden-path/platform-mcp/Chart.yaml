@@ -4,6 +4,6 @@ apiVersion: v2
 name: platform-mcp
 description: An MCP server behind agentgateway, with a list of who may call which tool.
 type: application
-version: 0.1.0
+version: 0.1.1
 dependencies:
-  - {name: platform-lib, version: 0.1.0, repository: "file://../platform-lib"}
+  - {name: platform-lib, version: 0.1.1, repository: "file://../platform-lib"}

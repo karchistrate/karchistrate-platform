@@ -142,8 +142,9 @@ must check `.results[].status` for `failed` (deleting an absent entry also
 counts as `failed`, with the error `not found: …`).
 
 Tokens live 5 minutes. oauth2-proxy accepts them because
-`oidc-audience-claim: aud,azp` + `oidc-extra-audience: agentregistry-cli`
-(Keycloak puts the client in `azp`; `aud` is absent).
+`oidc-audience-claim: azp` + `oidc-extra-audience: agentregistry-cli`
+(Keycloak puts the client in `azp`; `aud` is `agentgateway`, the only service that
+takes the token).
 
 ## 6. Integration contract
 

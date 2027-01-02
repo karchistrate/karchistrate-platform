@@ -171,10 +171,13 @@ with the reproducible vendoring script (read steps 1 and 2 completely):
    the keycloak DB values. Review the git diff before committing.
 5. **The realm reconciler** ([ADR 0015](../docs/adr/0015-keycloak-realm-reconciler.md)) uses the Admin API. On a throwaway cluster, check that its pod gets ready,
    and that a client still has its service account's roles and its device grant after the upgrade. If the operator has learned `DEVICE`, take it out of the reconciler.
+6. **Who gets which token:** the token test below.
 
 **To 26.8** (read in its source, 2026-12-31; not tried):
 * The operator reads only Secrets with the label `operator.keycloak.org/kind: KeycloakOIDCClient`. Those of tenants have it. **The Secrets of the platform's own clients don't:** add it
   to the `ExternalSecret`s in every `keycloak-client.yaml` first.
+* **Leave *Allow exchange token expiration after subject token expiration* off.** Then an exchanged token ends with the person's own at the latest. Until 26.7 it can live up to 5 minutes longer
+  ([ADR 0020](../docs/adr/0020-tokens-only-for-their-service.md)).
 * From 26.8.2 on, a client of ours that administers the realm needs the client scope `kc-admin-api`. That is `realm-reconciler` in `realm-import.yaml`.
 
 > The local toy installer `kind/scripts/update_keycloak.sh` uses the same
@@ -785,6 +788,15 @@ build` will refuse to run against a stale lock.
 **A new version of Kubernetes, or of a product whose kinds tenants use** (kagent, Strimzi, CloudNativePG, kgateway, agentgateway, Keycloak, Spark, Argo Workflows): a new field can let a tenant do more than its
 grants say, or have a new name that a policy doesn't know. Look at the changes of the CRDs against [`_policies*.tpl`](charts/platform-tenant/templates/), and run `scripts/staging/test-policies.py cli` and
 `live` ([TENANTS.md](TENANTS.md#changing-a-policy)). CI runs both.
+
+**A new version of Keycloak, agentgateway, kgateway, OpenSearch, Polaris, RustFS or oauth2-proxy:** run the token test ([ADR 0020](../docs/adr/0020-tokens-only-for-their-service.md)). It shows that each service still
+refuses a token that is meant for another one, and that a person keeps their own rights through an agent. If a check of the audience gets lost in an upgrade, everything still works, so nothing else would show it.
+
+```bash
+scripts/staging/token-test.sh setup     # only on an empty kind cluster: brings what the test needs
+scripts/staging/token-test.sh check     # on any cluster with the platform, about half a minute
+scripts/staging/token-test.sh session   # 11 minutes: a session in the browser outlives its tokens. For Keycloak and oauth2-proxy
+```
 
 ### Can I point Argo CD *itself* at a branch before merging to main?
 

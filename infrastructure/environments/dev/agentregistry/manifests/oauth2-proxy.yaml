@@ -84,17 +84,18 @@ spec:
               value: groups
             - name: OAUTH2_PROXY_ALLOWED_GROUPS
               value: agentregistry-user
-            # Forward the session's (or the bearer's) token to agentgateway.
-            - name: OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER
+            # Forward the session's (or the bearer's) access token to agentgateway, in X-Forwarded-Access-Token (agentgateway.yaml).
+            - name: OAUTH2_PROXY_PASS_ACCESS_TOKEN
               value: "true"
             - name: OAUTH2_PROXY_COOKIE_REFRESH
               value: 4m
             # arctl: accept Keycloak bearer tokens of this client or the public
-            # CLI client (Keycloak puts the client in `azp`, not `aud`).
+            # CLI client. Keycloak puts the client in `azp`; `aud` is the service
+            # that takes the token, agentgateway.
             - name: OAUTH2_PROXY_SKIP_JWT_BEARER_TOKENS
               value: "true"
             - name: OAUTH2_PROXY_OIDC_AUDIENCE_CLAIMS
-              value: aud,azp
+              value: azp
             - name: OAUTH2_PROXY_OIDC_EXTRA_AUDIENCES
               value: agentregistry-cli
             # An invalid bearer gets 403, not an HTML login redirect.

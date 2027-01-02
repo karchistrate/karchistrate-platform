@@ -6,6 +6,7 @@
 {{- if $v.client.enabled -}}
 {{-   if and (has "STANDARD" $v.client.flows) (not (and $v.route.host $v.client.redirectPaths)) }}{{ fail "client.flows has STANDARD, for people in a browser: it needs route.host and client.redirectPaths" }}{{ end -}}
 {{-   if and $v.client.roles (not (has "SERVICE_ACCOUNT" $v.client.flows)) }}{{ fail "client.roles are for the program itself: add SERVICE_ACCOUNT to client.flows" }}{{ end -}}
+{{-   if and $v.client.roles (gt (len $v.client.flows) 1) }}{{ fail "client.roles are only for a client that nobody else signs in with: client.flows has to be [SERVICE_ACCOUNT]. Make a second client for the people who sign in" }}{{ end -}}
 {{- end -}}
 {{- if and (or $v.kafka.produce $v.kafka.consume) (not (and $v.client.enabled (has "SERVICE_ACCOUNT" $v.client.flows))) }}{{ fail "kafka: the program signs in with its client in Keycloak, so it needs client.enabled, and SERVICE_ACCOUNT in client.flows" }}{{ end -}}
 {{- if and $v.kafka.consume (not $v.kafka.group) }}{{ fail "kafka.consume needs kafka.group, the name of its consumer group" }}{{ end -}}
@@ -26,7 +27,8 @@
 {{-   $secret := include "lib.secret" (dict "root" . "name" ($v.client.secret | default $v.name)) -}}
 {{-   $env = concat $env (list (dict "name" "OIDC_ISSUER" "value" (include "lib.issuer" . | trim)) (dict "name" "OIDC_CLIENT_ID" "value" (include "app.client" .))
         (dict "name" "OIDC_CLIENT_SECRET" "valueFrom" (dict "secretKeyRef" (dict "name" $secret "key" "client-secret")))) -}}
-{{- /* On kind, the gateway's certificate can be from a CA of that machine. With a public one, the file isn't there. */ -}}
+{{- /* On kind, the gateway's certificate can be from a CA of that machine. The file is there also when the certificate is a public one, so a
+       program trusts it in addition to the public CAs. */ -}}
 {{-   if eq (include "lib.platform" (dict "root" . "key" "environment")) "kind" -}}
 {{-     $env = append $env (dict "name" "OIDC_CA_FILE" "value" "/etc/platform/gateway-ca/ca.crt") -}}
 {{-     $volumes = append $volumes (dict "name" "gateway-ca" "configMap" (dict "name" "kind-gateway-ca" "optional" true)) -}}

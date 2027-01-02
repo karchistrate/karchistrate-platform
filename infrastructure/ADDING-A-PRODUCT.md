@@ -679,10 +679,9 @@ admit Prometheus **pods** (`app.kubernetes.io/name: prometheus`), not the whole
 `monitoring` namespace.
 
 **CLI tokens through oauth2-proxy.** Keycloak access tokens from a public
-device-flow client carry the client in `azp` and no `aud`, so
-`skip-jwt-bearer-tokens` alone rejects them ("audience claims [aud] do not
-exist"). Set `oidc-audience-claim: aud,azp` and `oidc-extra-audience: <cli
-client>`; `allowed-group` still applies to bearer tokens, and
+device-flow client carry the client in `azp`, and in `aud` the service behind the
+proxy or nothing, so `skip-jwt-bearer-tokens` alone rejects them. Set
+`oidc-audience-claim: azp` and `oidc-extra-audience: <cli client>`; `allowed-group` still applies to bearer tokens, and
 `bearer-token-login-fallback: false` returns 403 instead of an HTML redirect
 (verified with Keycloak 26.7.3 + oauth2-proxy v7.15.6).
 
@@ -1076,11 +1075,16 @@ product's own manifests**, delivered by the product's ApplicationSet into the
   way the bootstrap `argocd` client in the realm import does). If the app
   authorizes on a `groups` claim, request Keycloak's built-in optional
   **`microprofile-jwt`** scope — its `groups` claim carries the user's effective
-  **realm roles** — and add a realm role (granted via a group) to the realm
-  import. Do **not** override the realm's default client scopes to add a
+  **realm roles**, as far as the client may have them — add a realm role (granted
+  via a group) to the realm import, **and name it for the client in
+  [clients.yaml](products/keycloak/realm-reconciler/clients.yaml)**, one file for
+  all environments ([ADR 0020](../docs/adr/0020-tokens-only-for-their-service.md)).
+  Without it the token has no `groups`, and the sign-in fails. Never map a role
+  into the scope itself: then every program would get it, also a tenant's, and the
+  reconciler takes it out again. Do **not** override the realm's default client scopes to add a
   `groups` scope (that drops `profile`/`email`). `KeycloakRealmImport` only
-  creates realms; `keycloak-realm-reconciler` brings new roles, groups and scope
-  mappings of `realm-import.yaml` into an existing one within a minute. Example:
+  creates realms; `keycloak-realm-reconciler` brings new roles and groups of
+  `realm-import.yaml` and the entries of `clients.yaml` into an existing one within a minute. Example:
   Argo Workflows (`argo-workflows-admin` role, `argo-workflows-admins` group,
   `customGroupClaimName: groups`). On kind, add the product's admin group to
   the seeded `platform-admin` user's `groups`, and add the group to the access
@@ -1090,7 +1094,14 @@ product's own manifests**, delivered by the product's ApplicationSet into the
   `spec.client.serviceAccountRoles`: the operator grants exactly these, also if the
   role comes later, and takes away every other one when the client changes. So never
   grant one by hand. Example: [spark](environments/kind/spark/manifests/keycloak-client.yaml)
-  (`polaris-lakehouse-writer`).
+  (`polaris-lakehouse-writer`). If `SERVICE_ACCOUNT` is the only login flow, these
+  roles are in the client's tokens without an entry in `clients.yaml`.
+- **Audience: who takes the token.** A service that checks tokens must insist on an
+  audience of its own, and its callers get it with `audiences` in `clients.yaml`.
+  Names so far: `agentgateway`, `opensearch`, `polaris`, `spark-connect`. If a
+  service has to call another one for a person, exchange the token at agentgateway
+  ([AUTH.md §4.5](AUTH.md#45-kagent--mcp-tools--per-agent-actor-jwt--token-passthrough)) and never pass it on. Add each new service to
+  `scripts/staging/token-test/check.py`: it has to refuse the token of another program.
 - **Keep [platforms/keycloak/README.md](../platforms/keycloak/README.md) current.**
   It is the identity tier's record of every product that depends on the realm.
   Whenever a product adds or changes a `KeycloakOIDCClient`, realm roles,
@@ -1632,6 +1643,8 @@ ApplicationSet path (primary):
       with a sha256-verifying mirror script run before chart bumps
 - [ ] workload identities: prefer a runtime-issued per-workload identity over a
       shared service account; relying parties pin issuer + audience
+- [ ] every Keycloak client has its roles and audiences in `clients.yaml`; a service
+      that takes tokens refuses those for others (`scripts/staging/token-test.sh check`)
 
 Legacy app-of-apps path (only if you use it):
 

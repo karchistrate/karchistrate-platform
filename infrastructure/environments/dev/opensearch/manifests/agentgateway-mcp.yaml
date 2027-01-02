@@ -14,9 +14,12 @@
 #      the caller's Keycloak JWT (iss https://iam.${settings.domain}/realms/platform).
 #   2. opensearch-mcp-access (below) additionally requires an OpenSearch RAG
 #      realm role in the token's `groups` claim (microprofile-jwt scope).
-#   3. Backend auth `passthrough` re-attaches the SAME token towards the MCP
-#      server, which forwards it to OpenSearch; the security plugin maps the
-#      `groups` to platform_rag_read/_write — tools run as the caller.
+#   3. Backend auth `oauthTokenExchange`: the gateway exchanges the caller's
+#      token at Keycloak for one that only OpenSearch takes, with only the
+#      caller's OpenSearch roles (docs/adr/0020), and the MCP server forwards
+#      that one to OpenSearch. The security plugin maps its `groups` to
+#      platform_rag_read/_write — tools run as the caller. The exchange needs
+#      the caller's token after the check, so the route has preserveToken.
 # These /mcp/opensearch* routes are for Keycloak principals (humans, M2M
 # clients); `mcp.provider: Keycloak` serves MCP OAuth discovery for them.
 #
@@ -33,7 +36,8 @@
 #      jwtAuthentication.mcp (OAuth discovery) allows exactly one provider.
 #   2. Authz: only actors of the `kagent` atespace (sub actor/kagent/<actor>);
 #      `worker-for-actor/...` tokens share the signing keys and are rejected.
-#   3. Passthrough as above; OpenSearch verifies the same token
+#   3. Backends of their own (*-actors) with `passthrough`: the token is for
+#      OpenSearch already. OpenSearch verifies the same token
 #      (openid_substrate_actor_auth_domain, keys fetched from the
 #      substrate-idp-jwks route below) and maps actor/kagent/* to
 #      platform_rag_read. Audit logs record the per-actor subject; kagent's
@@ -43,6 +47,50 @@
 # ConfigMap in this namespace; the py server is plain HTTP inside the cluster
 # (ingress restricted to agentgateway by networking.yaml).
 # ---------------------------------------------------------------------------
+# The secret of Keycloak's client `agentgateway`, with which the gateway exchanges tokens (below).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: agentgateway-oidc-client
+  namespace: opensearch
+spec:
+  refreshInterval: "1h"
+  secretStoreRef:
+    name: aws-secrets-manager
+    kind: ClusterSecretStore
+  target:
+    name: agentgateway-oidc-client
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: clientSecret  # the key that oauthTokenExchange reads
+      remoteRef:
+        conversionStrategy: Default
+        decodingStrategy: None
+        metadataPolicy: None
+        key: ${settings.namePrefix}/agentgateway
+        property: client-secret
+---
+# Keycloak's token endpoint, in the cluster. Keycloak makes the issuer from the address of the request, and refuses to exchange a
+# token of another issuer ("Invalid token"). With this header it takes https, as in the person's token.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: keycloak-token
+  namespace: opensearch
+  labels:
+    app.kubernetes.io/part-of: opensearch-platform
+spec:
+  static:
+    host: keycloak-service.keycloak.svc.cluster.local
+    port: 8080
+  policies:
+    transformation:
+      request:
+        set:
+          - name: x-forwarded-proto
+            value: "'https'"
+---
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayBackend
 metadata:
@@ -61,7 +109,23 @@ spec:
           protocol: StreamableHTTP
           policies:
             auth:
-              passthrough: {}
+              oauthTokenExchange:
+                backendRef:
+                  group: agentgateway.dev
+                  kind: AgentgatewayBackend
+                  name: keycloak-token
+                path: /realms/platform/protocol/openid-connect/token
+                audiences: [opensearch]
+                scopes: [microprofile-jwt]  # the claim `groups`
+                clientAuth:
+                  clientId: agentgateway
+                  method: ClientSecretPost
+                  secretRef:
+                    name: agentgateway-oidc-client
+                # Until the new token expires, 5 minutes at most.
+                cache:
+                  inMemory:
+                    maxEntries: 1000
 ---
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayBackend
@@ -83,7 +147,23 @@ spec:
           protocol: StreamableHTTP
           policies:
             auth:
-              passthrough: {}
+              oauthTokenExchange:
+                backendRef:
+                  group: agentgateway.dev
+                  kind: AgentgatewayBackend
+                  name: keycloak-token
+                path: /realms/platform/protocol/openid-connect/token
+                audiences: [opensearch]
+                scopes: [microprofile-jwt]  # the claim `groups`
+                clientAuth:
+                  clientId: agentgateway
+                  method: ClientSecretPost
+                  secretRef:
+                    name: agentgateway-oidc-client
+                # Until the new token expires, 5 minutes at most.
+                cache:
+                  inMemory:
+                    maxEntries: 1000
             tls:
               alpnProtocols: ["http/1.1"]
               caCertificateRefs:
@@ -141,6 +221,19 @@ spec:
       kind: HTTPRoute
       name: opensearch-mcp
   traffic:
+    # Replaces the Gateway-wide keycloak-jwt. The same, and the token stays there for the exchange.
+    jwtAuthentication:
+      mode: Strict
+      preserveToken: true
+      mcp:
+        provider: Keycloak
+      providers:
+        - issuer: https://iam.${settings.domain}/realms/platform
+          audiences: [agentgateway]
+          jwks:
+            remote:
+              url: http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs
+              cacheDuration: 5m
     authorization:
       action: Allow
       policy:
@@ -177,6 +270,53 @@ spec:
         - kind: ConfigMap
           name: substrate-ca-bundle
 ---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: opensearch-mcp-actors
+  namespace: opensearch
+  labels:
+    app.kubernetes.io/part-of: opensearch-platform
+spec:
+  mcp:
+    targets:
+      - name: opensearch
+        static:
+          host: opensearch-mcp-server.opensearch.svc.cluster.local
+          port: 9900
+          path: /mcp
+          protocol: StreamableHTTP
+          policies:
+            auth:
+              passthrough: {}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: opensearch-ml-mcp-actors
+  namespace: opensearch
+  labels:
+    app.kubernetes.io/part-of: opensearch-platform
+spec:
+  mcp:
+    # The in-cluster server is stateless (POST only, no SSE session).
+    sessionRouting: Stateless
+    targets:
+      - name: opensearch-ml
+        static:
+          host: opensearch.opensearch.svc.cluster.local
+          port: 9200
+          path: /_plugins/_ml/mcp
+          protocol: StreamableHTTP
+          policies:
+            auth:
+              passthrough: {}
+            tls:
+              alpnProtocols: ["http/1.1"]
+              caCertificateRefs:
+                - kind: ConfigMap
+                  name: platform-ca-bundle
+---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -201,7 +341,7 @@ spec:
       backendRefs:
         - group: agentgateway.dev
           kind: AgentgatewayBackend
-          name: opensearch-mcp
+          name: opensearch-mcp-actors
           weight: 1
     - matches:
         - path:
@@ -212,7 +352,7 @@ spec:
       backendRefs:
         - group: agentgateway.dev
           kind: AgentgatewayBackend
-          name: opensearch-ml-mcp
+          name: opensearch-ml-mcp-actors
           weight: 1
 ---
 apiVersion: agentgateway.dev/v1alpha1
@@ -315,6 +455,7 @@ spec:
       mode: Optional
       providers:
         - issuer: https://iam.${settings.domain}/realms/platform
+          audiences: [agentgateway]
           jwks:
             remote:
               url: http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs

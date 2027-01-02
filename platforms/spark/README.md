@@ -151,7 +151,8 @@ sequenceDiagram
 
 See [AUTH.md](../../infrastructure/AUTH.md) §3.6, §3.7, §4.8, §4.9. Summary:
 History Server SSO via oauth2-proxy (`spark-history-viewer`); Spark Connect JWT
-+ `spark-connect-user` at kgateway (device-flow public client); jobs
+with the audience `spark-connect` + `spark-connect-user` at kgateway (device-flow
+public client `spark-connect`; a token of another program is refused); jobs
 authenticate to Polaris and Kafka as the `spark` service account (secret
 injected from `spark-platform-credentials` via `SPARK_SUBMIT_OPTS`, never in a
 CR); S3 via Pod Identity (Spark, History Server) and Polaris-vended

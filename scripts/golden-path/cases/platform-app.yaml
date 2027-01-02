@@ -17,7 +17,7 @@
     replicas: 2
     allowFrom: [acme-orders]
     route: {host: acme-shop, callers: jwt, audiences: [acme-shop], roles: [acme-reader]}
-    client: {enabled: true, secret: shop-oidc-client, flows: [STANDARD, SERVICE_ACCOUNT], redirectPaths: [/oauth2/callback], roles: [polaris-lakehouse-reader]}
+    client: {enabled: true, secret: shop-oidc-client, flows: [STANDARD, SERVICE_ACCOUNT], redirectPaths: [/oauth2/callback]}
     postgres: {enabled: true, name: orders, backup: {bucket: acme-orders-db}}
     kafka: {topics: [{name: acme.orders.v1, config: {retention.ms: "604800000"}}, {name: acme.one.v1, partitions: 1, replicas: 1}], produce: [acme.orders.v1], consume: [acme.orders.v1], group: acme.shop}
     opensearch: {enabled: true, indices: [{name: acme-orders, mappings: {properties: {at: {type: date}}}}]}
@@ -45,7 +45,7 @@
     HTTPRoute/shop: {spec: {hostnames: [acme-shop.kind.example.test], parentRefs: [{name: platform-gateway, sectionName: https}]}}
     GatewayExtension/shop-jwt: {spec: {jwt: {validationMode: Strict, providers: [{issuer: "https://iam.kind.example.test/realms/platform", audiences: [acme-shop], forwardToken: false}]}}}
     TrafficPolicy/shop: {spec: {targetRefs: [{kind: HTTPRoute, name: shop}], rbac: {action: Allow}}}
-    KeycloakOIDCClient/acme-shop: {metadata: {namespace: keycloak}, spec: {client: {redirectUris: ["https://acme-shop.kind.example.test/oauth2/callback"], serviceAccountRoles: [polaris-lakehouse-reader]}}}
+    KeycloakOIDCClient/acme-shop: {metadata: {namespace: keycloak}, spec: {client: {redirectUris: ["https://acme-shop.kind.example.test/oauth2/callback"]}}}
     KafkaTopic/acme.orders.v1: {metadata: {namespace: kafka, annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}}, spec: {replicas: 3, config: {min.insync.replicas: 2, retention.ms: "604800000"}}}
     KafkaTopic/acme.one.v1: {spec: {replicas: 1, config: {min.insync.replicas: 1}}}
     KafkaUser/acme-shop: {metadata: {namespace: kafka}, spec: {authorization: {acls: [{resource: {type: topic, name: acme.orders.v1, patternType: literal}, operations: [Write, Describe]}]}}}
@@ -88,6 +88,11 @@
 - {case: the gateway without roles, values: {name: shop, image: "a:1", route: {host: acme-shop, callers: jwt, audiences: [acme-shop]}}, refused: "needs audiences and roles"}
 - {case: sign-in without an address to come back to, values: {name: shop, image: "a:1", route: {host: acme-shop, callers: app}, client: {enabled: true}}, refused: "route.host and client.redirectPaths"}
 - {case: Kafka without an identity, values: {name: shop, image: "a:1", kafka: {produce: [acme.a]}}, refused: "needs client.enabled"}
+- case: a program that signs in to Polaris as itself
+  namespace: acme-shop
+  values: {name: report, image: "registry.example.test/platform/report:1.0", client: {enabled: true, name: acme-report, flows: [SERVICE_ACCOUNT], roles: [polaris-lakehouse-reader]}}
+  has: {KeycloakOIDCClient/acme-report: {spec: {client: {loginFlows: [SERVICE_ACCOUNT], serviceAccountRoles: [polaris-lakehouse-reader]}}}}
+- {case: a role for the program in a client with which people sign in too, values: {name: shop, image: "a:1", client: {enabled: true, flows: [DEVICE, SERVICE_ACCOUNT], roles: [polaris-lakehouse-reader]}}, refused: "client.flows has to be [SERVICE_ACCOUNT]"}
 - {case: Kafka without a group, values: {name: shop, image: "a:1", client: {enabled: true, flows: [SERVICE_ACCOUNT]}, kafka: {consume: [acme.a]}}, refused: "kafka.consume needs kafka.group"}
 - {case: roles for nobody, values: {name: shop, image: "a:1", route: {host: a, callers: app}, client: {enabled: true, redirectPaths: [/cb], roles: [x]}}, refused: "add SERVICE_ACCOUNT"}
 - {case: an image without a version, values: {name: shop, image: registry.example.test/platform/shop}, refused: "/image"}

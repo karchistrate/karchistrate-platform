@@ -36,8 +36,9 @@ TENANT = "platform.karchistrate.dev/tenant"
 ADMIN = {"username": "somebody", "groups": ["system:masters", "system:authenticated"]}
 # What the root Application passes on for kind (environments/templates/_tenants.tpl).
 VALUES = {"environment": "kind", "domain": "kind.example.test", "registry": "registry.example.test/platform",
-          "snapshots": "gs://ate-snapshots/", "products": ["clickhouse", "kafka", "kagent", "keycloak", "monitoring", "opensearch", "polaris", "rustfs", "spark"],
-          "workerPool": {"workerImage": "registry.example.test/platform/ateworker-gvisor:v1.0.1"}}
+          "snapshots": "gs://ate-snapshots/", "products": ["clickhouse", "kafka", "kagent", "keycloak", "monitoring", "opensearch", "polaris", "rustfs", "spark", "substrate"]}
+# Only for the part `delivery`, as there.
+WORKER_POOL = {"workerImage": "registry.example.test/platform/ateworker-gvisor:v1.0.1"}
 
 
 def run(*args, stdin=None, check=True, timeout=300):
@@ -88,7 +89,7 @@ def tenants(folder, where=CASES):
         for part in ("base", "delivery"):
             values = f"{folder}/values.json"
             with open(values, "w", encoding="utf-8") as file:
-                json.dump({**VALUES, "part": part, "tenant": document}, file)
+                json.dump({**VALUES, "part": part, "tenant": document, **({"workerPool": WORKER_POOL} if part == "delivery" else {})}, file)
             objects += yaml(run("helm", "template", "x", f"{CHARTS}/platform-tenant", "-f", values).stdout)
     return result
 

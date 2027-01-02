@@ -140,7 +140,7 @@ created a user. Line by line:
 | `create roles -s name=agentgateway-ui-viewer` | creates a **realm role**, which is what the app checks |
 | `create groups -s name=agentgateway-ui-users` | creates the **group** people are put in |
 | `add-roles --gname … --rolename …` | grants the role to every group member |
-| `SID=$(… microprofile-jwt …)` + `create client-scopes/$SID/scope-mappings/realm` | puts the role into the `microprofile-jwt` scope. Operator-created clients have `fullScopeAllowed=false`, so without this mapping the role **never reaches the token's `groups` claim** and the app denies access |
+| `CID=$(… clientId=agentgateway-ui …)` + `create clients/$CID/scope-mappings/realm` | lets the app's own client have the role in its tokens. Operator-created clients have `fullScopeAllowed=false`, so without this mapping the role **never reaches the token's `groups` claim** and the app denies access. The snippet used the shared scope `microprofile-jwt` for it until step 1.8; that gave the role to every client |
 | `create users …` + `set-password …` | creates the user and sets a non-temporary password |
 | `UID_=…`, `GID=…`, `update users/$UID_/groups/$GID … -n` | looks up the ids and **joins the user to the group** (`-n`: no merge, a bare PUT) |
 
@@ -186,8 +186,8 @@ user jdoe jdoe@example.com Jane Doe "${JDOE_PASSWORD:?export JDOE_PASSWORD}" \
   argocd-admins argo-workflows-admins agentgateway-ui-users kagent-users \
   opensearch-admins lakehouse-admins
 
-# machine: m2m_client <clientId> <secret> <realm-role>...
-m2m_client rag-ingest "${RAG_INGEST_SECRET:?export RAG_INGEST_SECRET}" opensearch-rag-writer
+# machine: m2m_client <clientId> <secret> aud:<service>... <realm-role>...
+m2m_client rag-ingest "${RAG_INGEST_SECRET:?export RAG_INGEST_SECRET}" aud:agentgateway opensearch-rag-writer
 
 # Polaris: polaris_principal <name> <principal-role>...
 polaris_principal jdoe lakehouse-admin
@@ -272,11 +272,16 @@ Request `scope=microprofile-jwt` or the `groups` claim (the roles) is absent.
 
 ### 6.3 What each resource server needs besides the token
 
+Each of the first three takes only a token with **its own name as the audience** (`aud`,
+[ADR 0020](../docs/adr/0020-tokens-only-for-their-service.md)). `m2m_client` sets it with `aud:<service>`. A client in Git
+gets `polaris` by itself if its `serviceAccountRoles` have a `polaris-*` role. For others, add the client to
+[clients.yaml](products/keycloak/realm-reconciler/clients.yaml). Kafka goes by the client's name instead.
+
 | Target | Needs | Where |
 | --- | --- | --- |
-| agentgateway East/West (`agentgateway:8080`) | any valid realm token; per-route CEL may require a role (e.g. `/mcp/opensearch*` needs `opensearch-rag-reader`/`-writer`/`opensearch-admin`) | realm role on the client |
-| OpenSearch REST | `opensearch-rag-reader` / `opensearch-rag-writer` / `opensearch-agent-memory` / `opensearch-admin` | realm role (already mapped in `roles_mapping.yml`) |
-| Polaris | principal `service-account-<clientId>` **and** a `polaris-lakehouse-*` realm role | `polaris.json` (Git) or `polaris_principal` + realm role |
+| agentgateway East/West (`agentgateway:8080`) | `aud=agentgateway`; per-route CEL may require a role (e.g. `/mcp/opensearch*` needs `opensearch-rag-reader`/`-writer`/`opensearch-admin`) | audience and realm role at the client |
+| OpenSearch REST (through agentgateway it is exchanged, and `aud=agentgateway` is enough) | `aud=opensearch`, and `opensearch-rag-reader` / `opensearch-rag-writer` / `opensearch-agent-memory` / `opensearch-admin` | realm role (already mapped in `roles_mapping.yml`) |
+| Polaris | `aud=polaris`, principal `service-account-<clientId>` **and** a `polaris-lakehouse-*` realm role | `polaris.json` (Git) or `polaris_principal` + realm role |
 | Kafka (`kafka-oauth.kind.karchistrate.test:443`, SASL/OAUTHBEARER) | a `KafkaUser` **named after the clientId** with its ACLs; the topic must exist | Git ([kafka-user.yaml](environments/kind/kafka/manifests/cluster/kafka-user.yaml)) for workload clients; `kafka_user` for personal clients. Product KafkaUsers are created at bootstrap by `kind-kafka-cluster` |
 | kagent controller API | `kagent-user` | realm role |
 | Agent Registry API (`agentgateway…:8080/agentregistry/v0`, `arctl`) | `agentregistry-user` for reads, `agentregistry-publisher` for any other method | realm role |
@@ -492,7 +497,7 @@ spec:
   ([platforms/substrate/TODO.md](../platforms/substrate/TODO.md)).
 - **For Keycloak principals** (people, M2M clients), add a realm role per
   capability (for example `opensearch-mcp-admin-tools`) to `realm-import.yaml`,
-  scope-map it into `microprofile-jwt`, and match it in the CEL. Grant it to
+  give it to the clients that people use in `clients.yaml` (`kagent`), and match it in the CEL. Grant it to
   people through a group and to clients with `m2m_client`.
 - `Allow` is the safe default: once one `Allow` rule exists, everything else is
   denied. Avoid `Deny` rules, because an evaluation error fails open.
@@ -569,12 +574,12 @@ environment (`environments/<env>/<product>/manifests/`):
 | # | Object | Where | Purpose |
 | --- | --- | --- | --- |
 | 1 | `NetworkPolicy` | product namespace | the MCP server accepts traffic **only from the `agentgateway` namespace**, so nothing can bypass steps 3 to 5 |
-| 2 | `AgentgatewayBackend` (`spec.mcp.targets[]`, `policies.auth.passthrough: {}`) | product namespace | the MCP server as an agentgateway backend. `passthrough` forwards the caller's token so the data store can authorize the caller (layer 5) |
+| 2 | `AgentgatewayBackend` (`spec.mcp.targets[]`, `policies.auth`) | product namespace | the MCP server as an agentgateway backend, one per route. So that the data store can authorize the caller (layer 5): `oauthTokenExchange` for Keycloak principals (then 4a needs its own `jwtAuthentication` with `preserveToken: true`), `passthrough: {}` for agents, whose token already has the right audience. Without `auth` the server gets no token |
 | 3 | `HTTPRoute`(s) on Gateway `agentgateway/agentgateway` | product namespace | `/mcp/<name>` for Keycloak principals, `/mcp/actors/<name>` for kagent agents. Two routes, because each route's JWT policy trusts a different issuer, and MCP OAuth discovery (`jwtAuthentication.mcp`) allows exactly one provider |
-| 4a | `AgentgatewayPolicy` `traffic.authorization` → Keycloak route | product namespace | who may reach the server: a realm role in `jwt.groups`. Authentication comes from the Gateway-wide `keycloak-jwt` policy |
+| 4a | `AgentgatewayPolicy` `traffic.authorization` → Keycloak route | product namespace | who may reach the server: a realm role in `jwt.groups`. Authentication comes from the Gateway-wide `keycloak-jwt` policy, which also checks the audience `agentgateway` |
 | 4b | `AgentgatewayPolicy` `traffic.jwtAuthentication` + `traffic.authorization` → actor route | product namespace | replaces Keycloak with Substrate's issuer (`https://idp.ate-system.svc`, JWKS through an `AgentgatewayBackend` to `idp.ate-system.svc` trusting `substrate-ca-bundle`), audience = the server's name, CEL `jwt.sub.startsWith('actor/<namespace>/')` |
 | 5 | `AgentgatewayPolicy` `backend.mcp.authorization` → the `AgentgatewayBackend` | product namespace | **which tools** each identity may list and call (§7.4) |
-| 6 | Realm role(s) + `microprofile-jwt` scope mapping (+ group) | every env's `realm-import.yaml` | the roles steps 4a and 5 check. |
+| 6 | Realm role(s) (+ group), and which clients get them | every env's `realm-import.yaml`, and [clients.yaml](products/keycloak/realm-reconciler/clients.yaml) for all environments | the roles steps 4a and 5 check. A role that no client has never reaches a token |
 | 7 | `RemoteMCPServer` (`url: …/mcp/actors/<name>`, `actorJwt.audiences: [<name>]`) | `kagent` namespace (or the agent's namespace) | the agent-facing server. The audience must equal step 4b's |
 | 8 | `Agent` `spec.template.inline.tools[].mcp` (`server` + `tools` list) | same namespace | which tools the model is offered (layer 1). Keep it a subset of step 5 |
 | 9 | Data-store mapping (e.g. OpenSearch `roles_mapping.yml`) | product tier | maps the realm role and/or `actor/<namespace>/*` to least-privilege data roles |
@@ -652,10 +657,10 @@ data authorization then follow the user's groups, and the same agent gives a
    policy whose rules key on `jwt.groups` (§7.4), one realm role per
    capability.
 4. **Keycloak**: the capability roles and their groups in `realm-import.yaml`
-   (§7.5 step 6). Users get access through groups, as for any product. List each
-   role under `scopeMappings` (`microprofile-jwt`) too: operator-created clients,
-   `kagent` among them, have `fullScopeAllowed=false`, so an unmapped role never
-   reaches `jwt.groups` and everyone gets a 403.
+   (§7.5 step 6). Users get access through groups, as for any product. Give each
+   role to the client `kagent` in `clients.yaml` too: operator-created clients
+   have `fullScopeAllowed=false`, so otherwise the role never reaches
+   `jwt.groups` and everyone gets a 403. `kagent` has the roles of tenants already.
 5. **Data store**: OpenSearch already maps realm roles in `roles_mapping.yml`.
    Add index-, document- or field-level security per role as needed.
 
@@ -663,10 +668,9 @@ Caveats (from kagent's credential-injection design and source):
 
 - **The user's token is inside the sandbox.** The runtime receives it with
   every request in any case (§7.1). With passthrough the runtime also
-  *uses* it, so a prompt-injected agent could call anything that accepts that
-  token until it expires (Keycloak default: 5 minutes). Keep token lifetimes
-  short, and set `audiences` on agentgateway's Keycloak JWT policy (a known
-  gap, [AUTH.md §7](AUTH.md#7-known-gaps--hardening-backlog)). kagent can keep the token out
+  *uses* it, so a prompt-injected agent could call everything that the user may
+  use **at agentgateway** until it expires (Keycloak default: 5 minutes). No
+  other service takes it (`aud=agentgateway`). kagent can keep the token out
   of runtimes ("gateway token passthrough"), but only in an embedding program
   that registers `EgressPolicyCompilers`, not in the stock controller.
 - **No caller token, no tools.** Requests without one fail rather than
@@ -711,49 +715,29 @@ example's realm role, not `kagent-user`, and their tokens an audience of their o
 
 In the OAuth sense, **on-behalf-of (OBO)** means a middle tier **exchanges**
 the incoming user token at the identity provider for a **new** token for the
-downstream service (RFC 8693 token exchange; Microsoft's "OBO flow"). Pattern A
-does something simpler: it **forwards the same token**.
+downstream service (RFC 8693 token exchange; Microsoft's "OBO flow"). Since
+[ADR 0020](../docs/adr/0020-tokens-only-for-their-service.md) Pattern A has both: the agent **forwards** the
+user's token to agentgateway, and agentgateway **exchanges** it for OpenSearch.
 
-| | User token passthrough (Pattern A, today) | OAuth OBO / token exchange |
+| | The agent → agentgateway (passthrough) | agentgateway → OpenSearch (exchange) |
 | --- | --- | --- |
-| Mechanism | the runtime forwards the incoming token unchanged (`tokenPassthrough`) | the middle tier trades it at Keycloak for a new token |
-| Audience | unchanged: `aud=kagent` (issued for the kagent UI) | the downstream service, e.g. `aud=opensearch` |
-| Scope | everything the user's token carries (all `groups`) | narrowed to what the downstream service needs |
-| Who is calling | the downstream sees only the user | the user as `sub`, the calling service as actor (`act` claim) |
-| Downstream check | must accept a token issued for **another** audience | can require `aud` = itself |
-| Leaked token | usable wherever it's accepted, until it expires | usable only at that one downstream service |
+| Mechanism | kagent's runtime forwards the incoming token unchanged (`tokenPassthrough`) | agentgateway trades it at Keycloak for a new token (`oauthTokenExchange`, client `agentgateway`) |
+| Audience | `aud=agentgateway`: meant for the gateway, whichever program got it | `aud=opensearch` |
+| Scope | every role that the client `kagent` may have and the user has | only the user's OpenSearch roles |
+| Who is calling | the gateway sees only the user | OpenSearch sees only the user: no `act` claim names the agent (step 6.5) |
+| Leaked token | usable at every route of agentgateway that the user may use, until it expires | usable only at OpenSearch, 5 minutes at most |
 
-**Why passthrough works here, and the risk.** It works only because neither
-hop checks the audience: agentgateway's Keycloak JWT policy has `audiences`
-unset ([AUTH.md §7](AUTH.md#7-known-gaps--hardening-backlog)), and OpenSearch's
-`openid_keycloak_auth_domain` checks issuer and signature, not audience. A token
-the browser obtained for kagent is therefore accepted by agentgateway and
-OpenSearch, and so is a stolen copy.
+**What this doesn't solve.** kagent 1.0.0's runtime can only pass the token on, so the
+sandbox still holds one that works at agentgateway. A hijacked agent can use the
+other MCP servers that its user may use. kagent's "gateway token passthrough" hook, in a
+custom embedding program, could exchange at Substrate's egress gateway instead.
 
-**Hardening path to true OBO (not implemented):**
-
-1. **Keycloak**: enable standard token exchange on a confidential client that
-   performs the exchange, and define the downstream audience (for example a
-   client `opensearch`). The exchange is a token request with
-   `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`,
-   `subject_token=<user token>` and `audience=opensearch`. Check the Keycloak
-   26.7 token-exchange documentation for the client and audience rules.
-2. **Something in the chain must exchange.** kagent 1.0.0's runtime only
-   passes tokens through. Candidates: agentgateway backend auth on the MCP
-   route (only if the deployed agentgateway version supports token exchange),
-   the MCP server, or kagent's "gateway token passthrough" hook in a custom
-   embedding program, which could exchange at Substrate's egress gateway so
-   the sandbox never sees the user's token.
-3. **Then require the audience downstream**: `audiences: [opensearch]` on the
-   agentgateway route policy and a required audience in OpenSearch's Keycloak
-   auth domain. Forwarded `aud=kagent` tokens are then rejected; only exchanged
-   tokens work.
-
-The user-visible result (per-user tools and data) is the same either way.
-Token exchange adds audience isolation, narrower scope and an auditable
-delegation chain. The example's resource names (`opensearch-obo-agent`,
-`opensearch-obo`, `opensearch-ml-obo`) predate this distinction; they use
-passthrough.
+**For an MCP server of your own** that calls a service as the user: copy the
+backend `opensearch-mcp` and the policy `opensearch-mcp-access`
+([agentgateway-mcp.yaml](environments/kind/opensearch/manifests/agentgateway-mcp.yaml)). The service needs a name as
+its audience (an audience-only client like `opensearch`, `loginFlows: []`), has to refuse other
+audiences, and the client `agentgateway` needs that audience and the service's roles in
+`clients.yaml`. [AUTH.md §4.5](AUTH.md#45-kagent--mcp-tools--per-agent-actor-jwt--token-passthrough) says what each setting is for.
 
 #### Set up per-user access for people
 
@@ -773,8 +757,8 @@ passthrough.
    AGENT_USER_PASSWORD=... scripts/kagent/invoke-agent-as.sh kagent/opensearch-obo-agent alice "What do we know about X?"
    ```
 
-   The script signs the user in through the `kagent` client (the same token
-   the browser path forwards), port-forwards `kagent-controller`, sends one
+   The script signs the user in through the `kagent` client (the same access
+   token that kagent gets from the browser path), port-forwards `kagent-controller`, sends one
    A2A `SendMessage`, and prints the reply. Check agentgateway's log for the
    user's `jwt.sub` and status on the MCP route:
    `kubectl -n agentgateway logs deploy/agentgateway | grep 'http.path=/mcp/opensearch'`.
@@ -856,8 +840,7 @@ needs one of:
 1. Keep every **actor-identity** agent limited to what all `kagent-users`
    may do (shared knowledge bases, read-only tools), as today.
 2. For user-specific or sensitive data, build **user-token-passthrough
-   agents** (Pattern A), so access follows each user's own groups. Plan the
-   token-exchange hardening before using them for anything sensitive.
+   agents** (Pattern A), so access follows each user's own groups.
 3. If users must not even **see** some agents, choose between a custom
    `Authorizer` and a separate kagent installation (Pattern B).
 
@@ -869,7 +852,7 @@ it an identity of its own only when the backend can't authorize the caller.
 
 | Backend | MCP server identity | How | Example |
 | --- | --- | --- | --- |
-| Validates the caller's JWT (OpenSearch; Polaris; any Keycloak-protected API) | **none**: forward the caller's token | agentgateway backend auth `passthrough: {}`; the server forwards the `Authorization` header. Pin the backend endpoint, so a caller can't redirect its token elsewhere | `opensearch-mcp-server` (`OPENSEARCH_HEADER_AUTH`, `OPENSEARCH_DYNAMIC_CONNECTION=false`, [mcp-server.yaml](environments/kind/opensearch/manifests/mcp-server.yaml)); ML Commons MCP inside OpenSearch |
+| Validates the caller's JWT (OpenSearch; Polaris; any Keycloak-protected API) | **none**: the caller's token, exchanged for one with the backend's audience | agentgateway backend auth `oauthTokenExchange` for people and clients, `passthrough: {}` for agents' own tokens (§7.6); the server forwards the `Authorization` header. Pin the backend endpoint, so a caller can't redirect its token elsewhere | `opensearch-mcp-server` (`OPENSEARCH_HEADER_AUTH`, `OPENSEARCH_DYNAMIC_CONNECTION=false`, [mcp-server.yaml](environments/kind/opensearch/manifests/mcp-server.yaml)); ML Commons MCP inside OpenSearch |
 | Can't validate a JWT (Postgres, SaaS API with a key) | **own credential**, least privilege, one server instance per trust level | Postgres: a CNPG/ESO login with a read-only role or row-level security. SaaS: the key from ESO. Tool access is then decided **only** at agentgateway (layer 4) | none on the platform yet (§7.4, Postgres) |
 | Accepts workload identities (OpenSearch REST) | **Kubernetes ServiceAccount JWT** or **mTLS client certificate**, instead of a password | projected SA token with audience `opensearch`, or a cert-manager certificate from `platform-internal-ca`, mapped in `roles_mapping.yml` | [AUTH.md §4.4](AUTH.md#44-opensearch-rest--one-resource-server-five-identities) |
 | Keycloak-protected API called **as the server itself** | **M2M client in Git** (`KeycloakOIDCClient`, `SERVICE_ACCOUNT`, secret via ESO) | §6.1. Never the local script: the workload must survive a rebootstrap without you | `spark` client |
@@ -880,7 +863,7 @@ caller credential:
 | Field | Tool sees | Use for |
 | --- | --- | --- |
 | `actorJwt` | the **agent** (Actor JWT, injected by Substrate) | platform MCP servers behind `/mcp/actors/*` (default) |
-| `tokenPassthrough: true` | the **calling user** (their Keycloak token) | per-user access, §7.6 Pattern A |
+| `tokenPassthrough: true` | the **calling user** (their Keycloak token, or what agentgateway exchanged it for) | per-user access, §7.6 Pattern A |
 | `headersFrom` with a Secret | a **static credential**, injected by Substrate's egress gateway (the runtime gets a placeholder) | third-party MCP servers that only take an API key |
 
 In every case, give the server a NetworkPolicy that admits only the

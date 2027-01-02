@@ -369,11 +369,13 @@ and read-only users in `argo-workflows-viewers`. Every other authenticated
 user gets **no access**, the same model as Argo CD (`argocd-admins` /
 `argocd-viewers`, empty default role).
 
-> **Role scope mapping (required).** Operator-created clients have
+> **The client's roles (required).** Operator-created clients have
 > `fullScopeAllowed: false`, and the `KeycloakOIDCClient` CRD cannot change
-> that or add scope mappings. A role therefore only reaches the token if a scope
-> maps it, so the realm import maps `argo-workflows-admin` and
-> `argo-workflows-viewer` onto the `microprofile-jwt` client scope (`scopeMappings`). Without it the `groups`
+> that or add scope mappings. A role therefore only reaches the token if the client
+> may have it: `argo-workflows` has its roles in
+> [clients.yaml](../../infrastructure/products/keycloak/realm-reconciler/clients.yaml), and the realm
+> reconciler brings them into Keycloak ([ADR 0020](../../docs/adr/0020-tokens-only-for-their-service.md)).
+> Without it the `groups`
 > claim is **omitted entirely** and every login fails with
 > `{"code":7,"message":"not allowed"}`.
 >
@@ -418,9 +420,9 @@ user gets **no access**, the same model as Argo CD (`argocd-admins` /
 > $KC create roles  -r platform -s name=argo-workflows-admin
 > $KC create groups -r platform -s name=argo-workflows-admins
 > $KC add-roles     -r platform --gname argo-workflows-admins --rolename argo-workflows-admin
-> # let the role through microprofile-jwt (see "Role scope mapping" above)
-> SID=$($KC get client-scopes -r platform --fields id,name | python3 -c 'import sys,json;print(next(s["id"] for s in json.load(sys.stdin) if s["name"]=="microprofile-jwt"))')
-> $KC create client-scopes/$SID/scope-mappings/realm -r platform -b "[$($KC get roles/argo-workflows-admin -r platform --fields id,name)]"
+> # the client may have the role in its tokens (see "The client's roles" above)
+> CID=$($KC get clients -r platform -q clientId=argo-workflows --fields id --format csv --noquotes)
+> $KC create clients/$CID/scope-mappings/realm -r platform -b "[$($KC get roles/argo-workflows-admin -r platform --fields id,name)]"
 > # then add users to the group (Admin Console → Users → Groups → Join group)
 > ```
 

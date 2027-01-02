@@ -7,8 +7,8 @@
 # environments/<env>/agentregistry/manifests/keycloak-client.yaml). The token
 # must carry realm role agentregistry-user (read) or agentregistry-publisher
 # (publish/edit/delete) in its `groups` claim (requested via the
-# microprofile-jwt scope): agentregistry-oauth2-proxy and agentgateway reject
-# anything else (agentregistry/manifests/{oauth2-proxy,agentgateway}.yaml).
+# microprofile-jwt scope), and the audience agentgateway, which this client has:
+# agentregistry-oauth2-proxy and agentgateway reject anything else (agentregistry/manifests/{oauth2-proxy,agentgateway}.yaml).
 # Tokens live 5 minutes (realm default); re-run for a fresh one.
 #
 # Usage:

@@ -66,6 +66,7 @@ spec:
     providers:
       - name: keycloak
         issuer: https://iam.${settings.domain}/realms/platform
+        audiences: [spark-connect]
         jwks:
           remote:
             url: http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs

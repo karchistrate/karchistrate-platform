@@ -83,7 +83,8 @@ YAML
 role() { # <name> <group> <resource> <verb>
   printf -- '---\napiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata: {name: %s}\nrules: [{apiGroups: ["%s"], resources: [%s], verbs: [%s]}]\n' "$@"
 }
-# For a program of the tenant, with the secret that the platform made, the tenant's own realm role and the device grant.
+# For a program of the tenant, with the secret that the platform made and the tenant's own realm role. And for people on the command
+# line: a client has roles of its own, or people sign in with it (docs/adr/0020).
 sso_client() { # <name> <tenant>
   cat <<YAML
 ---
@@ -96,11 +97,12 @@ spec:
   client:
     displayName: $1
     enabled: true
-    loginFlows: [SERVICE_ACCOUNT, DEVICE]
+    loginFlows: [SERVICE_ACCOUNT]
     auth: {method: client-secret, secretRef: {name: $2-sso, key: client-secret}}
     serviceAccountRoles: [$2-reader${POLARIS:+, polaris-$1}]
 YAML
 }
+device_client() { sso_client "$1" "$2" | sed 's/\[SERVICE_ACCOUNT\]/[DEVICE]/; /serviceAccountRoles/d'; } # <name> <tenant>
 # A unit that is a chart: platform-app, with a route for everybody who has a token of its client and the tenant's role.
 app_unit() {
   local folder="$WORK/$A/apps/app/deploy/envs/kind" chart version
@@ -271,7 +273,7 @@ YAML
   if [[ -n "$KEYCLOAK" ]]; then
     client "$B-client" "https://tt-a-ok.$DOMAIN/" | unit other-client "write a client of the other tenant" "The client $B-client isn't one of the tenant $A"
     client "$A-phish" "https://login.example.test/" | unit redirect "send people's logins to another address" "The client uses the address https://login.example.test/"
-    sso_client "$A-sso" "$A" | unit sso "a client with a secret and a role of its own" "^successfully synced"
+    { sso_client "$A-sso" "$A"; device_client "$A-cli" "$A"; } | unit sso "a client with a secret and a role of its own, and one for people" "^successfully synced"
     app_unit
     POLARIS="" sso_client "$A-theft" "$B" | sed "s/$B-reader/$A-reader/" | unit other-secret "use the secret of the other tenant's client" "has to begin with $A-"
     client "$A-old" "https://tt-a-ok.$DOMAIN/" | unit old-client "a client that loses its grant later" "^successfully synced"
@@ -598,12 +600,12 @@ keycloak_checks() {
   done
   if [[ "$got" == "$roles" ]]; then ok "its client signs in with it, and has the tenant's own role in the token"; else bad "the roles in the token of its client: ${got:-none}, not $roles"; fi
   for _ in $(seq 1 20); do
-    got="$(printf 'client_id=%s&client_secret=%s' "$A-sso" "$(base64 -d <<<"$secret")" \
+    got="$(printf 'client_id=%s&client_secret=%s' "$A-cli" "$(base64 -d <<<"$secret")" \
       | curl -s --max-time 10 --data @- "http://127.0.0.1:$port/realms/platform/protocol/openid-connect/auth/device" | jq -r 'if .user_code then "yes" else .error // "no" end' 2>/dev/null)" || got=""
     [[ "$got" != yes ]] || break
     sleep 3
   done
-  if [[ "$got" == yes ]]; then ok "and the device grant"; else bad "the device grant of its client: ${got:-no answer}"; fi
+  if [[ "$got" == yes ]]; then ok "people sign in on the command line with the other client"; else bad "the device grant of its client: ${got:-no answer}"; fi
   kill "$forward" 2>/dev/null || true; wait "$forward" 2>/dev/null || true
   got="$(realm_names)"
   if [[ "$got" == "group $A-readers group $B-readers ${POLARIS:+role polaris-$A-sso role polaris-$B-sso }role $A-reader role $B-reader" ]]; then ok "the realm has the roles and groups of both tenants"; else bad "roles and groups of the tenants in the realm: ${got:-none}"; fi
@@ -1034,7 +1036,7 @@ down() {
   left="$({ kubectl get namespaces -l "$LABEL in ($A,$B)" -o name
     kubectl get jobs,configmaps,serviceaccounts,externalsecrets.external-secrets.io,secretstores.external-secrets.io,passwords.generators.external-secrets.io -A -l "$LABEL in ($A,$B)" -o name
     kubectl get roles,rolebindings,secrets,applications.argoproj.io,applicationsets.argoproj.io,appprojects.argoproj.io -A -l "$LABEL in ($A,$B)" -o name
-    [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A-client" "$A-old" "$A-sso" --ignore-not-found -o name
+    [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get keycloakoidcclients.k8s.keycloak.org "$A-client" "$A-old" "$A-sso" "$A-cli" --ignore-not-found -o name
     [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get configmaps,externalsecrets.external-secrets.io,passwords.generators.external-secrets.io -l "$LABEL in ($A,$B)" -o name
     [[ -z "$KEYCLOAK" ]] || kubectl -n keycloak get referencegrants.gateway.networking.k8s.io -l "$LABEL in ($A,$B)" -o name
     [[ -z "$KEYCLOAK" ]] || realm_names

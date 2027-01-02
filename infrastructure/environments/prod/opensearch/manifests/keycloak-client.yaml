@@ -78,6 +78,20 @@ spec:
     webOrigins:
       - "https://opensearch.${settings.domain}"
 ---
+# Only a name: Keycloak exchanges a token only for an audience that is a client (docs/adr/0020). Nobody can sign in with it.
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakOIDCClient
+metadata:
+  name: opensearch
+  namespace: keycloak
+spec:
+  keycloakCRName: keycloak
+  realm: platform
+  client:
+    displayName: OpenSearch (audience of tokens, no sign-in)
+    enabled: true
+    loginFlows: []
+---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:

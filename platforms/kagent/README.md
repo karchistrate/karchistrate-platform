@@ -246,20 +246,23 @@ kagent authenticates users through the shared Keycloak `platform` realm (the sam
 issuer Argo CD uses), using the chart's bundled **oauth2-proxy** subchart.
 
 - **oauth2-proxy** (`kagent-system`) validates the Keycloak login and forwards
-  the JWT on the `Authorization` header; the **controller** runs in
+  two tokens: the ID token on `Authorization`, and the access token on
+  `X-Forwarded-Access-Token` (`pass-access-token`), which is the one that counts for
+  the API; the **controller** runs in
   `controller.auth.mode: trusted-proxy`, which **decodes that JWT without
   verifying its signature or expiry**.
 - **Who may sign in** — only users with realm role `kagent-user` (group
   `kagent-users`, in the realm import). oauth2-proxy requests
   `openid profile email microprofile-jwt` (realm roles arrive in `groups`) and
-  sets `allowed-group: kagent-user`. `cookie-refresh: 4m` keeps the forwarded
-  token fresh (Keycloak's default token lifetime is 5m).
+  sets `allowed-group: kagent-user`. `cookie-refresh: 4m` renews both tokens in
+  time (they live 5 minutes), so a session goes on without a new sign-in.
 - **Controller API behind agentgateway** — oauth2-proxy sends `/api/` to the
-  agentgateway East/West Gateway instead of the UI nginx. agentgateway verifies
-  the JWT (Gateway-level Strict `AgentgatewayPolicy`), requires `kagent-user`
-  (route `AgentgatewayPolicy`), strips `X-Agent-Name`/`X-User-Id`, re-attaches
-  the verified JWT (backend auth `passthrough` — `jwtAuthentication` strips it,
-  and without it every call fails as `invalid credentials`), then forwards
+  agentgateway East/West Gateway instead of the UI nginx. agentgateway reads
+  the access token from `X-Forwarded-Access-Token`, verifies it with the audience
+  `agentgateway`, requires `kagent-user` (all in the route's `AgentgatewayPolicy`,
+  which replaces the Gateway-level one), strips `X-Agent-Name`/`X-User-Id`, hands the
+  verified token on in `Authorization` (backend auth `passthrough` — `jwtAuthentication`
+  strips it, and without it every call fails as `invalid credentials`), then forwards
   to `kagent-controller:8083`
   ([controller-gateway.yaml](../../infrastructure/environments/kind/kagent/manifests/controller-gateway.yaml)).
 - **NetworkPolicies** ([networking.yaml](../../infrastructure/environments/kind/kagent/manifests/networking.yaml)) —
@@ -412,8 +415,8 @@ How identities flow, verified against the kagent 1.0.0 source:
 - **Consequence:** an actor-identity agent's downstream access is available to
   every `kagent-user`. Keep such agents to what all of them may do.
 
-**Pattern A — one agent, each user's own permissions (user token passthrough).** Point a
-`RemoteMCPServer` at the Keycloak route with the caller's token:
+**Pattern A — one agent, each user's own permissions.** kagent passes the user's token on to
+agentgateway, which exchanges it. Point a `RemoteMCPServer` at the Keycloak route:
 
 ```yaml
 apiVersion: api.kagent.dev/v1alpha3
@@ -424,7 +427,7 @@ metadata:
   labels:
     kagent.dev/discovery: disabled   # the controller has no caller token
 spec:
-  description: OpenSearch MCP as the calling user (token passthrough)
+  description: OpenSearch MCP as the calling user
   url: http://agentgateway.agentgateway.svc.cluster.local:8080/mcp/opensearch
   protocol: STREAMABLE_HTTP
   tokenPassthrough: true
@@ -438,15 +441,15 @@ agentgateway's route policy, a `backend.mcp.authorization` tool policy on
 - An agent can't mix it with servers on the same origin that don't opt in, so
   a passthrough agent can't also use the `actorJwt` routes on
   `agentgateway:8080`.
-- It is **not OAuth OBO**: kagent forwards the same token (`aud=kagent`, all
-  of the user's groups) instead of exchanging it at Keycloak for a token meant
-  for the downstream service. It works because agentgateway and OpenSearch
-  don't check the audience. Token exchange is the hardening path
+- **Only agentgateway takes the user's token** (`aud=agentgateway`). For OpenSearch, the gateway
+  exchanges it at Keycloak for one with `aud=opensearch` and only the user's OpenSearch roles
+  ([ADR 0020](../../docs/adr/0020-tokens-only-for-their-service.md)). kagent 1.0 itself can't exchange
+  tokens. OpenSearch sees the user, and not that an agent asked for them
   ([IDENTITIES.md §7.6](../../infrastructure/IDENTITIES.md#user-token-passthrough-is-not-oauth-obo)).
 - Requests without a user token fail, tools are discovered on first use, and
   a turn that outlives the 5-minute token gets 401s.
 - The user's token is used inside the sandbox, so a prompt-injected agent can
-  act as the user until the token expires.
+  act as the user **at agentgateway** until the token expires, and nowhere else.
 - **Verified on kind** with the example `kagent/opensearch-obo-agent`
   ([kagent-rag.yaml](../../infrastructure/environments/kind/opensearch/manifests/kagent-rag.yaml)):
   admins and `opensearch-rag-readers` members got cited answers, and a

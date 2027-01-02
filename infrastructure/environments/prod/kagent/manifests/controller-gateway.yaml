@@ -5,9 +5,9 @@
 # JWT WITHOUT verifying signature or expiry. So the browser's /api/ calls are
 # sent by kagent's oauth2-proxy to the agentgateway East/West Gateway instead of
 # straight to the UI nginx -> controller. There:
-#   * the Gateway-level AgentgatewayPolicy (agentgateway/manifests/
-#     keycloak-jwt-policy.yaml, mode Strict) verifies the Keycloak JWT;
-#   * the route policy below additionally requires realm role `kagent-user`;
+#   * the route policy below verifies the person's access token, and requires
+#     realm role `kagent-user`. It replaces the Gateway-level one
+#     (agentgateway/manifests/keycloak-jwt-policy.yaml), which reads Authorization;
 #   * X-Agent-Name / X-User-Id are stripped (as the UI nginx does) so a user
 #     can't select the controller's agent-impersonation path;
 #   * backend auth `passthrough` re-attaches the verified JWT, which
@@ -63,15 +63,28 @@ spec:
       kind: HTTPRoute
       name: kagent-controller-api
   traffic:
+    jwtAuthentication:
+      mode: Strict
+      # Where oauth2-proxy puts the access token (pass-access-token). In Authorization it sends the ID token.
+      location:
+        header:
+          name: x-forwarded-access-token
+      providers:
+        - issuer: https://iam.${settings.domain}/realms/platform
+          audiences: [agentgateway]
+          jwks:
+            remote:
+              url: http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs
+              cacheDuration: 5m
     authorization:
       action: Allow
       policy:
         # Realm roles arrive in `groups` via the microprofile-jwt scope.
         matchExpressions:
           - "'kagent-user' in jwt.groups"
-  # jwtAuthentication strips the validated Authorization header; trusted-proxy
-  # needs it, so re-attach the same token (otherwise every call is
-  # Unauthenticated / "invalid credentials" in the UI).
+  # The controller (trusted-proxy) gets the verified access token in Authorization,
+  # in place of the ID token, and passes it on to agents that work as the person.
+  # Without this every call is Unauthenticated / "invalid credentials" in the UI.
   backend:
     auth:
       passthrough: {}

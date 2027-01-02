@@ -5,10 +5,11 @@
 # invoke-agent-as.sh and sessions-as.sh.
 #
 #   kagent_user_preflight            tools, KUBECONFIG default, Secret access
-#   kagent_user_signin <user> <pw>   sets KAGENT_TOKEN: the user's ID token from
+#   kagent_user_signin <user> <pw>   sets KAGENT_TOKEN: the user's access token from
 #                                    the `kagent` client's authorization-code flow
-#                                    (what oauth2-proxy forwards: aud=kagent, realm
-#                                    roles in `groups`), by posting the login form
+#                                    (what kagent gets through oauth2-proxy and
+#                                    agentgateway: aud=agentgateway, realm roles in
+#                                    `groups`), by posting the login form
 #   kagent_port_forward              port-forwards kagent-system/kagent-controller:8083;
 #                                    sets KAGENT_URL and KAGENT_PF_PID
 #
@@ -52,7 +53,7 @@ kagent_user_signin() {
   code="$(sed -nE 's/.*[?&]code=([^&]*).*/\1/p' <<<"$redirect")"
   [[ -n "$code" ]] || { echo "Error: login failed for $username (wrong password, or a required action is pending)" >&2; exit 1; }
   KAGENT_TOKEN="$("${KAGENT_CURL[@]}" "$ISSUER/protocol/openid-connect/token" -d grant_type=authorization_code -d client_id=kagent \
-    --data-urlencode "client_secret=$client_secret" --data-urlencode "redirect_uri=$REDIRECT_URI" -d "code=$code" | jq -r '.id_token // empty')"
+    --data-urlencode "client_secret=$client_secret" --data-urlencode "redirect_uri=$REDIRECT_URI" -d "code=$code" | jq -r '.access_token // empty')"
   [[ -n "$KAGENT_TOKEN" ]] || { echo "Error: token exchange failed" >&2; exit 1; }
 }
 

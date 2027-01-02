@@ -4,7 +4,7 @@ apiVersion: v2
 name: platform-app
 description: A program with its route, client, database, topics, indices, metrics and traces.
 type: application
-version: 0.1.0
+version: 0.1.1
 dependencies:
-  - {name: platform-lib, version: 0.1.0, repository: "file://../platform-lib"}
-  - {name: platform-db, version: 0.1.0, repository: "file://../platform-db", alias: postgres, condition: postgres.enabled}
+  - {name: platform-lib, version: 0.1.1, repository: "file://../platform-lib"}
+  - {name: platform-db, version: 0.1.1, repository: "file://../platform-db", alias: postgres, condition: postgres.enabled}

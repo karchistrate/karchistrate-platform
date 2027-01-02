@@ -47,9 +47,9 @@ spec:
         provider: Keycloak
       providers:
         - issuer: https://iam.${settings.domain}/realms/platform
-          # audiences: intentionally unset (any audience) for dev. In dev/prod
-          # pin the expected audience(s) so a token minted for another service
-          # is rejected here.
+          # Only a token that Keycloak made for this gateway (docs/adr/0020). products/keycloak/realm-reconciler/clients.yaml says
+          # which clients get one. A policy of a route that replaces this one needs the line too.
+          audiences: [agentgateway]
           jwks:
             remote:
               url: http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs

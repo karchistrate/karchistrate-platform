@@ -22,7 +22,7 @@ apiVersion: v2
 name: shop
 version: 0.0.0
 dependencies:
-  - {name: platform-app, version: 0.1.0, repository: "oci://ghcr.io/karchistrate/charts"}
+  - {name: platform-app, version: 0.1.1, repository: "oci://ghcr.io/karchistrate/charts"}
 ```
 
 `values.yaml` next to it:
@@ -67,7 +67,8 @@ platform-agent:
 * **A program never has the account of its database.** That one can delete the backups. `platform-app` and `platform-mcp` give each program an account with its own name, and refuse the same name for both. The program gets the password and the
   certificate of the CA, and not the key.
 * **No route without a decision.** `route.callers` has no default. With `jwt`, the gateway checks the token, its audience and the role before the program sees a request. The route is made after its policy.
-  An audience is the name of a client in Keycloak that may call: its tokens carry it when `client` of a `platform-app` made it. The role is in a token only when the caller asks for the scope `microprofile-jwt`.
+  An audience is the name of a client in Keycloak that may call: its tokens carry it when `client` of a `platform-app` made it. The role is in a token only when the caller asks for the scope `microprofile-jwt`. Tokens of a tenant's client have only roles of the tenant, and no service of the platform takes them
+  ([ADR 0020](../../../docs/adr/0020-tokens-only-for-their-service.md)).
 * **The agent's identity comes from Substrate,** a token for each request, and no agent has a secret for an MCP server. The server gets the name of the agent as `x-caller-sub`, and not the token.
 * **Nobody goes around the gateway.** An MCP server, and a program with `callers: jwt`, believe what the gateway tells them about the caller. So only their gateway may connect to them, and Prometheus to the metrics. `allowFrom` opens more.
   If the metrics have no port of their own, Prometheus's namespace can also reach the program itself.
