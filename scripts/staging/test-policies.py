@@ -335,7 +335,12 @@ def live(folder):
         if operation == "create":
             out = kubectl("create", "--dry-run=server", item=case["object"], user=user)
         elif operation == "update":
-            out = kubectl("replace", item=case["object"], user=user)
+            for _ in range(5):
+                out = kubectl("replace", item=case["object"], user=user)
+                # A controller changed the object in the same moment, so no policy was asked. Any other answer counts.
+                if out.returncode == 0 or "(Conflict)" not in out.stderr:
+                    break
+                time.sleep(1)
         elif operation == "deletecollection":  # all of a kind at once; the label keeps the others out of it
             out = kubectl("delete", "--raw", f"{case['path']}?labelSelector=case%3D{case['old']['metadata']['name']}", user=user)
         else:

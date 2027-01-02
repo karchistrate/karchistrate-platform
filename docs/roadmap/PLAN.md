@@ -1001,14 +1001,14 @@ The owner decided on it on 2026-12-24. It is created at 7.0; until then there is
 
 ## 4. Phased plan
 
-**Order of the next steps (owner, 2026-12-29):** 1.0a → 1.0b → 1.0c → **1.0d (AWS EKS proof of concept)** → 1.1–1.7 → E.9 →
+**Order of the next steps (owner, 2026-12-29):** 1.0a → 1.0b → 1.0c → **1.0d (AWS EKS proof of concept)** → 1.1–1.8 → E.9 →
 Phases 2–7. Phases 0, E (up to E.8), K, C and R are done.
-E.9 comes after 1.7 because it needs the tenancy of 1.2–1.4.
+E.9 comes after 1.8, because it needs the tenancy of 1.2–1.4, and the examples should get the right tokens from the start.
 
 **Postponed, to be picked up at any time (owner, 2026-12-29):** **0.8c3** (what is left of going public) and **0.8d** (the web UIs
 from the phone). No step waits for them. The check by a friend in 0.8c3 is ready to run as soon as 1.2d is merged. E.11 is optional and also independent.
 
-**Critical path to "agentic SDLC MVP on kind":** 1.0 → 1.1–1.7 → 2 → 3.1–3.2 → 4.1–4.4 → 5.1–5.3 → 7.0–7.6. The estimate of
+**Critical path to "agentic SDLC MVP on kind":** 1.0 → 1.1–1.8 → 2 → 3.1–3.2 → 4.1–4.4 → 5.1–5.3 → 7.0–7.6. The estimate of
 2026-12-06 was **5–7 weeks** of focused sessions for the whole path, including Phases 0 and E. Phase E
 added about a week and de-risked everything after it. 1.0d is off this path and adds five or six sessions.
 Pushback on scope: the Copilot harness (3.3–3.4), Matrix (Phase 8) and the recovery-aware SRE agents (Phase 9) come after
@@ -1037,7 +1037,7 @@ examples need a home. Each example also feeds the SDLC directly:
 
 ```mermaid
 flowchart LR
-  P0[0 Repos] --> PE[E Examples: scripted agents + teardown] --> PR[R Rename] --> DM[1.0a-c Delivery model] --> POC[1.0d EKS proof of concept] --> P1[1.1-1.7 Tenancy] --> P2[2 Workloads + golden path]
+  P0[0 Repos] --> PE[E Examples: scripted agents + teardown] --> PR[R Rename] --> DM[1.0a-c Delivery model] --> POC[1.0d EKS proof of concept] --> P1[1.1-1.8 Tenancy] --> P2[2 Workloads + golden path]
   POC -. scripts reused .-> PD
   PE -. patterns harvested .-> P2
   P1 --> P3[3 LLM routing] --> P7
@@ -1708,7 +1708,7 @@ client. The scheduled half needs a different security decision, because kagent c
 **E.0 extra (optional):** a `karchistrate-workloads/.devcontainer/` with the toolchains the examples need (Rust,
 kubectl, argocd, helm, yq, crane), so the repo builds on any machine or in Codespaces.
 
-E.1–E.4 were the **minimum** before Phase 1; E.0–E.8 are done. E.9 comes after 1.7, because it needs the tenancy of 1.2–1.4, and E.10 after E.9. E.11 is optional, at any time.
+E.1–E.4 were the **minimum** before Phase 1; E.0–E.8 are done. E.9 comes after 1.8, because it needs the tenancy of 1.2–1.4, and E.10 after E.9. E.11 is optional, at any time.
 
 ### Phase R: rename to Karchistrate (detour, added 2026-12-26)
 **Goal:** the name "Archistrate" becomes **Karchistrate** everywhere: GitHub, images, domains, cluster, code and docs. The
@@ -2953,8 +2953,23 @@ The pull requests of 1.2a and 1.2b were to be merged after 1.2c, because the Mac
 * Publish to GHCR OCI. Add chainsaw tests on an ephemeral kind in CI.
 * *Result:* built and tested on throwaway kind clusters, see [handoffs/1.6.md](handoffs/1.6.md), the charts' [README](../../infrastructure/charts/golden-path/README.md) and [ADR 0019](../adr/0019-golden-path-charts.md) (proposed). Contract `v1alpha1.6`. Nothing is published yet. The verify session on the Mac is next.
 
-**1.7 Docs: `ADDING-A-TENANT.md` with the runbook for removing one, AUTH/IDENTITIES updates** · S · E · deps: 1.6 · then run **E.9** (examples onto
-tenancy).
+**1.7 Docs: `ADDING-A-TENANT.md` with the runbook for removing one, AUTH/IDENTITIES updates** · S · E · deps: 1.6
+
+**1.8 Tokens only for the service they are meant for, with standard token exchange (RFC 8693)** · L · R · deps: 1.7 · then run **E.9** (examples onto tenancy) (owner, 2027-01-02)
+* **Why:** a service has to refuse a token that doesn't name it as the audience ([RFC 9068](https://www.rfc-editor.org/rfc/rfc9068), section 4), and MCP [forbids passing a token on](https://modelcontextprotocol.io/specification/latest/basic/security_best_practices).
+  Today agentgateway, OpenSearch and Polaris don't check the audience, and some agents pass on the person's own token ([IDENTITIES.md §7.6](../../infrastructure/IDENTITIES.md#user-token-passthrough-is-not-oauth-obo)). `platform-app` with `callers: jwt` and `platform-mcp` check it already.
+* **Before the first real tenant:** the client scope `microprofile-jwt` carries all the platform's roles, and a tenant's client can ask for it. A tenant's app that a platform admin signs in to could then hold a token that OpenSearch takes as an admin's, if the tenant has network access to it. This is read from
+  the configuration, **not tried**.
+* **In this order,** because refusing tokens first would break sign-ins and agents that work:
+  1. **Try both on a throwaway cluster:** the tenant's case above, and standard exchange with `examples/03-per-user-tools` or the agent `opensearch-obo-agent`. Keycloak supports it fully, and agentgateway 1.7.0 has the fields (`oauthTokenExchange` in an `AgentgatewayPolicy`), but nobody here has tried them.
+     Also: what happens when Keycloak is down, or the person's token is old?
+  2. **Keep the platform's roles out of tenants' tokens,** for example with scopes of their own. This may be the quickest protection.
+  3. **List who calls which service,** and give each caller a token with the right audience.
+  4. **Exchange the token** wherever a person's token is passed on today.
+  5. **Then the services refuse every other token:** agentgateway, OpenSearch and Polaris.
+* An ADR records the decision, and IDENTITIES.md, AUTH.md and TENANTS.md follow. Split the step as §0 says if it grows too large: 1 and 2 first.
+* Not part of it: a token that also names the agent (6.5).
+* *Done when:* tests show that each of the three services refuses a token for another audience, that a tenant's app can't get a token with a role of the platform, and that a person still gets their own rights through an agent, and somebody without the role doesn't.
 
 ### Phase 2: Workloads repo and golden-path proof (done manually before automating)
 **2.1 Complete karchistrate-workloads CI** (the skeleton already exists from E.0) · M · E · deps: 1.6
@@ -3103,19 +3118,12 @@ tenancy).
 * Each server: `ae-mcp` scaffold, actor-JWT auth behind agentgateway, a tool allow-list, contract tests, and a
   golden-path deploy.
 
-**6.5 Trials: token exchange (RFC 8693)** (owner, 2027-01-02). Only trials on a throwaway cluster, each with a handoff. **Nothing of them goes into the platform;** the owner decides afterwards.
-* **Why:** where the person counts, an agent passes on the person's own token today ([IDENTITIES.md §7.6](../../infrastructure/IDENTITIES.md#user-token-passthrough-is-not-oauth-obo)). It works at every service that takes it, and doesn't say that an agent is calling.
-
-**6.5a Standard exchange** · S · R · deps: 1.6
-* Keycloak supports it fully. agentgateway 1.7.0 has the fields (`oauthTokenExchange` in an `AgentgatewayPolicy`), and nobody here has tried them. The gateway exchanges the person's token for one that is only for the service behind it.
-* Try it with `examples/03-per-user-tools` or the agent `opensearch-obo-agent`: the service refuses the old token and takes the new one, somebody without the role is still refused, and what happens when Keycloak is down or the token is old.
-* *The handoff says:* whether to build it, which clients and settings it needs, and what changes in `platform-mcp`. It needn't wait for 6.5b.
-
-**6.5b Delegated exchange: the person and the agent in one token (`act`)** · S · R · deps: 6.5a, an upgrade of Keycloak to 26.8 or later
-* In Keycloak it is experimental in 26.7, which we run, and a preview in 26.8, off by default. It also needs fine-grained admin permissions v2, a second feature and the consent of the person.
-* **The questions that decide:** does Keycloak take a token of Substrate as the actor? If not, every agent needs a client in Keycloak, which [ADR 0003](../adr/0003-actor-jwt-mcp-auth.md) avoids. And how do both tokens get to the gateway? kagent 1.0.0 sends either the
-  person's or the agent's to one address.
-* *The handoff says:* what works, what is missing upstream, and how much there would be to change.
+**6.5 Delegated token exchange: the person and the agent in one token (`act`)** · S · R · deps: 1.8, an upgrade of Keycloak to 26.8 or later (owner, 2027-01-02)
+* **Why:** after 1.8 a service knows the person and refuses tokens that aren't for it, but not that an agent is calling for that person.
+* **First reassess: is it fully supported (GA) in Keycloak by now?** On 2027-01-02 it was experimental in 26.7, which we ran, and a preview in 26.8, off by default. It also needed fine-grained admin permissions v2, a second feature and the consent of the person. Keycloak advises against previews in production.
+* **Then try it on a throwaway cluster, GA or not.** Two questions decide. Does Keycloak take a token of Substrate as the actor? If not, every agent needs a client in Keycloak, which [ADR 0003](../adr/0003-actor-jwt-mcp-auth.md) avoids. And how do both tokens get to the gateway? kagent 1.0.0 sends either the person's or the agent's to one address.
+* **If it is GA and both questions are solved:** an ADR that adds to ADR 0003, and a build step right after this one, if the owner agrees. **If not:** nothing goes into the platform, and 12.2 looks at it again.
+* *Done when:* the handoff says whether it is GA, what works, what is missing upstream, how much there would be to change, and what the owner decided.
 
 ### Phase 7: Agentic software developer (sub-plan)
 * **Where it lives:** the private `karchistrate-autonomous` (§3.5, D59), created at 7.0. General pieces, such as MCP servers
@@ -3521,8 +3529,8 @@ tenant (§1.5 terminology note).
 * Note: starting registration only at this step means SMS arrives weeks after the rest. Pull just the
   *registration* earlier if you change your mind.
 
-**12.2 🔒 Reassess delegated token exchange** · S · R · deps: 6.5b (owner, 2027-01-02)
-* Is it fully supported in Keycloak now (GA), and are the two questions of 6.5b answered? Then an ADR that adds to ADR 0003, and a build step. If not: write down what is missing, and when to look again.
+**12.2 🔒 Reassess delegated token exchange again** · S · R · deps: 6.5 (owner, 2027-01-02) · not needed if 6.5 led to a build step
+* Is it fully supported in Keycloak now (GA), and are the two questions of 6.5 answered? Then an ADR that adds to ADR 0003, and a build step. If not: write down what is missing, and when to look again.
 
 
 ---
@@ -3684,7 +3692,7 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | E.7a | done (2026-12-23) | branches `se3/E.7-ambient-agent` in both repos (build and verify sessions). E.7 split into a (events) and b (schedule). Platform (kind only): agent namespace `ex-07-ambient-agent`, its watch-list entry and Substrate grant, Kafka grants, the three Argo Events kinds in the `examples` whitelist (`helm upgrade argocd`, revision 10), and a platform-owned route to one Agent for one Keycloak client with a rate limit (ADR 0008 decision 6). Workloads: `examples/07-ambient-agent`, Argo Events and a Rust `waker`; duplicates and retries start no second run, what fails goes to a dead-letter topic. Mac: deploy 37 s → verify **19/19**, twice → teardown 26 to 70 s, zero leftovers, idempotent; no broker restarted; `01-hello-agent` still 10/10. One fix: teardown deletes the consumer group. Five live apps track the branch until the merge. See [handoffs/E.7a.md](handoffs/E.7a.md). |
 | E.7b | done (2026-12-24) | branches `se3/E.7b-scheduled-agent` in both repos (build and verify sessions). Owner decision: an Argo Events calendar (Mondays 06:00 UTC) in front of the `waker`, not kagent's `ScheduledRunService` (ADR 0008 decision 6): same identity, route and rate limit, in Git, no new grant. One slot is one run. Mac: deploy 22 s → verify **23/23** (E.7a's 19 and 4 new; two ticks of one slot gave one kagent session; the real model answered) → teardown 46 s, zero leftovers, idempotent; Ctrl-C during verify deletes `schedule-now`, and Argo CD leaves it alone. No fixes, no `helm upgrade`, no platform app touched. Not proven: a real Monday tick. See [handoffs/E.7b.md](handoffs/E.7b.md). |
 | E.8 | done (2026-12-24) | branches `se3/E.8-approval-gate` in both repos (build and verify sessions). Platform (kind only): [ADR 0011](../adr/0011-approval-gates-for-application-workflows.md), agent namespace `ex-08-approval-gate`, gate namespace `ex-08-approval-gate-workflows` with an approver account, two admission policies and a quota (`kind-argo-workflows-approval-gates`), `WorkflowTemplate` in the `examples` whitelist (`helm upgrade argocd`, revision 11). Workloads: `examples/08-approval-gate`, one Rust binary (MCP tool, notify, publish) and ntfy. Mac: deploy 46 s → verify **52/52** with the full 30 minutes (nothing is published without a person; the agent and the tool server can't approve, change or forge a request; the same request publishes once) → the owner's approval in a browser → teardown 60 s, zero leftovers, idempotent; `02-mcp-actor-jwt` still 20/20, `spark-platform-smoke` succeeded. One fix: the route syncs after its policy. Merged as #187 + archistrate/archistrate-workloads#26. Then, on `se3/E.8-approval-form`: the approval form asks `approve-or-reject` and starts with `choose`, because the owner overlooked the preselected `reject` twice (`verify.sh` **53/53**). See [handoffs/E.8.md](handoffs/E.8.md). |
-| E.9 | not started | after 1.7; needs the tenancy of 1.2–1.4 |
+| E.9 | not started | after 1.8; needs the tenancy of 1.2–1.4 |
 | E.10 | not started | after E.9; `10-opensearch-notes`, added by the owner on 2027-01-01. The optional step that had this number is E.11 |
 | R.0 | done (2026-12-26) | organization `karchistrate`, the empty organization `archistrate` holds the old name, repos renamed, old SSH and HTTPS URLs redirect, rulesets and secrets kept, 163/163 Synced/Healthy; mirrors in `~/backups/karchistrate-pre-rename-2026-12-26/`. Display name and organization profile updated; the owner did the trademark search |
 | R.1 | done (2026-12-26) | #9 and karchistrate/karchistrate-workloads#33 merged after a backup of all 6 databases; Argo CD's own image through the bootstrap `helm upgrade` (revision 13). About 5 minutes to 163/163 Synced/Healthy; only finished Jobs still name the old registry. `cnpg-backups.sh backup` timed out on the idle `kagent-db`: `select pg_switch_wal()` archived its end WAL. Do the same in R.4 |
@@ -3736,7 +3744,7 @@ decide:** none before 1.3. D11 was decided on 2026-12-31: the native policies, w
 | 1.5a | done (2027-01-01) | branch `se3/1.5a-cnpg-backup-design`, #51, only docs. [ADR 0016](../adr/0016-database-backups-and-restores-from-git.md) is accepted: the generation of a database is its name in Git, a restored one starts next to the old one, and the switch is a pull request. Tried on a throwaway kind cluster without Argo CD; not on EKS. See [handoffs/1.5a.md](handoffs/1.5a.md). Next: 1.5b, after 1.4c and 1.4d |
 | 1.5b | done (2027-01-02) | branch `se3/1.5b-cnpg-backups`, #54. A tenant's database is backed up, restored to a point in time and switched over with pull requests, and a weekly drill restores the newest backup. The archive of a database can't change, and its account is only for it. Argo CD shows a database that can't archive, and an hourly job finds those without a backup. The contract is `v1alpha1.5`. On the Mac, commit `dd0664c`: 169 applications Synced and Healthy, `database-test.sh run` 57 checks, `tenancy-test.sh run` 188 checks, `verify-all.sh --quick` 14 suites, 0 failed, and the alert came and went. A cluster that was made again: only on a throwaway one. Not on EKS. See [handoffs/1.5b.md](handoffs/1.5b.md). Next: 1.6 |
 | 1.6 | built, verify pending (2027-01-02) | branch `se3/1.6-product-charts`, draft PR #56 against `main`, **not merged**, no chart published. [ADR 0019](../adr/0019-golden-path-charts.md) is proposed. `platform-db`, `platform-app`, `platform-mcp` and `platform-agent` in `infrastructure/charts/golden-path`, and the workflow that publishes them with a tag. The contract is `v1alpha1.6`. Proven on throwaway kind clusters with Argo CD and Keycloak; not with a real agent, and not on EKS. See [handoffs/1.6.md](handoffs/1.6.md). Next: a verify session on the Mac, then the tags, then 1.7 |
-| 1.7 – 12.2 | not started | update as sessions complete. 6.5 (trials of token exchange) and 12.2 (look at it again) added 2027-01-02. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
+| 1.7 – 12.2 | not started | update as sessions complete. 1.8 (tokens only for their service, standard token exchange), 6.5 (delegated token exchange: reassess and try) and 12.2 (look at it again) added 2027-01-02. 11.0 (README v2) added 2026-12-13, 11.0b (the operator's manual) 2026-12-31 |
 | D.0 | done (2026-12-30) | in 1.0d1; Phase D only checks it |
 | D.1 | built (2026-12-30) | in 1.0d2; runs again after the kind MVP |
 | D.2 – D.4 | built (2026-12-30) | in 1.0d3; run again after the kind MVP |
