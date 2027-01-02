@@ -1680,6 +1680,8 @@ client. The scheduled half needs a different security decision, because kagent c
 * **A new suite for OpenSearch's agents** (owner, 2026-12-31), `scripts/suites/` in karchistrate-workloads, so that `verify-all.sh` runs it: load one document into `rag-platform`, ask
   `opensearch-rag-agent` and `opensearch-obo-agent` about it as a throwaway user, and check that both answers name the document as their source. Then delete the document, the sessions and the user.
   In 1.3c both agents worked with Claude, but the knowledge base was empty. It needs nothing of the tenancy, so it can also be built earlier.
+  * **Built ahead of the rest of E.9 (2027-01-01):** the suite `opensearch-agents`, `scripts/suites/50-opensearch-agents.sh`. It passed on the Mac (2027-01-02, 15 checks), and nothing was left over. The document has a random part number and address, and both answers must have both.
+    The suite writes it into the index and not into Kafka, which would keep it, so Data Prepper is still without a test. On a fresh cluster the suite needs OpenAI's key too, for the embeddings.
 * *Done when:* every example still passes `deploy`/`verify`/`teardown`, with no admin-only steps beyond creating the
   namespace.
 
