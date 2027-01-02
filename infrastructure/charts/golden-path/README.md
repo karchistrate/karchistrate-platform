@@ -1,7 +1,7 @@
 # Golden-path charts
 
 Charts for what a tenant runs most often. A chart knows the platform's addresses, certificates, identities and order of deployment, so the tenant only writes what is special about its program.
-They make claims, not rights: what a tenant may have is in its document ([TENANTS.md](../../TENANTS.md)), and the policies check what a chart makes like everything else.
+They make claims, not rights: what a tenant may have is in its `tenant.yaml` ([TENANTS.md](../../TENANTS.md)), and policies in the cluster refuse everything beyond that, also when a chart made it.
 Nobody has to use them. Plain manifests work as before. Why charts, and the rules for them: [ADR 0019](../../../docs/adr/0019-golden-path-charts.md) (proposed).
 
 | Chart | What it makes |
@@ -73,9 +73,11 @@ platform-agent:
 * **Programs run** as an ordinary user, with a read-only file system, without a token for the Kubernetes API, and with limits.
 
 ## What they don't do
-* **Secrets** aren't in the values. The tenant's document names them (grants `secrets` and `keycloak.clientSecrets`), and the charts use the names.
+* **Secrets** aren't in the values. The tenant's `tenant.yaml` names them (grants `secrets` and `keycloak.clientSecrets`), and the charts use the names.
 * **`allowFrom` only opens.** The platform's own rule lets in the same namespace and the platform. Rules of a namespace add up, so a chart can't take anything away.
 * **OpenSearch:** indices and their fields. Not ISM (the deletion of old indices), templates or aliases: the grant has no right to them, because OpenSearch doesn't limit them to the tenant's names.
+* **ClickHouse and Polaris** have no settings here. `tenant.yaml` grants them (`clickhouse`, `polaris`), and the program gets the address and its login through `env`.
+* **Spark and Kafka Connect:** plain manifests in the unit's folder `templates/`. The namespace needs `runs: [spark]` or `runs: [kafkaConnect]` in `tenant.yaml`.
 * **Sign-in for a program that can't do it itself** (oauth2-proxy) isn't there yet.
 * **On EKS** nothing was tried. Buckets for tenants come there with step D.6, and the backups of `platform-db` need them.
 

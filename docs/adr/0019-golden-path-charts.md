@@ -3,12 +3,12 @@
 * **Status:** Proposed
 * **Date:** 2027-01-02
 * **Roadmap step:** 1.6
-* **Builds on:** [ADR 0014](0014-workload-tenancy-and-delivery-contract.md), which says what a tenant may have, and decision D31 in the [plan](../roadmap/PLAN.md) (§1.16): our configuration documents aren't CRDs
+* **Builds on:** [ADR 0014](0014-workload-tenancy-and-delivery-contract.md), which says what a tenant may have, and decision D31 in the [plan](../roadmap/PLAN.md) (§1.16): our configuration files, like `tenant.yaml`, aren't CRDs
 
 This ADR was written after the charts were built, and before they were merged or published. The plan had decided that there are charts. What is new here are the rules for them.
 
 ## Context
-A tenant's document grants rights, and the policies check them. **Using** those rights is still a lot of work. A program with a route that checks tokens, and a database, comes to 19 objects of 14 kinds, with the platform's addresses, its CA, accounts that are
+A tenant's `tenant.yaml`, a file in the installation's configuration repo, says what the tenant may have, and policies in the cluster refuse everything beyond that. **Using** what is allowed is still a lot of work. A program with a route that checks tokens, and a database, comes to 19 objects of 14 kinds, with the platform's addresses, its CA, accounts that are
 separate, network rules and the right order. Until now a tenant copied that from an example. A copy has two problems: it doesn't get later corrections, and a mistake in it is often silent, for example a program that runs with the account of its database and
 could delete the backups.
 
@@ -27,7 +27,7 @@ Options 2 and 3 were only compared, not built.
 ## Decision
 **Option 1: four charts, `platform-app`, `platform-db`, `platform-mcp` and `platform-agent`, and a library `platform-lib` for what they share.** The rules for them:
 
-1. **A chart makes claims and never rights.** It asks for a hostname, a topic or a bucket. Whether the tenant may have it is decided by the tenant's document and the policies, exactly as for manifests that are written by hand. So a chart needs no trust: a
+1. **A chart makes claims and never rights.** It asks for a hostname, a topic or a bucket. Whether the tenant may have it is decided by its `tenant.yaml` and the policies made from it, exactly as for manifests that are written by hand. So a chart needs no trust: a
    tenant that changes one gets no more than before.
 2. **Nobody has to use them.** Plain manifests stay a supported way.
 3. **All charts have one version,** and a published version never changes. A tenant names the version in its `Chart.yaml`. They are published to `oci://ghcr.io/karchistrate/charts`, only when the owner sets the tag `charts-<version>` on a commit of `main`.
@@ -49,6 +49,8 @@ Options 2 and 3 were only compared, not built.
 * **The values are an interface that we have to keep.** A change that breaks them needs a new version, and a text in [UPGRADING.md](../../infrastructure/UPGRADING.md).
 * **A correction reaches a tenant only with a pull request** that raises the version. Until then the old one runs. That also holds for a security fix, so what must hold for everybody belongs into a policy and not into a chart.
 * A chart can't know whether a grant is there. A missing one is refused when Argo CD applies the objects, with the text of the policy.
+* **The charts don't cover everything.** They have no settings for ClickHouse, Polaris, Spark and Kafka Connect. `tenant.yaml` grants all four, and the tenant writes the rest itself: variables of the program, or plain manifests in the same unit. Step E.9, which makes
+  the examples tenants, will show which settings are worth adding.
 * Two things in the platform had to change, because no tenant could let the gateway check Keycloak's tokens before: the right to read Keycloak's keys, and the audience of a client ([ADR 0015](0015-keycloak-realm-reconciler.md)).
 * New packages on GHCR are private. The owner makes each one public once, or Argo CD can't read it.
 
@@ -56,7 +58,7 @@ Options 2 and 3 were only compared, not built.
 `platform-agent` with a real kagent and Substrate, topics on a real Kafka, all products together, EKS, and the workflow that publishes. What was tested is in the [handoff](../roadmap/handoffs/1.6.md).
 
 ## References
-* The charts and how to use them: [`infrastructure/charts/golden-path`](../../infrastructure/charts/golden-path/README.md). For the writer of a tenant's document: [TENANTS.md](../../infrastructure/TENANTS.md#the-charts)
+* The charts and how to use them: [`infrastructure/charts/golden-path`](../../infrastructure/charts/golden-path/README.md). For whoever writes a `tenant.yaml`: [TENANTS.md](../../infrastructure/TENANTS.md#the-charts)
 * `global.platform`: `infrastructure/charts/platform-tenant/templates/delivery.yaml`. The network rule: `base.yaml` next to it
 * The database in detail: [ADR 0016](0016-database-backups-and-restores-from-git.md#in-a-chart-16)
 * Tests: `scripts/golden-path/test.py`, `scripts/golden-path/chainsaw.sh`. Publishing: `.github/workflows/publish-charts.yml`
