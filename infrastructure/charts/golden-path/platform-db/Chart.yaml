@@ -1,0 +1,11 @@
+# A tenant's PostgreSQL database with backups, a weekly restore drill, and a restore that is a change of one or two values
+# (docs/adr/0016, infrastructure/TENANTS.md "A database and its backups").
+apiVersion: v2
+name: platform-db
+description: A PostgreSQL database with backups, a restore drill, and restores by pull request.
+type: application
+version: 0.1.0
+# The version of PostgreSQL, which is the tag of the image: infrastructure/images/cloudnative-pg-cluster/images.yaml.
+appVersion: "18.4"
+dependencies:
+  - {name: platform-lib, version: 0.1.0, repository: "file://../platform-lib"}

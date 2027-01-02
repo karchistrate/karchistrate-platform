@@ -4,8 +4,8 @@
   test-policies.py cli [<folder with cases>]
       Run the cases of scripts/staging/tenancy-test/policies with the kyverno CLI, without a cluster. The CLI treats
       every request as a creation, so changes and deletions are left out, and counted. With another folder (the cases of
-      the contract's last tag), only what was allowed there: it has to be allowed still. Without one, also the example of a
-      tenant's database (infrastructure/examples/tenant-database), as it is and after each of its pull requests.
+      the contract's last tag), only what was allowed there: it has to be allowed still. What the
+      golden-path charts make is tested in the same way by scripts/golden-path/test.py.
   test-policies.py manifests <out dir of render-apps.sh>
       Run the policies of three dummy tenants, with the kyverno CLI, on everything that the platform deploys, as if Argo CD
       created it, and on what the platform sets up for those tenants. Nothing may be refused.
@@ -180,30 +180,6 @@ def verdict(case, messages):
     return True
 
 
-def example(folder, crd_file, policies, rendered):
-    """How many objects of the example of a database are refused, at the beginning and after each pull request."""
-    source, states = f"{ROOT}/infrastructure/examples/tenant-database", {}
-    for state, patches in {"at the beginning": [], "restore": ["1-restore"], "switch": ["1-restore", "2-switch"], "back": ["1-restore", "2-switch", "back"],
-                           "sleep": ["1-restore", "2-switch", "3-sleep"], "remove": ["1-restore", "2-switch", "3-sleep", "4-remove"]}.items():
-        work = tempfile.mkdtemp(dir=folder)
-        run("cp", "-R", f"{source}/deploy", work)
-        for patch in patches:
-            run("git", "-C", work, "apply", f"{source}/pull-requests/{patch}.patch")
-        text = json.dumps(yaml(None, *sorted(glob.glob(f"{work}/deploy/envs/kind/*.yaml"))))
-        states[state] = json.loads(text)
-        for item in states[state]:
-            item["metadata"]["namespace"] = "acme-orders"
-    with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        results = list(pool.map(lambda objects: kyverno(folder, crd_file, policies, objects, caller("acme"), labels(rendered)), states.values()))
-    bad = 0
-    for (state, objects), found in zip(states.items(), results):
-        refused = [f"{' '.join(item)}: {message}" for _, item, status, message in found if status in ("fail", "error")]
-        checked = {item for _, item, status, _ in found if status == "pass"}
-        bad += len(refused) + (not checked)
-        print(f"  {'FAIL' if refused or not checked else 'ok  '}  the example of a database, {state}: {len(objects)} objects, {len(checked)} checked by a policy" + "".join(f"\n        {line}" for line in refused))
-    return bad
-
-
 def cli(folder, other=None):
     crd_file, rendered = crds(folder), tenants(folder, other or CASES)
     policies = [item for objects in rendered.values() for item in objects if is_policy(item)]
@@ -236,7 +212,6 @@ def cli(folder, other=None):
                   for rule in item["spec"].get("matchConstraints", {}).get("resourceRules", []))} - used
         if unused:
             print(f"FAIL  policies without a case: {', '.join(sorted(unused))}")
-        bad += example(folder, crd_file, policies, rendered)
     return bool(bad) or (not other and bool(unused))
 
 

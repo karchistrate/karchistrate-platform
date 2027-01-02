@@ -1,0 +1,7 @@
+# The unit is a chart that only uses another one. Argo CD gets platform-db from the registry, and gives it the domain and the registry of the
+# installation (global.platform).
+apiVersion: v2
+name: orders
+version: 0.0.0
+dependencies:
+  - {name: platform-db, version: 0.1.0, repository: "oci://ghcr.io/karchistrate/charts"}

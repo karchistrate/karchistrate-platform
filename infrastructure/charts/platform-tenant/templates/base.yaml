@@ -124,6 +124,10 @@ metadata:
     # The platform's CA, for their TLS: ConfigMap platform-ca-bundle.
     platform.karchistrate.dev/trust-bundle: "true"
     {{- end }}
+    {{- if and $.Values.workerPool (not $agents) }}
+    # The CA of Substrate, with which agentgateway checks the tokens of agents at a route of this namespace: ConfigMap substrate-ca-bundle.
+    platform.karchistrate.dev/substrate-trust-bundle: "true"
+    {{- end }}
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
     {{- include "tenant.keep" $ | nindent 4 }}
@@ -240,7 +244,9 @@ spec:
   podSelector: {}
   policyTypes: [Ingress]
 {{- else }}
-# In: the same namespace, and the platform (whatever isn't a tenant's: gateways, operators, Prometheus).
+# In: the same namespace, and the platform (whatever isn't a tenant's: gateways, operators, Prometheus). Not ate-system, from where the
+# connections of all agents come, of every tenant: they come through agentgateway, which knows who they are and what they may call.
+# A tenant that wants them to come directly adds a rule.
 # Out: every pod of the cluster, whose own rules decide, the API server, and the internet only with the grant `egress`.
 # A NetworkPolicy doesn't know hostnames, so then it is all of the internet, on the ports of the origins. The tenant can add rules.
 apiVersion: networking.k8s.io/v1
@@ -261,6 +267,7 @@ spec:
         - namespaceSelector:
             matchExpressions:
               - {key: platform.karchistrate.dev/tenant, operator: DoesNotExist}
+              - {key: kubernetes.io/metadata.name, operator: NotIn, values: [ate-system]}
   egress:
     - to:
         - namespaceSelector: {}

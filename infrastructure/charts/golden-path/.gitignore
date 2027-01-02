@@ -1,0 +1,3 @@
+# `helm dependency build` copies the neighbours into each chart (scripts/staging/golden-path.sh).
+*/charts/
+*/Chart.lock

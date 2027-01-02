@@ -125,18 +125,27 @@ spec:
   syncPolicy:
     applicationsSync: create-update
     preserveResourcesOnDeletion: true
+  # Two looks at each repo: the folders, and those of them that are a Helm chart. Argo CD puts `path` and `values` in after the content of a
+  # Chart.yaml, so nothing that a tenant writes into one can change them.
   generators:
-    {{- range $spec.sources }}
-    - git:
-        repoURL: {{ .repoURL | quote }}
-        revision: {{ .revision | quote }}
-        directories:
-          {{- range .units }}
-          - path: {{ printf "%s/deploy/envs/%s" . $.Values.environment | quote }}
+    {{- range $source := $spec.sources }}
+    - merge:
+        # The same for both only if the repo and the folder are.
+        mergeKeys: [values]
+        generators:
+          {{- range $look := list "directories" "files" }}
+          - git:
+              repoURL: {{ $source.repoURL | quote }}
+              revision: {{ $source.revision | quote }}
+              {{ $look }}:
+                {{- range $source.units }}
+                - path: {{ printf "%s/deploy/envs/%s%s" . $.Values.environment (eq $look "files" | ternary "/Chart.yaml" "") | quote }}
+                {{- end }}
+              values:
+                repoURL: {{ $source.repoURL | quote }}
+                revision: {{ $source.revision | quote }}
+                folder: {{ "{{ .path.path }}" | quote }}
           {{- end }}
-        values:
-          repoURL: {{ .repoURL | quote }}
-          revision: {{ .revision | quote }}
     {{- end }}
   template:
     metadata:
@@ -158,6 +167,17 @@ spec:
         # of a product it can be another tenant's.
         syncOptions: [ServerSideApply=true, FailOnSharedResource=true]
         retry: {limit: 10, backoff: {duration: 10s, factor: 2, maxDuration: 5m}}
+  # A chart gets what it has to know of the installation as global.platform, for example the domain: the golden-path charts need it. These win
+  # over the values of the unit. It is no secret, and nothing relies on it: the policies check what the chart makes.
+  {{- $platform := dict "environment" .Values.environment "tenant" $tenant "domain" .Values.domain "registry" .Values.registry "snapshots" .Values.snapshots }}
+  templatePatch: |
+    spec:
+      source:
+        path: {{ "{{ .path.path }}" | quote }}
+        {{ "{{- if hasKey .path \"filename\" }}" }}
+        helm:
+          valuesObject: {{ dict "global" (dict "platform" $platform) | toJson }}
+        {{ "{{- end }}" }}
 {{- /* The workers for agents, which a tenant can't create itself: whoever may write a WorkerPool can take over a node. */}}
 {{- if .Values.workerPool }}
 {{- range $spec.grants.namespaces.names }}

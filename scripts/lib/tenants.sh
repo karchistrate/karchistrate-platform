@@ -129,13 +129,15 @@ tenant_git() (
   git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=15 "$@" </dev/null
 )
 
-# <folder> <name of the release> <namespace>: what Argo CD would make of a folder: Kustomize, Helm or plain files.
+# <folder> <name of the release> <namespace> <tenant> <environment>: what Argo CD would make of a folder: Kustomize, Helm or plain files. A chart
+# gets global.platform, as from the tenant's ApplicationSet. Nobody looks at the domain and the registry here.
 _rendered() {
-  local file
+  local file platform
   if [[ -f "$1/kustomization.yaml" || -f "$1/kustomization.yml" || -f "$1/Kustomization" ]]; then kubectl kustomize "$1"
   elif [[ -f "$1/Chart.yaml" ]]; then
-    [[ ! -f "$1/Chart.lock" ]] || helm dependency build "$1" >/dev/null || return 1
-    helm template "$2" "$1" --namespace "$3"
+    [[ ! -f "$1/Chart.lock" && ( -d "$1/charts" || "$(yq '.dependencies | length' "$1/Chart.yaml")" == 0 ) ]] || helm dependency build "$1" >/dev/null || return 1
+    platform="$(jq -nc --arg tenant "$4" --arg environment "$5" '{$tenant, $environment, domain: "example.test", registry: "example.test", snapshots: "gs://example/"}')"
+    helm template "$2" "$1" --namespace "$3" --set-json "global.platform=$platform"
   else
     for file in "$1"/*.yaml "$1"/*.yml "$1"/*.json; do [[ ! -f "$file" ]] || { echo ---; cat "$file"; echo; }; done
   fi
@@ -155,7 +157,7 @@ _tenants_archives() {
     while read -r folder; do
       [[ -n "$folder" ]] || continue
       unit="${folder#"$dir/tree/"}"; unit="$(cut -d/ -f2 <<<"$unit")"
-      if ! _rendered "$folder" "$unit" "$prefix$unit" >"$dir/rendered.yaml" 2>/dev/null || ! yq -o json -I 0 '.' "$dir/rendered.yaml" >"$dir/objects.json" 2>/dev/null; then
+      if ! _rendered "$folder" "$unit" "$prefix$unit" "$tenant" "$environment" >"$dir/rendered.yaml" 2>/dev/null || ! yq -o json -I 0 '.' "$dir/rendered.yaml" >"$dir/objects.json" 2>/dev/null; then
         echo "! $tenant the unit $unit can't be rendered here"; continue
       fi
       jq -c --arg namespace "$prefix$unit" 'select(type == "object") | if .kind == "List" then .items[] else . end | .metadata.namespace //= $namespace

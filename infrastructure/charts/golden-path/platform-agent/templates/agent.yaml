@@ -1,0 +1,92 @@
+{{- $name := .Values.name }}
+{{- $labels := include "lib.labels" (dict "root" . "name" $name) }}
+# Where it runs: the platform's workers in this namespace (WorkerPool `agents`), with the state of its sessions in this namespace's folder.
+apiVersion: api.kagent.dev/v1alpha3
+kind: Harness
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations: {argocd.argoproj.io/sync-wave: "1"}
+spec:
+  kagent: {}
+  substrate:
+    workerPoolRef: {name: agents}
+    snapshotPolicy: {location: {{ include "lib.platform" (dict "root" . "key" "snapshots") }}{{ .Release.Namespace }}/}
+{{- /* All servers have the same origin, the gateway, and Substrate makes one token for an origin. So that token has to be for all of them. */}}
+{{- $audiences := list }}
+{{- range .Values.mcpServers }}{{ $audiences = append $audiences .server }}{{ end }}
+{{- if ne (len $audiences) (len ($audiences | uniq)) }}{{ fail "mcpServers has a server twice: give it one list of tools" }}{{ end }}
+{{- range .Values.mcpServers }}
+---
+# The gateway lets this agent in by its own identity, a token that Substrate puts into the request.
+apiVersion: api.kagent.dev/v1alpha3
+kind: RemoteMCPServer
+metadata:
+  name: {{ $name }}-{{ .server }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations: {argocd.argoproj.io/sync-wave: "1"}
+spec:
+  description: {{ .description | default .server | quote }}
+  url: http://agentgateway.agentgateway.svc.cluster.local:8080/mcp/actors/{{ .server }}
+  protocol: STREAMABLE_HTTP
+  timeout: {{ .timeout | default "30s" }}
+  actorJwt:
+    audiences: {{ $audiences | sortAlpha | toJson }}
+    expirationSeconds: 900
+{{- end }}
+{{- range .Values.egress }}
+---
+# Exactly this scheme, host and port, with every path.
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata:
+  name: {{ $name }}-{{ .name }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations: {argocd.argoproj.io/sync-wave: "1"}
+spec:
+  destinations:
+    - origin: {{ .origin }}
+      {{- if .secret }}
+      authentication:
+        header: {{ .header | default "Authorization" }}
+        prefix: {{ hasKey . "prefix" | ternary .prefix "Bearer " | quote }}
+        secretKeyRef: {name: {{ include "lib.secret" (dict "root" $ "name" .secret) }}, key: {{ .key }}}
+      {{- end }}
+{{- end }}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations: {argocd.argoproj.io/sync-wave: "2"}
+spec:
+  harnessRef: {name: {{ $name }}}
+  {{- with .Values.egress }}
+  egressPolicyRefs:
+    {{- range . }}
+    - {name: {{ $name }}-{{ .name }}}
+    {{- end }}
+  {{- end }}
+  template:
+    inline:
+      description: {{ .Values.description | quote }}
+      modelConfig:
+        {{- toYaml .Values.model | nindent 8 }}
+      systemPrompt: {{ .Values.systemPrompt | quote }}
+      {{- with .Values.skills }}
+      skills:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.mcpServers }}
+      tools:
+        {{- range . }}
+        - mcp:
+            server: {kind: RemoteMCPServer, name: {{ $name }}-{{ .server }}}
+            tools: {{ toJson .tools }}
+        {{- end }}
+      {{- end }}

@@ -1,0 +1,10 @@
+# A program of a tenant, with what it uses of the platform: a hostname, sign-in, a database, Kafka, OpenSearch, metrics and traces.
+# The chart makes the claims. What the tenant may have is in its document (infrastructure/TENANTS.md).
+apiVersion: v2
+name: platform-app
+description: A program with its route, client, database, topics, indices, metrics and traces.
+type: application
+version: 0.1.0
+dependencies:
+  - {name: platform-lib, version: 0.1.0, repository: "file://../platform-lib"}
+  - {name: platform-db, version: 0.1.0, repository: "file://../platform-db", alias: postgres, condition: postgres.enabled}

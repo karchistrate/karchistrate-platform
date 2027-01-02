@@ -1,30 +1,46 @@
-# The restore drill: every Sunday, the newest backup into a database that archives nothing, a query, and its deletion. Only a database
-# with this label, which has to be a copy, may be deleted without the platform's owner (infrastructure/TENANTS.md).
-# The result: kubectl -n acme-orders get workflows -l platform.karchistrate.dev/restore-drill
+{{- if .Values.drill.enabled }}
+{{- $names := include "db.names" . | fromJson }}
+{{- $name := $names.name }}
+{{- $drill := printf "%s-drill" $name }}
+{{- $labels := include "lib.labels" (dict "root" . "name" $name) }}
+# The restore drill: the newest backup into a database that archives nothing, a query, and its deletion. Only a database with this
+# label, which has to be a copy, may be deleted without the platform's owner (infrastructure/TENANTS.md).
+# The result: kubectl -n {{ .Release.Namespace }} get workflows -l platform.karchistrate.dev/restore-drill
 apiVersion: v1
 kind: ServiceAccount
-metadata: {name: orders-drill-workflow} # not orders-drill: CloudNativePG makes a Role and a RoleBinding with the name of the database
+metadata:
+  name: {{ $drill }}-workflow # not {{ $drill }}: CloudNativePG makes a Role and a RoleBinding with the name of the database
+  labels:
+    {{- $labels | nindent 4 }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
-metadata: {name: orders-drill-workflow}
+metadata:
+  name: {{ $drill }}-workflow
+  labels:
+    {{- $labels | nindent 4 }}
 rules:
   - {apiGroups: [postgresql.cnpg.io], resources: [clusters], verbs: [create, get, list, watch, delete]}
   - {apiGroups: [argoproj.io], resources: [workflowtaskresults], verbs: [create, patch]}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
-metadata: {name: orders-drill-workflow}
-roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: orders-drill-workflow}
-subjects: [{kind: ServiceAccount, name: orders-drill-workflow, namespace: acme-orders}]
+metadata:
+  name: {{ $drill }}-workflow
+  labels:
+    {{- $labels | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $drill }}-workflow}
+subjects: [{kind: ServiceAccount, name: {{ $drill }}-workflow, namespace: {{ .Release.Namespace }}}]
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: CronWorkflow
 metadata:
-  name: orders-drill
-  labels: {app.kubernetes.io/name: orders, platform.karchistrate.dev/restore-drill: "true"}
+  name: {{ $drill }}
+  labels:
+    {{- $labels | nindent 4 }}
+    platform.karchistrate.dev/restore-drill: "true"
 spec:
-  schedules: ["0 4 * * 0"]
+  schedules: [{{ .Values.drill.schedule | quote }}]
   timezone: Etc/UTC
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 43200 # a cluster that slept catches up
@@ -33,7 +49,7 @@ spec:
   workflowSpec:
     entrypoint: drill
     onExit: remove
-    serviceAccountName: orders-drill-workflow
+    serviceAccountName: {{ $drill }}-workflow
     archiveLogs: false # the logs go to the platform's bucket otherwise, which this account can't write
     ttlStrategy: {secondsAfterCompletion: 691200} # eight days, so there is always a last result
     templates:
@@ -52,50 +68,55 @@ spec:
             apiVersion: postgresql.cnpg.io/v1
             kind: Cluster
             metadata:
-              name: orders-drill
-              namespace: acme-orders
+              name: {{ $drill }}
+              namespace: {{ .Release.Namespace }}
               labels:
-                app.kubernetes.io/name: orders
+                app.kubernetes.io/name: {{ $name }}
                 platform.karchistrate.dev/restore-drill: "true"
             spec:
               instances: 1
               enablePDB: false
-              imageName: registry.example.test/platform/postgresql:18.4
-              serviceAccountName: orders
-              storage: {size: 1Gi}
+              imageName: {{ $names.image }}
+              serviceAccountName: {{ $name }}
+              storage:
+                size: {{ .Values.storage }}
+                {{- with .Values.storageClass }}
+                storageClass: {{ . }}
+                {{- end }}
               resources:
-                requests: {cpu: 100m, memory: 256Mi}
-                limits: {memory: 512Mi}
+                {{- toYaml .Values.resources | nindent 16 }}
+              {{- with .Values.parameters }}
+              postgresql:
+                parameters:
+                  {{- toYaml . | nindent 18 }}
+              {{- end }}
               bootstrap:
                 recovery:
-                  source: in-use
-                  database: orders
-                  owner: orders
-                  secret: {name: acme-orders-db}
+                  {{- include "db.recovery" (dict "names" $names "from" "in-use") | nindent 18 }}
               externalClusters:
                 - name: in-use
                   plugin:
                     name: barman-cloud.cloudnative-pg.io
                     parameters:
-                      barmanObjectName: orders
-                      serverName: orders-g1
+                      barmanObjectName: {{ $name }}
+                      serverName: {{ $name }}-{{ .Values.inUse }}
       - name: query
         activeDeadlineSeconds: 600
         archiveLocation: {archiveLogs: false}
         outputs:
           parameters: [{name: result, valueFrom: {path: /tmp/result}}]
         container:
-          image: registry.example.test/platform/postgresql:18.4
+          image: {{ $names.image }}
           command: [bash, -ec]
           # No row is a failure: a database that is empty was restored, but its data wasn't.
           args: ['psql -v ON_ERROR_STOP=1 -Atc "$QUERY" | tee /tmp/result; test -s /tmp/result']
           env:
-            - {name: QUERY, value: "SELECT count(*) || ' orders, the last one from ' || max(created) FROM orders HAVING count(*) > 0"}
-            - {name: PGHOST, value: orders-drill-rw}
-            - {name: PGDATABASE, value: orders}
+            - {name: QUERY, value: {{ .Values.drill.query | quote }}}
+            - {name: PGHOST, value: {{ $drill }}-rw}
+            - {name: PGDATABASE, value: {{ $names.database }}}
             - {name: PGSSLMODE, value: require}
-            - {name: PGUSER, valueFrom: {secretKeyRef: {name: acme-orders-db, key: username}}}
-            - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: acme-orders-db, key: password}}}
+            - {name: PGUSER, valueFrom: {secretKeyRef: {name: {{ $names.secret }}, key: username}}}
+            - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: {{ $names.secret }}, key: password}}}
           resources:
             requests: {cpu: 10m, memory: 32Mi}
             limits: {memory: 128Mi}
@@ -108,5 +129,6 @@ spec:
             apiVersion: postgresql.cnpg.io/v1
             kind: Cluster
             metadata:
-              name: orders-drill
-              namespace: acme-orders
+              name: {{ $drill }}
+              namespace: {{ .Release.Namespace }}
+{{- end }}

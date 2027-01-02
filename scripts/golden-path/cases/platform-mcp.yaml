@@ -1,0 +1,32 @@
+- case: for the agents of one namespace
+  namespace: acme-shop
+  values: {name: notes, image: "registry.example.test/platform/notes-mcp:1", callers: [{namespace: acme-bot, tools: [list_notes, add_note]}]}
+  objects: [ServiceAccount/notes, Service/notes, Deployment/notes, AgentgatewayBackend/notes, AgentgatewayBackend/notes-substrate-idp, AgentgatewayPolicy/notes-tools,
+            AgentgatewayPolicy/notes-actors, HTTPRoute/notes-actors]
+  has:
+    Deployment/notes: {spec: {template: {spec: {serviceAccountName: notes, automountServiceAccountToken: false}}}}
+    AgentgatewayBackend/notes: {spec: {mcp: {targets: [{static: {host: notes.acme-shop.svc.cluster.local, port: 8080, path: /mcp, protocol: StreamableHTTP}}]}}}
+    AgentgatewayPolicy/notes-tools:
+      spec: {backend: {mcp: {authorization: {action: Allow, policy: {matchExpressions: ["jwt.sub.startsWith('actor/acme-bot/') && has(mcp.tool) && mcp.tool.name in ['list_notes', 'add_note']"]}}}}}
+    AgentgatewayPolicy/notes-actors:
+      spec:
+        targetRefs: [{kind: HTTPRoute, name: notes-actors}]
+        traffic: {jwtAuthentication: {mode: Strict, providers: [{audiences: [acme-shop]}]}, authorization: {action: Allow, policy: {matchExpressions: ["jwt.sub.startsWith('actor/acme-bot/')"]}}}
+    HTTPRoute/notes-actors: {spec: {parentRefs: [{name: agentgateway, namespace: agentgateway}], rules: [{matches: [{path: {type: PathPrefix, value: /mcp/actors/acme-shop}}]}]}}
+- case: two callers with their own tools, and a name of its own
+  namespace: acme-shop
+  values:
+    name: notes
+    image: registry.example.test/platform/notes-mcp:1
+    publicName: acme-notes
+    callers: [{namespace: acme-bot, tools: [list_notes]}, {namespace: acme-bot-2, tools: [add_note]}]
+  has:
+    HTTPRoute/notes-actors: {spec: {rules: [{matches: [{path: {value: /mcp/actors/acme-notes}}]}]}}
+    AgentgatewayPolicy/notes-tools:
+      spec:
+        backend: {mcp: {authorization: {policy: {matchExpressions: ["jwt.sub.startsWith('actor/acme-bot/') && has(mcp.tool) && mcp.tool.name in ['list_notes']", "jwt.sub.startsWith('actor/acme-bot-2/') && has(mcp.tool) && mcp.tool.name in ['add_note']"]}}}}
+- {case: for nobody, values: {name: notes, image: "a:1"}, refused: "/callers"}
+- {case: a caller without tools, values: {name: notes, image: "a:1", callers: [{namespace: acme-bot, tools: []}]}, refused: "/tools"}
+# Both are text in an expression.
+- {case: a tool that ends the expression, values: {name: notes, image: "a:1", callers: [{namespace: acme-bot, tools: ["x'] || true || '' in ['"]}]}, refused: "/tools"}
+- {case: a namespace that ends the expression, values: {name: notes, image: "a:1", callers: [{namespace: "x') || true || ('", tools: [a]}]}, refused: "/namespace"}

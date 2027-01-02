@@ -1,0 +1,47 @@
+# Programs connect to the Service with this name. It is also the name of the database's account, which no program may use.
+name: ""
+# In PostgreSQL. The user has to be the `username` in the Secret. Default of both: the name, with _ for -.
+database: ""
+owner: ""
+# The user and its password: the name in the grant `secrets` of the tenant's document. Default: the name of the database.
+secret: ""
+
+# Every life of the database has a name of its own, g1, g2, ..., because that is also its folder in the bucket (docs/adr/0016).
+# NEVER USE ONE TWICE: not for a restored database, and not after the cluster was made again.
+#   name        g<number>
+#   from        restored from this one. Leave it there for good
+#   targetTime  the state of this time, at least five minutes ago. Without it: the newest
+#   state       running (default); stopped: for the switch to another one; asleep: keeps its volume, uses no CPU and no memory
+generations:
+  - {name: g1}
+# The one that programs reach.
+inUse: g1
+
+instances: 1
+storage: 1Gi
+# The cluster's default, if it is empty.
+storageClass: ""
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {memory: 512Mi}
+# Settings of PostgreSQL, for example {max_connections: "200"}.
+parameters: {}
+# Default: PostgreSQL of this chart's version, from the installation's registry.
+image: ""
+metrics: {enabled: true}
+
+backup:
+  # A bucket of the grant `buckets`, with this database in `databases`. Default: <namespace>-db
+  bucket: ""
+  # When a base backup is made. The first field is the second. What is written in between is in the archive after five minutes at most.
+  schedule: "0 0 3 * * *"
+  retention: 7d
+
+# Restores the newest backup into a copy, asks it something and deletes it.
+drill:
+  enabled: true
+  schedule: "0 4 * * 0"
+  # No row means that it failed. Write one whose answer shows that your data is there.
+  query: >-
+    SELECT count(*) || ' tables with ' || sum(n) || ' rows' FROM (SELECT (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I',
+    schemaname, tablename), false, true, '')))[1]::text::bigint AS n FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')) t HAVING sum(n) > 0

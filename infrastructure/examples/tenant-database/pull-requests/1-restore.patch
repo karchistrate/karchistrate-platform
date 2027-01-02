@@ -1,58 +1,14 @@
-diff --git a/deploy/envs/kind/orders-g2.yaml b/deploy/envs/kind/orders-g2.yaml
-new file mode 100644
-index 0000000..fe23351
---- /dev/null
-+++ b/deploy/envs/kind/orders-g2.yaml
-@@ -0,0 +1,52 @@
-+# Restored from orders-g1 to just before the mistake. orders-g1 isn't touched.
-+apiVersion: postgresql.cnpg.io/v1
-+kind: Cluster
-+metadata:
-+  name: orders-g2
-+  labels: {app.kubernetes.io/name: orders}
-+  annotations:
-+    argocd.argoproj.io/sync-wave: "3"
-+spec:
-+  instances: 1
-+  enablePDB: false
-+  imageName: registry.example.test/platform/postgresql:18.4
-+  serviceAccountName: orders
-+  storage: {size: 1Gi}
-+  resources:
-+    requests: {cpu: 100m, memory: 256Mi}
-+    limits: {memory: 512Mi}
-+  certificates: {serverTLSSecret: orders-tls, serverCASecret: orders-tls}
-+  bootstrap:
-+    recovery:
-+      source: orders-g1
-+      database: orders
-+      owner: orders
-+      secret: {name: acme-orders-db}
-+      # At least five minutes ago: that is how long a change may take to get into the archive. Without it: the newest state.
-+      recoveryTarget: {targetTime: "2027-01-15 09:30:00+00"}
-+  externalClusters:
-+    - name: orders-g1
-+      plugin:
-+        name: barman-cloud.cloudnative-pg.io
-+        enabled: true
-+        isWALArchiver: false
-+        parameters: {barmanObjectName: orders, serverName: orders-g1}
-+  plugins:
-+    - name: barman-cloud.cloudnative-pg.io
-+      enabled: true # Kubernetes adds it otherwise, and Argo CD calls the database OutOfSync
-+      isWALArchiver: true
-+      parameters: {barmanObjectName: orders}
-+---
-+apiVersion: postgresql.cnpg.io/v1
-+kind: ScheduledBackup
-+metadata:
-+  name: orders-g2
-+  labels: {app.kubernetes.io/name: orders}
-+  annotations: {argocd.argoproj.io/sync-wave: "3"}
-+spec:
-+  schedule: "0 0 3 * * *"
-+  immediate: true
-+  backupOwnerReference: cluster
-+  cluster: {name: orders-g2}
-+  method: plugin
-+  pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
+diff --git a/deploy/envs/kind/values.yaml b/deploy/envs/kind/values.yaml
+index 6e3fbfa..9a65cc6 100644
+--- a/deploy/envs/kind/values.yaml
++++ b/deploy/envs/kind/values.yaml
+@@ -2,6 +2,9 @@ platform-db:
+   name: orders
+   generations:
+     - name: g1
++    - name: g2 # restored from g1 to just before the mistake. g1 isn't touched
++      from: g1
++      targetTime: "2027-01-15 09:30:00+00" # at least five minutes ago. Without it: the newest state
+   inUse: g1
+   drill:
+     query: SELECT count(*) || ' orders, the last one from ' || max(created) FROM orders HAVING count(*) > 0

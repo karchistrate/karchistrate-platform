@@ -1,0 +1,61 @@
+{{- with .Values.opensearch }}
+{{- if and .enabled .indices }}
+{{- $labels := include "lib.labels" (dict "root" $ "name" $.Values.name) }}
+{{- $opensearch := include "app.opensearch" $ | fromYaml }}
+{{- $files := dict "indices.json" (toJson .indices) "indices.py" ($.Files.Get "files/indices.py") }}
+{{- /* A Job can't change, so each content has a job of its own. Argo CD deletes the last one. */}}
+{{- $job := printf "%s-indices-%s" $.Values.name (toJson $files | sha256sum | trunc 8) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $job }}
+  labels:
+    {{- $labels | nindent 4 }}
+data:
+  {{- toYaml $files | nindent 2 }}
+---
+# As the program's account, which has the grant.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $job }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $.Values.name }}-indices # not the program's: its Service would send requests here
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ $.Values.name }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: indices
+          # The version of infrastructure/images/opensearch/images.yaml.
+          image: {{ include "lib.platform" (dict "root" $ "key" "registry") }}/python:3.13-slim
+          command: [python3, /files/indices.py]
+          env:
+            {{- toYaml $opensearch.env | nindent 12 }}
+          volumeMounts:
+            - {name: files, mountPath: /files, readOnly: true}
+            {{- toYaml $opensearch.mounts | nindent 12 }}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      volumes:
+        - {name: files, configMap: {name: {{ $job }}}}
+        {{- toYaml $opensearch.volumes | nindent 8 }}
+{{- end }}
+{{- end }}

@@ -111,9 +111,9 @@ account_deletes() {
 }
 # <Application>...: delete them with all that they made, and wait. Somebody has confirmed it before.
 delete_with_objects() {
-  local app namespace resource name objects deadline=$((SECONDS + TIMEOUT))
+  local app namespace resource name objects all="" deadline=$((SECONDS + TIMEOUT))
   for app in "$@"; do
-    objects="$(own_objects "$app")"
+    objects="$(own_objects "$app")"; all+="$objects"$'\n'
     # Argo CD deletes as the tenant's account, which may not delete a database without this.
     while read -r namespace resource name; do
       if [[ -n "$name" ]] && protected "$(kubectl -n "$namespace" get "$resource" "$name" -o json </dev/null)"; then
@@ -138,6 +138,14 @@ delete_with_objects() {
       sleep 2
     done
   done
+  # Argo CD leaves what has Delete=false, as the databases and topics of the golden-path charts do. Here a person has confirmed it.
+  while read -r namespace resource name; do
+    [[ -n "$name" ]] || continue
+    if kubectl -n "$namespace" get "$resource" "$name" --ignore-not-found -o json </dev/null \
+      | jq -e '.metadata.annotations["argocd.argoproj.io/sync-options"] // "" | contains("Delete=false")' >/dev/null; then
+      kubectl -n "$namespace" delete "$resource" "$name" --ignore-not-found --timeout="${TIMEOUT}s" </dev/null
+    fi
+  done <<<"$all"
 }
 # <namespace>: what is in it, with the data by name.
 contents() {

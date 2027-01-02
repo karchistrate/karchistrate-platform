@@ -1,0 +1,75 @@
+{{- with .Values.route }}
+{{- if .host }}
+{{- $name := $.Values.name }}
+{{- $labels := include "lib.labels" (dict "root" $ "name" $name) }}
+{{- if eq .callers "jwt" }}
+# The gateway checks every request before the program sees it: the signature, the issuer, the time, and the audience.
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: GatewayExtension
+metadata:
+  name: {{ $name }}-jwt
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations: {argocd.argoproj.io/sync-wave: "1"}
+spec:
+  jwt:
+    validationMode: Strict
+    providers:
+      - name: keycloak
+        issuer: {{ include "lib.issuer" $ | trim }}
+        audiences: {{ toJson .audiences }}
+        # Otherwise also ?access_token=, and addresses end up in logs.
+        tokenSource: {header: {header: Authorization, prefix: "Bearer "}}
+        forwardToken: {{ .forwardToken }}
+        # The gateway takes these headers out of every request before it sets them.
+        claimsToHeaders:
+          - {name: sub, header: x-caller-sub}
+          - {name: preferred_username, header: x-caller-name}
+        jwks:
+          remote:
+            url: http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs
+            cacheDuration: 5m
+            backendRef: {group: "", kind: Service, name: keycloak-service, namespace: keycloak, port: 8080}
+---
+# And whose token it is: one of the realm roles. In a wave before the route, which would be open without it.
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: TrafficPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations: {argocd.argoproj.io/sync-wave: "1"}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ $name }}}
+  jwtAuth: {extensionRef: {name: {{ $name }}-jwt}}
+  rbac:
+    action: Allow
+    policy:
+      matchExpressions:
+        {{- range .roles }}
+        - {{ printf "'%s' in metadata.filter_metadata['envoy.filters.http.jwt_authn']['payload']['groups']" . | quote }}
+        {{- end }}
+---
+{{- end }}
+# Only HTTPS: a client that begins with http:// has sent its token in plain text already.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations: {argocd.argoproj.io/sync-wave: "2"}
+spec:
+  parentRefs:
+    - {group: gateway.networking.k8s.io, kind: Gateway, name: platform-gateway, namespace: kgateway-system, sectionName: https}
+  hostnames: [{{ printf "%s.%s" .host (include "lib.platform" (dict "root" $ "key" "domain")) | quote }}]
+  rules:
+    - matches:
+        {{- range .paths }}
+        - path: {type: PathPrefix, value: {{ . }}}
+        {{- end }}
+      timeouts: {request: {{ .timeout }}}
+      backendRefs: [{group: "", kind: Service, name: {{ $name }}, port: {{ $.Values.port }}, weight: 1}]
+{{- end }}
+{{- end }}

@@ -1,0 +1,22 @@
+# The namespace has to have `runs: [agents]` in the tenant's document.
+name: ""
+# What it is for. Other agents and the UI show it.
+description: ""
+systemPrompt: ""
+# A ModelConfig. This is the platform's, whose key stays with the platform: shared-default, shared-anthropic or shared-openai in kagent.
+model: {name: shared-default, namespace: kagent}
+
+# The MCP servers that it uses, and the tools of each that the model sees:
+#   mcpServers: [{server: acme-notes, tools: [list_notes], description: The team's notebook}]
+# server: the publicName of a platform-mcp. That one decides what is allowed (`callers`); this list only keeps the prompt small.
+mcpServers: []
+
+# Addresses on the internet that it may call, besides its model and its MCP servers. Each has to be in the grant egress.origins:
+#   egress: [{name: github, origin: "https://api.github.com", secret: github, key: token}]
+# secret, key: a Secret of the grant `secrets`, by its name there. The agent sends `Authorization: anything`, and the platform puts the value
+# in. The agent never has it. Don't give one to a site that shows a request's headers.
+# header, prefix: where it goes. Default: Authorization, "Bearer "
+egress: []
+
+# Skills, as in the Agent's spec.template.inline.skills.
+skills: []

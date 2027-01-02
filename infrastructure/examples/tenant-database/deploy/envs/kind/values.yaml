@@ -1,0 +1,7 @@
+platform-db:
+  name: orders
+  generations:
+    - name: g1
+  inUse: g1
+  drill:
+    query: SELECT count(*) || ' orders, the last one from ' || max(created) FROM orders HAVING count(*) > 0

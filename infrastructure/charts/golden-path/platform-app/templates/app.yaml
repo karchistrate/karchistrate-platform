@@ -1,0 +1,3 @@
+{{- include "app.check" . }}
+{{- $uses := include "app.uses" . | fromJson }}
+{{- include "lib.program" (dict "root" . "env" $uses.env "volumes" $uses.volumes "mounts" $uses.mounts) }}

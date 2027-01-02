@@ -1,0 +1,29 @@
+{{- $labels := include "lib.labels" (dict "root" . "name" .Values.name) }}
+{{- with .Values.client }}
+{{- if .enabled }}
+# The platform makes the Secret, here and in the namespace keycloak (grant keycloak.clientSecrets).
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakOIDCClient
+metadata:
+  name: {{ include "app.client" $ }}
+  namespace: keycloak
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  keycloakCRName: keycloak
+  realm: platform
+  client:
+    displayName: {{ printf "%s/%s" $.Release.Namespace $.Values.name | quote }}
+    enabled: true
+    loginFlows: {{ toJson .flows }}
+    auth: {method: client-secret, secretRef: {name: {{ include "lib.secret" (dict "root" $ "name" (.secret | default $.Values.name)) }}, key: client-secret}}
+    {{- with .roles }}
+    serviceAccountRoles: {{ toJson . }}
+    {{- end }}
+    {{- if has "STANDARD" .flows }}
+    {{- $uris := list }}
+    {{- range .redirectPaths }}{{ $uris = append $uris (printf "https://%s.%s%s" $.Values.route.host (include "lib.platform" (dict "root" $ "key" "domain")) .) }}{{ end }}
+    redirectUris: {{ toJson $uris }}
+    {{- end }}
+{{- end }}
+{{- end }}
