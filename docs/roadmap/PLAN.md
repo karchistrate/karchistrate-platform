@@ -2426,7 +2426,7 @@ The plan provides:
   Both use port **443**: the kind host doesn't map 8443 or 9440, and adding them needs a cluster rebuild (C.0).
 
   The hostnames go in `KIND_HOSTNAMES`. A NetworkPolicy admits only kgateway from outside the listed namespaces.
-* **Personal SQL users as code.** For example `steve`, with roles `clickhouse_admin` or `clickhouse_reader`.
+* **Personal SQL users as code,** with roles `clickhouse_admin` or `clickhouse_reader`.
   * ★ Password from an ESO-generated Secret that the owner reads once.
   * Alternative: an X.509 client certificate from cert-manager (DBeaver and `clickhouse-client` support both).
 

@@ -8,7 +8,7 @@
 #   scripts/aws/down.sh [dev]                    # show what goes, ask, and destroy it (about 15 minutes)
 #   scripts/aws/down.sh [dev] --yes              # without the question
 #   scripts/aws/down.sh [dev] --delete-volumes   # also the volumes that the cluster's products kept
-#   scripts/aws/down.sh [dev] --delete-secrets   # also the secrets, at once and for good, with your OpenAI key in them
+#   scripts/aws/down.sh [dev] --delete-secrets   # also the secrets, at once and for good, with your OpenAI key and those of the tenants in them
 #
 #   1. deletes what controllers in the cluster made: the Gateways, with their load balancers and the security
 #      groups of those, and the DNS records. Terraform doesn't know them, and they block the deletion of the network.

@@ -5,7 +5,7 @@
 * **Roadmap step:** 1.4c
 * **Extends:** [ADR 0010](0010-data-plane-grants-for-application-namespaces.md), which gives an example its data by hand, and [ADR 0014](0014-workload-tenancy-and-delivery-contract.md), whose document gets the
   new fields
-* **Secrets** of a tenant from outside follow in step 1.4d
+* **Secrets** of a tenant from outside: [ADR 0018](0018-secrets-for-tenants.md)
 
 ## Context
 A tenant's document could name index patterns and buckets, and nothing came of it. There was no field for Polaris and ClickHouse. Every user, role and policy of an example is written by hand, in up to eleven files of

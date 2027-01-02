@@ -150,7 +150,7 @@ limit is 512).
 
 **SQL in Git is the source of truth:** `environments/<env>/clickhouse/manifests/access/files/*.sql`. The Job
 `clickhouse-access` runs it as `platform_admin` whenever the SQL or the script changes. It revokes a privilege that
-someone granted by hand to one of these roles, and it logs a warning for a user or role that isn't in Git.
+someone granted by hand to one of these roles, and it logs a warning for a user or role that isn't in Git. It leaves tenants' users and people alone.
 
 | User | Defined in | Signs in from | Purpose |
 |---|---|---|---|
@@ -160,7 +160,7 @@ someone granted by hand to one of these roles, and it logs a warning for a user 
 | `platform_smoke` | SQL | allowed clients | `scripts/clickhouse/check.sh` |
 | `platform_backup` | SQL | allowed clients | CronJob `clickhouse-backup` (§10) |
 | `grafana` | SQL | allowed clients | Grafana's data source, shared by its users (§11) |
-| `steve` | SQL (`15-people.sql`) | allowed clients | a person, with DBeaver or `clickhouse-client` (§14) |
+| people, for example `ann` | the settings of the installation, not this repo | allowed clients | DBeaver or `clickhouse-client` (§14) |
 
 | Role | May | Limits on kind |
 |---|---|---|
@@ -629,7 +629,7 @@ SELECT date, count() FROM s3(lake_<hash>, filename = 'delta/app/events/**/*.parq
 These are **personal SQL users with a password, not single sign-on.** Read yours once and keep it in a password manager:
 
 ```bash
-kubectl -n clickhouse get secret clickhouse-access-passwords -o jsonpath='{.data.user-steve}' | base64 -d; echo
+kubectl -n clickhouse get secret clickhouse-person-<name> -o jsonpath='{.data.password}' | base64 -d; echo
 ```
 
 **DBeaver:** new connection → ClickHouse (the current driver, not "Legacy"), and as the URL
@@ -649,14 +649,27 @@ openSSL:
     loadDefaultCAFile: false
     verificationMode: strict
 EOF
-clickhouse client --host clickhouse-native.kind.karchistrate.test --port 443 --secure --user steve --ask-password
+clickhouse client --host clickhouse-native.kind.karchistrate.test --port 443 --secure --user <name> --ask-password
 ```
 
 * **You sign in as a reader.** `SET ROLE clickhouse_admin` adds the admin's rights for the session, in both clients. The
   reader's limits stay (60 seconds and 512 MiB per query on kind), so a slip can't take the server.
-* **Add a person:** copy the four statements in `15-people.sql`, add the key `user-<name>-password` to
-  `deploy-clickhouse.sh` (kind) or to the Secrets Manager entry, and an entry `user-<name>` to
-  `clickhouse-access-passwords`. Leave out `clickhouse_admin` for someone who only reads.
+* **Add a person:** in the settings file of the installation ([ADR 0018](../../docs/adr/0018-secrets-for-tenants.md)), then run `deploy-argo-cd.sh <env>`. Leave out `admin` for someone who only reads:
+
+  ```yaml
+  global: {settings: {clickhouse: {people: [{name: ann, admin: true}, {name: bob}]}}}
+  ```
+
+  The Job `clickhouse-people` (chart [`products/clickhouse/people`](../../infrastructure/products/clickhouse/people/)) makes the user, and the cluster the password.
+* **Take a person out of the list,** and the same Job drops the user. If a view runs with its rights, ClickHouse doesn't drop it: the user loses its rights and its sign-in, and the Job's log names the views.
+* **Change a password:** `kubectl -n clickhouse delete secret clickhouse-person-<name>`, then `kubectl -n clickhouse delete job clickhouse-people`. Argo CD makes both again. After a rebuild of the cluster every password is a new one.
+* **The Job fails with `there is an SQL user … already that this job didn't make`:** it changes nobody else's user. If it is the same person's, from the time when people were in `15-people.sql`, drop it. The server's `platform_admin` does that:
+
+  ```bash
+  kubectl -n clickhouse get secret clickhouse-platform-admin -o jsonpath='{.data.password}' | base64 -d \
+    | kubectl -n clickhouse exec -i clickhouse-clickhouse-0-0-0 -c clickhouse-server -- sh -c 'CLICKHOUSE_PASSWORD="$(cat)" clickhouse-client --user platform_admin -q "DROP USER <name>"'
+  kubectl -n clickhouse delete job clickhouse-people
+  ```
 * **Only `/` and `/ping` are routed.** ClickHouse serves `/play` and `/dashboard` without a login.
 * **`http://` gets a 404, and no redirect,** because the client would already have sent the password in plaintext.
 * **The hostnames** need DNS or the managed block in `/etc/hosts` (`kind/scripts/quickstart.sh hosts`). The native route needs

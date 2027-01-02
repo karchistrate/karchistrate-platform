@@ -205,6 +205,24 @@ keycloak:
 * **Taken out of the document,** a role or group stays in Keycloak, with the people in it, until the owner deletes it there. `clean-tenant.sh tenant` deletes
   those that the document has last. A secret is deleted at once in `keycloak`, and the client stops working
 
+## Secrets from outside
+
+The key of an API, or the token of a repo: nobody can generate it, and it must not be in Git. The document has its name and who gets it
+([ADR 0018](../docs/adr/0018-secrets-for-tenants.md)):
+
+```yaml
+secrets:
+  - {name: github, namespaces: [wl-platform-mcp]}
+```
+
+* **The value** is written by the operator of the installation, in a place where the tenant has no rights
+  ([OPERATORS-MANUAL.md](../docs/OPERATORS-MANUAL.md#give-a-tenant-a-secret)). Tell the operator which keys it needs. Never put it into a repo or an issue.
+* **The copy** is the Secret `<tenant>-<name>` in each of these namespaces, here `workloads-github`, with the same keys. A pod uses it like any other Secret. The tenant's other namespaces don't get it.
+* **A new value** is in the copy after at most 5 minutes on kind and 15 on EKS. A pod that reads it only at its start has to be restarted.
+* **Until the value is there,** the Secret doesn't exist, and a pod that needs it waits (`CreateContainerConfigError`, or `ContainerCreating` for a volume). Nothing else of the tenant waits for it.
+* **Taken out of the document,** the copy is deleted at once.
+* A tenant can't write a Secret, a `SecretStore` or an `ExternalSecret`: Argo CD says `is not permitted in project`.
+
 ## Data
 
 Who may use which bucket, index, catalog or database is in the document ([ADR 0017](../docs/adr/0017-data-grants-for-tenants.md)). The platform makes what is missing, gives these rights and no others, and takes them away again:

@@ -151,8 +151,8 @@ still need to create, and only for identities that aren't seeded test users.
 
 - **Not idempotent.** A second run fails on `create` (`409 Conflict`), so it
   can't be the "re-run after every rebootstrap" script.
-- **Fuzzy lookups.** `-q username=steve` is a *prefix/substring* search (it
-  also matches `steve2`), and `groups -q search=…` likewise. Use
+- **Fuzzy lookups.** `-q username=ann` is a *prefix/substring* search (it
+  also matches `ann2`), and `groups -q search=…` likewise. Use
   `-q exact=true` and filter by exact name.
 - **Hard-coded pod** `keycloak-0` and a `python3` dependency on the host.
 - **It creates realm content** (roles, groups) that belongs in Git, so it can
