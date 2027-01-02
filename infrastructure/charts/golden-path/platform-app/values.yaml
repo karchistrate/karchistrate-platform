@@ -1,0 +1,93 @@
+# --- the program (the same in platform-app and platform-mcp) ---
+# Its name, its Service's, and its account's, which the tenant's document names for its data (buckets, opensearch).
+name: ""
+# With a tag or a digest. From the installation's registry, or a repository of the grant images.repositories.
+image: ""
+command: []
+args: []
+# NAME: "value", or NAME: {secret: <name of a Secret>, key: <key>}. POD_NAME is there always.
+env: {}
+# Files for it: {/etc/shop/config.toml: "<content>"}. Changed, the program starts again.
+files: {}
+# The folders that it may write. Everything else is read-only.
+writable: [/tmp]
+port: 8080
+# Paths that answer 200. "" leaves one out.
+probes: {readiness: /healthz, liveness: /healthz}
+replicas: 1
+# Stop the old one before the new one starts: for a program that may run only once.
+recreate: false
+resources:
+  requests: {cpu: 10m, memory: 64Mi}
+  limits: {memory: 256Mi}
+# The number of an ordinary user.
+user: 65532
+# A token for the Kubernetes API. Its rights are a Role and a RoleBinding of yours.
+kubernetesToken: false
+# For the platform's Prometheus. port: only if it is another one.
+metrics: {enabled: false, path: /metrics, port: null}
+# The variables of OpenTelemetry, for Jaeger. Needs `access: [traces]`.
+traces: false
+# Other namespaces that may connect to it. The same one and the platform may already.
+# With route.callers: jwt only the gateway may, and Prometheus to the metrics. Then name the same namespace too, if its pods have to connect.
+# Whoever may connect directly can send any x-caller-sub.
+allowFrom: []
+
+# --- what it uses. Each part is off until you turn it on ---
+
+# https://<host>.<domain>, from outside of the cluster. Grant: gateway.hostnames
+route:
+  host: ""
+  paths: [/]
+  # Who checks the callers. There is no default, because without a check everybody on the internet comes in:
+  #   app  the program does it itself, for example with a sign-in of its own (`client`)
+  #   jwt  the gateway: only with a token of Keycloak that is for one of `audiences`, from somebody with one of `roles`
+  callers: ""
+  # An audience is the name of a client: this program's own, or another one that may call it. Only clients with the annotation
+  # platform.karchistrate.dev/token-audience: "true" have their name in their tokens. `client` below writes it.
+  audiences: []
+  roles: []
+  # With jwt, the program gets the headers x-caller-sub and x-caller-name, and not the token. true: the token, too.
+  forwardToken: false
+  timeout: 60s
+
+# A client in Keycloak, for people who sign in and for the program itself. Grants: keycloak.clients, keycloak.clientSecrets
+# Gives the program OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET, and on kind OIDC_CA_FILE: a CA to trust IN ADDITION to the public
+# ones, never instead of them. Keycloak's address can have a certificate from either. The file can be missing.
+client:
+  enabled: false
+  # Default: the namespace.
+  name: ""
+  # The name in keycloak.clientSecrets. Default: the name of the program.
+  secret: ""
+  # STANDARD: people in a browser. SERVICE_ACCOUNT: the program itself. DEVICE: a command line.
+  flows: [STANDARD]
+  # Where Keycloak sends people back to, on the route's hostname: [/oauth2/callback]
+  redirectPaths: []
+  # Realm roles of the program itself. Grant: keycloak.realmRoles
+  roles: []
+
+# A database of its own: every value of platform-db. Grants: buckets (with `databases`), secrets
+# Gives the program PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD, PGSSLMODE and PGSSLROOTCERT, which every client of PostgreSQL reads.
+postgres:
+  enabled: false
+  # Not the name of the program: the database's account can delete the backups.
+  name: ""
+
+# Needs `client` with SERVICE_ACCOUNT, and `access: [kafka]`. Grant: kafka
+# Gives the program KAFKA_BOOTSTRAP_SERVERS and KAFKA_CA_FILE. It signs in with OAUTHBEARER and a token of its client.
+kafka:
+  # {name: acme.shop.orders.v1, partitions: 3, replicas: 3, config: {retention.ms: "604800000"}}
+  topics: []
+  # Names of topics, also of others of the tenant.
+  produce: []
+  consume: []
+  # Its consumer group, which begins with a prefix of kafka.prefixes.
+  group: ""
+
+# Grant: opensearch.readWrite with <namespace>/<name>
+# Gives the program OPENSEARCH_URL, OPENSEARCH_CA_FILE and OPENSEARCH_TOKEN_FILE (read it again for every request: it changes each hour).
+opensearch:
+  enabled: false
+  # Made before the program writes: {name: acme-orders, settings: {...}, mappings: {...}}. New fields are added to an index that is there.
+  indices: []

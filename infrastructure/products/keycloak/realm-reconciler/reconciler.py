@@ -1,13 +1,14 @@
 """Bring into the realm what Keycloak's operator can't (docs/adr/0015). Only the standard library.
 
 The operator creates a realm once and never changes it again (KeycloakRealmImport), and it ignores the login flow DEVICE of a
-client. This loop reads what Git wants from the cluster, and adds what is missing in Keycloak:
+client. It has no field for a mapper, either. This loop reads what Git wants from the cluster, and adds what is missing in Keycloak:
 
   KeycloakRealmImport            realm roles, groups with their roles, the roles in client scopes, the addresses of its clients,
                                  and the groups of its users. New clients and users it doesn't create
   ConfigMap with the label       the same for a tenant: {"roles": [...], "groups": [...], "scopeMappings": [...]}. Written by
   .../realm-content: "true"      charts/platform-tenant from the tenant's document. A tenant can't write in this namespace
-  KeycloakOIDCClient             the device grant, if its loginFlows have DEVICE. A client that isn't there yet is left for later
+  KeycloakOIDCClient             the device grant, if its loginFlows have DEVICE, and its own name as an audience of its access tokens,
+                                 with the annotation .../token-audience: "true". A client that isn't there yet is left for later
 
 IT ONLY ADDS. It never deletes or takes away anything, and never sends a whole client back: a change of a client has the one
 field that is missing, so what the operator wrote stays. The roles of service accounts are the operator's
@@ -27,6 +28,7 @@ import urllib.parse
 import urllib.request
 
 LABEL = "platform.karchistrate.dev/realm-content"
+AUDIENCE = "platform.karchistrate.dev/token-audience"
 DEVICE = "oauth2.device.authorization.grant.enabled"
 ACCOUNT = "/var/run/secrets/kubernetes.io/serviceaccount"
 
@@ -195,12 +197,20 @@ def reconcile(keycloak, contents, clients, realm, log):
                         add(f"user {user['username']} in the group {name}", "PUT", f"/users/{there['id']}/groups/{groups[name]['id']}")
 
     for item in clients:
-        name, spec = item["metadata"]["name"], item["spec"]
-        if spec.get("realm") != realm or "DEVICE" not in (spec.get("client", {}).get("loginFlows") or []) or item["metadata"].get("deletionTimestamp"):
+        metadata, spec = item["metadata"], item["spec"]
+        name = metadata["name"]
+        device = "DEVICE" in (spec.get("client", {}).get("loginFlows") or [])
+        # Only its own name. With a name to choose, a tenant's client could make tokens for somebody else's program.
+        audience = (metadata.get("annotations") or {}).get(AUDIENCE) == "true"
+        if spec.get("realm") != realm or not (device or audience) or metadata.get("deletionTimestamp"):
             continue
         there = find("clients", "clientId", name)
-        if there and (there.get("attributes") or {}).get(DEVICE) != "true":
+        if there and device and (there.get("attributes") or {}).get(DEVICE) != "true":
             change("device grant", there, {"attributes": {DEVICE: "true"}})
+        if there and audience and not any(mapper["name"] == AUDIENCE for mapper in there.get("protocolMappers") or []):
+            add(f"client {name}: its name as an audience", "POST", f"/clients/{there['id']}/protocol-mappers/models", {
+                "name": AUDIENCE, "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+                "config": {"included.client.audience": name, "access.token.claim": "true", "id.token.claim": "false"}})
     return problems
 
 

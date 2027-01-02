@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata: {name: app}
+spec:
+  description: platform-app, with the platform's gateway
+  steps:
+    - name: a program whose callers the gateway checks
+      try:
+        - script:
+            shell: bash
+            content: |
+              source "$FILES/lib.sh"
+              unit shop platform-app acme-shop <<YAML
+              name: shop
+              image: python:3.13-slim
+              command: [python3, /srv/server.py, shop]
+              files: {/srv/server.py: $(program)}
+              replicas: 2
+              route: {host: acme-shop, callers: jwt, audiences: [acme-shop], roles: [acme-reader]}
+              YAML
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata: {name: shop, namespace: acme-shop}
+              status: {availableReplicas: 2}
+        - assert:
+            resource:
+              apiVersion: gateway.networking.k8s.io/v1
+              kind: HTTPRoute
+              metadata: {name: shop, namespace: acme-shop}
+              status:
+                (parents[?controllerName == 'kgateway.dev/kgateway'] | [0]):
+                  (conditions[?type == 'Accepted']): [{status: "True"}]
+                  (conditions[?type == 'ResolvedRefs']): [{status: "True"}]
+        - script:
+            shell: bash
+            content: |
+              source "$FILES/lib.sh"
+              host="acme-shop.$DOMAIN"
+              says "somebody with the role comes in, and the program gets the name and not the token" "200 1234 ada False" client get "$host" /whoami reader
+              says "a name that the caller sends is replaced" "200 1234 ada False" client get "$host" /whoami reader x-caller-sub=somebody-else x-caller-name=root
+              says "without a token" 401 client get "$host" /whoami -
+              says "with a token for another program" 403 client get "$host" /whoami other-audience
+              says "with an old token" 401 client get "$host" /whoami expired
+              says "with a token that Keycloak didn't sign" 401 client get "$host" /whoami strange-key
+              says "without the role" 403 client get "$host" /whoami other-role
+    - name: nobody goes around the gateway
+      try:
+        - script:
+            shell: bash
+            content: |
+              source "$FILES/lib.sh"
+              says "from another program in the same namespace" closed from acme-shop/neighbour shop.acme-shop.svc
+              says "from another namespace of the platform" closed from keycloak/keycloak shop.acme-shop.svc
+              unit shop platform-app acme-shop <<YAML
+              name: shop
+              image: python:3.13-slim
+              command: [python3, /srv/server.py, shop]
+              files: {/srv/server.py: $(program)}
+              replicas: 2
+              allowFrom: [acme-shop]
+              route: {host: acme-shop, callers: jwt, audiences: [acme-shop], roles: [acme-reader]}
+              YAML
+              says "with allowFrom, another program in the same namespace" open from acme-shop/neighbour shop.acme-shop.svc
+              says "and still not the platform" closed from keycloak/keycloak shop.acme-shop.svc
+              says "and the gateway still gets there" "200 1234 ada False" client get "acme-shop.$DOMAIN" /whoami reader

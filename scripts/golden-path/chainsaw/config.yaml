@@ -1,0 +1,8 @@
+apiVersion: chainsaw.kyverno.io/v1alpha2
+kind: Configuration
+metadata: {name: golden-path}
+spec:
+  # The tests run at the same time. Each waits for what it needs.
+  timeouts: {apply: 30s, assert: 3m, exec: 3m, error: 30s, delete: 1m, cleanup: 1m}
+  execution: {failFast: false}
+  namespace: {name: golden-path}

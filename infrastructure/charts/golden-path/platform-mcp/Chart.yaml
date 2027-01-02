@@ -1,0 +1,9 @@
+# An MCP server that agents reach through agentgateway, each with its own identity (infrastructure/AUTH.md §4.5). The gateway decides which
+# agents come in and which tools they may call. The server gets no token.
+apiVersion: v2
+name: platform-mcp
+description: An MCP server behind agentgateway, with a list of who may call which tool.
+type: application
+version: 0.1.0
+dependencies:
+  - {name: platform-lib, version: 0.1.0, repository: "file://../platform-lib"}

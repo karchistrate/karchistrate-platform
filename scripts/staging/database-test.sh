@@ -3,8 +3,9 @@
 # Prove on a running kind cluster that a tenant's database is backed up, restored and switched with pull requests (docs/adr/0016).
 # Run it with every upgrade of CloudNativePG, the Barman plugin, Argo CD and Argo Workflows (infrastructure/UPGRADING.md).
 #
-# It adds a dummy tenant, dbtest, with a private Git repo in the cluster. Its units are the example in
-# infrastructure/examples/tenant-database, and the patches there are its pull requests. At the end the tenant is taken away again.
+# It adds a dummy tenant, dbtest, with a private Git repo in the cluster. Its units are the example in infrastructure/examples/tenant-database,
+# which uses the chart platform-db, and the patches there are its pull requests. The chart is the one of this checkout, in the unit's folder
+# charts/, and not the one in the registry. At the end the tenant is taken away again.
 #
 # Usage:
 #   scripts/staging/database-test.sh run [--keep]       # backup, drill, restore, switch, back, sleep, remove. About 20 minutes
@@ -54,17 +55,19 @@ has() { if grep -qE "$3" <<<"$2"; then ok "$1: $(grep -m1 -oE "$3" <<<"$2")"; el
 # --- the repo of the tenant ------------------------------------------------------
 folder() { echo "$WORK/$T/apps/$1/deploy/envs/kind"; } # <unit>
 unit() { # <unit>: the example, with other names
-  mkdir -p "$(folder "$1")"
-  local file name
-  for file in "$EXAMPLE"/deploy/envs/kind/*.yaml; do name="${file##*/}"; named "$1" <"$file" >"$(folder "$1")/${name/orders/$1}"; done
+  mkdir -p "$(folder "$1")/templates" "$(folder "$1")/charts"
+  local file
+  for file in "$EXAMPLE"/deploy/envs/kind/*.yaml; do named "$1" <"$file" >"$(folder "$1")/${file##*/}"; done
+  "$REPO_ROOT/scripts/golden-path/package.sh" "$(folder "$1")/charts" platform-db >/dev/null
 }
-named() { sed "s/acme/$T/g; s/orders/$1/g; s#registry.example.test/platform#$REGISTRY#g"; }
-pull_request() { # <unit> <patch> [<sed on the new generation>]: one of the example's
+named() { sed "s/acme/$T/g; s/orders/$1/g"; }
+pull_request() { # <unit> <patch> [<sed on the values>]: one of the example's
   echo "==> The pull request $2 for $1"
   named "$1" <"$EXAMPLE/pull-requests/$2.patch" | git -C "$WORK/$T" apply --directory="apps/$1" -
-  [[ -z "${3:-}" ]] || { sed "$3" "$(folder "$1")/$1-g2.yaml" >"$WORK/new.yaml"; mv "$WORK/new.yaml" "$(folder "$1")/$1-g2.yaml"; }
+  [[ -z "${3:-}" ]] || edit "$1" "$3"
   push "$2 for $1"
 }
+edit() { sed "$2" "$(folder "$1")/values.yaml" >"$WORK/values.yaml"; mv "$WORK/values.yaml" "$(folder "$1")/values.yaml"; } # <unit> <sed>
 push() { # <message>
   git -C "$WORK/$T" add -A
   git -C "$WORK/$T" -c user.name=database-test -c user.email=database-test@example.com -c commit.gpgsign=false commit -q --allow-empty -m "$1"
@@ -123,8 +126,8 @@ spec:
       - {name: $T-orders-db, databases: [$T-orders/orders]}
       - {name: $T-stock-db, databases: [$T-stock/stock]}
     secrets:
-      - {name: orders-db, namespaces: [$T-orders]}
-      - {name: stock-db, namespaces: [$T-stock]}
+      - {name: orders, namespaces: [$T-orders]}
+      - {name: stock, namespaces: [$T-stock]}
 YAML
 }
 deploy() { # <with|without>
@@ -137,8 +140,8 @@ deploy() { # <with|without>
 password() { # <unit>: as the operator of the installation writes it. After a rebuild, local-vaults.sh has brought it back
   local _
   for _ in $(seq 1 90); do ! kubectl get namespace "tenant-$T-vault" >/dev/null 2>&1 || break; sleep 2; done
-  kubectl -n "tenant-$T-vault" get secret "$1-db" >/dev/null 2>&1 && return
-  openssl rand -hex 24 | tr -d '\n' | kubectl -n "tenant-$T-vault" create secret generic "$1-db" --from-literal=username="$1" --from-file=password=/dev/stdin >/dev/null
+  kubectl -n "tenant-$T-vault" get secret "$1" >/dev/null 2>&1 && return
+  openssl rand -hex 24 | tr -d '\n' | kubectl -n "tenant-$T-vault" create secret generic "$1" --from-literal=username="$1" --from-file=password=/dev/stdin >/dev/null
 }
 shop() { # <unit>: a program of the tenant, with an account of its own. It has the address of the database, its password, and its CA
   kubectl apply -f - >/dev/null <<YAML
@@ -157,8 +160,8 @@ spec:
         - {name: PGSSLMODE, value: verify-full}
         - {name: PGSSLROOTCERT, value: /ca/ca.crt}
         - {name: PGCONNECT_TIMEOUT, value: "5"}
-        - {name: PGUSER, valueFrom: {secretKeyRef: {name: $T-$1-db, key: username}}}
-        - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: $T-$1-db, key: password}}}
+        - {name: PGUSER, valueFrom: {secretKeyRef: {name: $T-$1, key: username}}}
+        - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: $T-$1, key: password}}}
       resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
       securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, capabilities: {drop: [ALL]}, seccompProfile: {type: RuntimeDefault}}
       volumeMounts: [{name: ca, mountPath: /ca}]
@@ -221,7 +224,7 @@ begin() { # the database, its backup, and a drill that comes by its schedule
   archived orders orders-g1
   # By its schedule, and not by hand. In three minutes, so that Argo CD has it in time.
   at="$(date -u -d "+3 minutes" "+%-M %-H" 2>/dev/null || date -u -v+3M "+%-M %-H")"
-  sed -i.bak "s/schedules: .*/schedules: [\"$at * * *\"]/" "$(folder orders)/orders-drill.yaml"; rm -f "$(folder orders)"/*.bak
+  printf '    schedule: "%s * * *"\n' "$at" >>"$(folder orders)/values.yaml" # the last key there is `drill`
   push "The drill at $at UTC"
   await 120 "the drill is planned for $at UTC" synced orders
 }
@@ -273,12 +276,14 @@ clean_up() {
   await 180 "Argo CD has deployed it, and doesn't wait for a sleeping database" synced orders
   await 240 "orders-g1 sleeps, and the unit is Suspended" healthy orders Suspended
   is "it has no pod" "$(kubectl -n "$T-orders" get pods -l cnpg.io/cluster=orders-g1 -o name)" ""
-  printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: later, annotations: {argocd.argoproj.io/sync-wave: "-5"}}\n' >"$(folder orders)/later.yaml"; push "Something else, while it sleeps"
+  printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: later, annotations: {argocd.argoproj.io/sync-wave: "-5"}}\n' >"$(folder orders)/templates/later.yaml"; push "Something else, while it sleeps"
   await 180 "a later sync goes through while it sleeps" synced orders
   said="$("$CLEAN" backups "$T-orders" orders/orders-g1 --yes 2>&1 || true)"
   has "clean-tenant.sh backups refuses while the database is there" "$said" "orders-g1 is still there"
   pull_request orders 4-remove
-  await 180 "Argo CD may not delete it" refused orders "The Cluster orders-g1 is a database .*has to confirm its deletion"
+  await 180 "Argo CD leaves it there, and shows that it isn't in Git any more" left orders orders-g1
+  said="$(kubectl -n "$T-orders" delete clusters.postgresql.cnpg.io orders-g1 --dry-run=server 2>&1 || true)"
+  has "and nobody may delete it just like that" "$said" "The Cluster orders-g1 is a database .*has to confirm its deletion"
   said="$("$CLEAN" confirm "$T-orders" cluster/orders-g1 --yes 2>&1 && "$CLEAN" confirm "$T-orders" scheduledbackup/orders-g1 --yes 2>&1)" || true
   is "after the owner's confirmation it is gone" "$(kubectl -n "$T-orders" get clusters.postgresql.cnpg.io,scheduledbackups.postgresql.cnpg.io,persistentvolumeclaims -o json | jq -r '[.items[].metadata.name | select(startswith("orders-g1"))] | join(" ")')" ""
   await 180 "and Argo CD is content" synced orders
@@ -294,7 +299,13 @@ clean_up() {
   has "and deletes it" "$said" "^Done"
   is "the folder of orders-g2 is there, that of orders-g1 isn't" "$(folders orders)" "orders-g2"
 }
-refused() { argo annotate --overwrite applications.argoproj.io "$T-$1" argocd.argoproj.io/refresh=normal >/dev/null; grep -m1 -oE "$2" <<<"$(says "$1")"; }
+# <unit> <generation>: the sync of the last commit went well, and only this generation is too much on the cluster.
+left() {
+  argo annotate --overwrite applications.argoproj.io "$T-$1" argocd.argoproj.io/refresh=normal >/dev/null
+  argo get applications.argoproj.io "$T-$1" -o json | jq -er --arg commit "$(git -C "$WORK/$T" rev-parse HEAD)" --arg name "$2" '.status
+    | select(.operationState.phase == "Succeeded" and .operationState.syncResult.revision == $commit)
+    | [.resources[] | select(.status != "Synced")] | select(length > 0 and all(.[]; .requiresPruning and .name == $name)) | map(.kind) | sort | join(", ")'
+}
 # <unit>: the folders in its bucket, from RustFS's files.
 folders() { kubectl -n rustfs exec deployment/rustfs -c rustfs -- find "/data/$T-$1-db" -name xl.meta | cut -d/ -f4 | sort -u | paste -sd' ' -; }
 backup_check() { # <what> <pattern>...: what the hourly check of all databases says
@@ -333,7 +344,7 @@ rebuilt() {
 
   echo "--- restored from what it had before, away from a database whose archiving fails"
   shop stock
-  pull_request stock 1-restore '/targetTime/d; /At least five minutes ago/d'
+  pull_request stock 1-restore '/targetTime/d'
   await 180 "Argo CD has deployed it, although stock-g1 is Degraded" synced stock
   await 400 "stock-g2 runs" ready stock stock-g2
   is "it has all that the old cluster had" "$(in_generation stock stock-g2 "SELECT count(*) FROM stock")" 500
@@ -362,7 +373,9 @@ case "$ACTION" in
     mkdir -p "$WORK/$T" "$WORK/repos"; git -C "$WORK/$T" init -q -b main; openssl rand -hex 20 | tr -d '\n' >"$WORK/repos/$T.token"
     unit orders; unit stock
     # No pod comes of it, because the quota has no room for its volume.
-    printf 'apiVersion: postgresql.cnpg.io/v1\nkind: Cluster\nmetadata: {name: bare, labels: {app.kubernetes.io/name: bare}, annotations: {argocd.argoproj.io/sync-wave: "3"}}\nspec: {instances: 1, imageName: "%s/postgresql:18.4", storage: {size: 100Gi}}\n' "$REGISTRY" >"$(folder stock)/bare.yaml"
+    printf 'apiVersion: postgresql.cnpg.io/v1\nkind: Cluster\nmetadata: {name: bare, labels: {app.kubernetes.io/name: bare}, annotations: {argocd.argoproj.io/sync-wave: "3"}}\nspec: {instances: 1, imageName: "%s/postgresql:18.4", storage: {size: 100Gi}}\n' "$REGISTRY" >"$(folder stock)/templates/bare.yaml"
+    # A tenant may write anything into this file, also what the ApplicationSet calls its own values. The unit is deployed from where it is.
+    printf 'path: {path: other, segments: [apps, other]}\nvalues: {repoURL: "https://example.test/other.git", revision: other, folder: other}\n' >>"$(folder stock)/Chart.yaml"
     git_server; push "The units"; document; deploy with
     password orders; password stock
     begin
@@ -371,7 +384,7 @@ case "$ACTION" in
     await 300 "its first base backup" backed_up stock stock-g1
     archived stock stock-g1
     drill 1000; restore; switch; clean_up; checks_of_all
-    rm "$(folder stock)/bare.yaml"; push "Without the database that has no backup"
+    rm "$(folder stock)/templates/bare.yaml"; push "Without the database that has no backup"
     if [[ -n "$KEEP" ]]; then
       archived orders orders-g2; archived stock stock-g1
       "$REPO_ROOT/scripts/bootstrap/local-vaults.sh" snapshot kind >/dev/null # the passwords, as after every secret that the operator writes

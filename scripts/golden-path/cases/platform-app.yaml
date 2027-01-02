@@ -1,0 +1,94 @@
+- case: only a program
+  namespace: acme-shop
+  values: {name: shop, image: "registry.example.test/platform/shop:1.0"}
+  objects: [ServiceAccount/shop, Service/shop, Deployment/shop]
+  has:
+    Deployment/shop:
+      spec: {template: {spec: {serviceAccountName: shop, automountServiceAccountToken: false, securityContext: {runAsNonRoot: true}, containers: [{name: shop, securityContext: {readOnlyRootFilesystem: true}}]}}}
+- case: with everything, and the gateway checks the callers
+  namespace: acme-shop
+  values:
+    name: shop
+    image: registry.example.test/platform/shop:1.0
+    env: {LOG: info, DEBUG: false, GITHUB: {secret: acme-github, key: token}}
+    files: {/etc/shop/shop.toml: "greeting = 'hello'"}
+    metrics: {enabled: true}
+    traces: true
+    replicas: 2
+    allowFrom: [acme-orders]
+    route: {host: acme-shop, callers: jwt, audiences: [acme-shop], roles: [acme-reader]}
+    client: {enabled: true, secret: shop-oidc-client, flows: [STANDARD, SERVICE_ACCOUNT], redirectPaths: [/oauth2/callback], roles: [polaris-lakehouse-reader]}
+    postgres: {enabled: true, name: orders, backup: {bucket: acme-orders-db}}
+    kafka: {topics: [{name: acme.orders.v1, config: {retention.ms: "604800000"}}, {name: acme.one.v1, partitions: 1, replicas: 1}], produce: [acme.orders.v1], consume: [acme.orders.v1], group: acme.shop}
+    opensearch: {enabled: true, indices: [{name: acme-orders, mappings: {properties: {at: {type: date}}}}]}
+  has:
+    Deployment/shop:
+      spec:
+        replicas: 2
+        template:
+          spec:
+            serviceAccountName: shop
+            volumes: [{name: database-ca, secret: {secretName: orders-tls, items: [{key: ca.crt, path: ca.crt}]}}]
+            containers:
+              - env:
+                  - {name: OIDC_ISSUER, value: "https://iam.kind.example.test/realms/platform"}
+                  - {name: OIDC_CLIENT_ID, value: acme-shop}
+                  - {name: OIDC_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: acme-shop-oidc-client, key: client-secret}}}
+                  - {name: PGHOST, value: orders.acme-shop.svc}
+                  - {name: PGSSLMODE, value: verify-full}
+                  - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: acme-orders, key: password}}}
+                  - {name: KAFKA_BOOTSTRAP_SERVERS, value: "kafka-kafka-bootstrap.kafka.svc:9096"}
+                  - {name: KAFKA_GROUP_ID, value: acme.shop}
+                  - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://jaeger-collector.jaeger.svc.cluster.local:4317"}
+                  - {name: DEBUG, value: "false"}
+    Cluster/orders-g1: {spec: {serviceAccountName: orders}}
+    HTTPRoute/shop: {spec: {hostnames: [acme-shop.kind.example.test], parentRefs: [{name: platform-gateway, sectionName: https}]}}
+    GatewayExtension/shop-jwt: {spec: {jwt: {validationMode: Strict, providers: [{issuer: "https://iam.kind.example.test/realms/platform", audiences: [acme-shop], forwardToken: false}]}}}
+    TrafficPolicy/shop: {spec: {targetRefs: [{kind: HTTPRoute, name: shop}], rbac: {action: Allow}}}
+    KeycloakOIDCClient/acme-shop: {metadata: {namespace: keycloak}, spec: {client: {redirectUris: ["https://acme-shop.kind.example.test/oauth2/callback"], serviceAccountRoles: [polaris-lakehouse-reader]}}}
+    KafkaTopic/acme.orders.v1: {metadata: {namespace: kafka, annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}}, spec: {replicas: 3, config: {min.insync.replicas: 2, retention.ms: "604800000"}}}
+    KafkaTopic/acme.one.v1: {spec: {replicas: 1, config: {min.insync.replicas: 1}}}
+    KafkaUser/acme-shop: {metadata: {namespace: kafka}, spec: {authorization: {acls: [{resource: {type: topic, name: acme.orders.v1, patternType: literal}, operations: [Write, Describe]}]}}}
+    NetworkPolicy/shop:
+      spec:
+        policyTypes: [Ingress]
+        ingress:
+          - {from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kgateway-system}}}, {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: acme-orders}}}], ports: [{port: http}]}
+          - {from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}}], ports: [{port: http}]}
+    PodDisruptionBudget/shop: {spec: {maxUnavailable: 1}}
+    PodMonitor/shop: {metadata: {labels: {release: kube-prometheus-stack}}, spec: {selector: {matchLabels: {app.kubernetes.io/name: shop}}}}
+- case: the program signs people in itself
+  namespace: acme-shop
+  values: {name: shop, image: "registry.example.test/platform/shop:1.0", route: {host: shop, callers: app}, client: {enabled: true, redirectPaths: [/cb]}}
+  objects: [ServiceAccount/shop, Service/shop, Deployment/shop, HTTPRoute/shop, KeycloakOIDCClient/acme-shop]
+  has: {KeycloakOIDCClient/acme-shop: {metadata: {annotations: {platform.karchistrate.dev/token-audience: "true"}}, spec: {client: {loginFlows: [STANDARD], auth: {secretRef: {name: acme-shop}}}}}}
+- case: other namespaces may connect, and no gateway checks anything
+  namespace: acme-shop
+  values: {name: shop, image: "registry.example.test/platform/shop:1.0", allowFrom: [acme-orders]}
+  objects: [ServiceAccount/shop, Service/shop, Deployment/shop, NetworkPolicy/shop]
+  has: {NetworkPolicy/shop: {spec: {ingress: [{from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: acme-orders}}}]}]}}}
+- case: the gateway checks the callers, and the metrics have a port of their own
+  namespace: acme-shop
+  values: {name: shop, image: "registry.example.test/platform/shop:1.0", metrics: {enabled: true, port: 9090}, route: {host: acme-shop, callers: jwt, audiences: [acme-shop], roles: [acme-reader]}}
+  has:
+    Deployment/shop: {spec: {template: {metadata: {labels: {platform.karchistrate.dev/own-ingress: "true"}}}}}
+    NetworkPolicy/shop: {spec: {ingress: [{from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}}], ports: [{port: metrics}]}]}}
+- case: metrics on a port of their own
+  namespace: acme-shop
+  values: {name: shop, image: "registry.example.test/platform/shop:1.0", metrics: {enabled: true, port: 9090}}
+  has:
+    PodMonitor/shop: {spec: {podMetricsEndpoints: [{port: metrics, path: /metrics}]}}
+    Deployment/shop: {spec: {template: {spec: {containers: [{ports: [{name: metrics, containerPort: 9090}]}]}}}}
+# The program would have the account that can delete the backups (docs/adr/0016).
+- case: the program with the account of its database
+  values: {name: shop, image: "a:1", postgres: {enabled: true, name: shop}}
+  refused: "postgres.name has to be another one than name"
+- {case: a database without a name, values: {name: shop, image: "a:1", postgres: {enabled: true}}, refused: "name"}
+- {case: a route without a decision, values: {name: shop, image: "a:1", route: {host: acme-shop}}, refused: "route.callers has to say who checks the callers"}
+- {case: the gateway without roles, values: {name: shop, image: "a:1", route: {host: acme-shop, callers: jwt, audiences: [acme-shop]}}, refused: "needs audiences and roles"}
+- {case: sign-in without an address to come back to, values: {name: shop, image: "a:1", route: {host: acme-shop, callers: app}, client: {enabled: true}}, refused: "route.host and client.redirectPaths"}
+- {case: Kafka without an identity, values: {name: shop, image: "a:1", kafka: {produce: [acme.a]}}, refused: "needs client.enabled"}
+- {case: Kafka without a group, values: {name: shop, image: "a:1", client: {enabled: true, flows: [SERVICE_ACCOUNT]}, kafka: {consume: [acme.a]}}, refused: "kafka.consume needs kafka.group"}
+- {case: roles for nobody, values: {name: shop, image: "a:1", route: {host: a, callers: app}, client: {enabled: true, redirectPaths: [/cb], roles: [x]}}, refused: "add SERVICE_ACCOUNT"}
+- {case: an image without a version, values: {name: shop, image: registry.example.test/platform/shop}, refused: "/image"}
+- {case: the newest image, values: {name: shop, image: "registry.example.test/platform/shop:latest"}, refused: "/image"}

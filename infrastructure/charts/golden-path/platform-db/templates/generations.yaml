@@ -1,0 +1,90 @@
+{{- $names := include "db.names" . | fromJson }}
+{{- $labels := include "lib.labels" (dict "root" . "name" $names.name) }}
+{{- range include "db.generations" . | fromJsonArray }}
+---
+# Its name is also its folder in the bucket.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ .name }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    {{- include "lib.keep" $ | nindent 4 }}
+    argocd.argoproj.io/sync-wave: {{ .wave | quote }}
+    {{- if eq .state "stopped" }}
+    cnpg.io/fencedInstances: '["*"]'
+    {{- else if eq .state "asleep" }}
+    cnpg.io/hibernation: "on" # and no fence: a fenced one never falls asleep
+    {{- end }}
+spec:
+  instances: {{ $.Values.instances }}
+  enablePDB: {{ gt (int $.Values.instances) 1 }} # with one instance it would only block the node
+  imageName: {{ $names.image }}
+  serviceAccountName: {{ $names.name }}
+  storage:
+    size: {{ $.Values.storage }}
+    {{- with $.Values.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  resources:
+    {{- toYaml $.Values.resources | nindent 4 }}
+  {{- with $.Values.parameters }}
+  postgresql:
+    parameters:
+      {{- toYaml . | nindent 6 }}
+  {{- end }}
+  certificates: {serverTLSSecret: {{ $names.name }}-tls, serverCASecret: {{ $names.name }}-tls}
+  bootstrap:
+    {{- if .from }}
+    recovery:
+      {{- include "db.recovery" (dict "names" $names "from" .from) | nindent 6 }}
+      {{- with .targetTime }}
+      recoveryTarget: {targetTime: {{ . | quote }}}
+      {{- end }}
+  externalClusters:
+    - name: {{ .from }}
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        enabled: true
+        isWALArchiver: false
+        parameters: {barmanObjectName: {{ $names.name }}, serverName: {{ .from }}}
+    {{- else }}
+    initdb:
+      database: {{ $names.database }}
+      owner: {{ $names.owner }}
+      secret: {name: {{ $names.secret }}}
+      dataChecksums: true # finds data that the disk has changed
+    {{- end }}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      enabled: true # Kubernetes adds it otherwise, and Argo CD calls the database OutOfSync
+      isWALArchiver: true
+      parameters: {barmanObjectName: {{ $names.name }}}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ .name }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    {{- include "lib.keep" $ | nindent 4 }}
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  {{- if ne .state "running" }}
+  suspend: true
+  {{- end }}
+  schedule: {{ $.Values.backup.schedule | quote }}
+  immediate: true # without a first base backup, nothing of it can be restored
+  backupOwnerReference: cluster
+  cluster: {name: {{ .name }}}
+  method: plugin
+  pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
+{{- end }}
+{{- if .Values.metrics.enabled }}
+{{- $clusters := list }}
+{{- range include "db.generations" . | fromJsonArray }}{{ $clusters = append $clusters .name }}{{ end }}
+{{- include "lib.podMonitor" (dict "root" . "name" $names.name "port" "metrics" "path" "/metrics"
+      "selector" (dict "matchExpressions" (list (dict "key" "cnpg.io/cluster" "operator" "In" "values" $clusters) (dict "key" "cnpg.io/podRole" "operator" "In" "values" (list "instance"))))) }}
+{{- end }}

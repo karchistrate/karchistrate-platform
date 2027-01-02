@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata: {name: mcp}
+spec:
+  description: platform-mcp, with agentgateway and tokens like those of Substrate
+  steps:
+    - name: a server for the agents of two namespaces
+      try:
+        - script:
+            shell: bash
+            content: |
+              source "$FILES/lib.sh"
+              unit notes platform-mcp acme-shop <<YAML
+              name: notes
+              publicName: acme-notes
+              image: python:3.13-slim
+              command: [python3, /srv/server.py, notes]
+              files: {/srv/server.py: $(program)}
+              callers: [{namespace: acme-bot, tools: [list_notes, add_note]}, {namespace: acme-bot-2, tools: [list_notes]}]
+              YAML
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata: {name: notes, namespace: acme-shop}
+              status: {availableReplicas: 1}
+        - script:
+            shell: bash
+            content: |
+              source "$FILES/lib.sh"
+              says "an agent sees its tools, and the server gets its name, not the one that it sends" "add_note,list_notes: add_note for actor/acme-bot/helper-1" client mcp acme-notes agent add_note
+              says "a tool that isn't in the list" "add_note,list_notes: refused" client mcp acme-notes agent delete_notes
+              says "an agent of another namespace has other tools" "list_notes: list_notes for actor/acme-bot-2/helper-1" client mcp acme-notes agent-other-tools list_notes
+              says "and not those of the first" "list_notes: refused" client mcp acme-notes agent-other-tools add_note
+              says "a namespace that isn't a caller, although its name begins like one" 403 client mcp acme-notes agent-other-namespace list_notes
+              says "without a token" 401 client mcp acme-notes - list_notes
+              says "with a token for another server" 401 client mcp acme-notes agent-other-audience list_notes
+              says "with an old token" 401 client mcp acme-notes agent-expired list_notes
+              says "with a token that Substrate didn't sign" 401 client mcp acme-notes agent-strange-key list_notes
+              says "with the token of a person" 401 client mcp acme-notes reader list_notes
+    - name: nobody goes around the gateway
+      try:
+        - script:
+            shell: bash
+            content: |
+              source "$FILES/lib.sh"
+              says "from where the agents' connections come, to the server itself" closed client open notes.acme-shop.svc 8080
+              says "from another program in the same namespace" closed from acme-shop/neighbour notes.acme-shop.svc
+              says "from another namespace of the platform" closed from keycloak/keycloak notes.acme-shop.svc
+              # The controls: both can connect to a program that doesn't rely on a gateway.
+              says "a program without a gateway, from the same namespace" open from acme-shop/neighbour neighbour.acme-shop.svc
+              says "a program without a gateway, from the platform" open from keycloak/keycloak neighbour.acme-shop.svc
+              says "a program without a gateway, from where the agents' connections come" closed client open neighbour.acme-shop.svc 8080
+              says "the same place reaches the gateway" open client open agentgateway.agentgateway.svc 8080

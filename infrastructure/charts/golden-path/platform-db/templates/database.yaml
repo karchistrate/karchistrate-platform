@@ -1,75 +1,95 @@
-# What stays the same for the whole life of the database (docs/adr/0016). The generations are in files of their own.
+{{- /* What stays the same for the whole life of the database. */}}
+{{- $names := include "db.names" . | fromJson }}
+{{- $name := $names.name }}
+{{- $labels := include "lib.labels" (dict "root" . "name" $name) }}
 # Only the database runs with this account, because it can delete the backups: grant buckets.databases.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: orders
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
   annotations: {argocd.argoproj.io/sync-wave: "-3"}
 ---
-# The address for programs: orders.acme-orders.svc, and never orders-g1-rw. It selects the generation that is in use.
+# The address for programs, and never {{ $name }}-{{ .Values.inUse }}-rw. It selects the generation that is in use.
 apiVersion: v1
 kind: Service
 metadata:
-  name: orders
-  labels: {app.kubernetes.io/name: orders}
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
   annotations: {argocd.argoproj.io/sync-wave: "2"}
 spec:
-  selector: {cnpg.io/cluster: orders-g1, cnpg.io/instanceRole: primary}
+  selector: {cnpg.io/cluster: {{ $name }}-{{ .Values.inUse }}, cnpg.io/instanceRole: primary}
   ports: [{name: postgres, port: 5432, targetPort: 5432}]
 ---
 # Where its backups are. Each generation has the folder with its own name in it.
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
 metadata:
-  name: orders
-  labels: {app.kubernetes.io/name: orders}
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    {{- include "lib.keep" . | nindent 4 }}
 spec:
-  retentionPolicy: 7d
+  retentionPolicy: {{ .Values.backup.retention }}
   configuration:
-    destinationPath: s3://acme-orders-db/
+    destinationPath: s3://{{ $names.bucket }}/
+    {{- if eq (include "lib.platform" (dict "root" . "key" "environment")) "kind" }}
     endpointURL: https://rustfs-svc.rustfs.svc.cluster.local:9000
     endpointCA: {name: platform-ca-bundle, key: ca.crt}
+    {{- end }}
     s3Credentials: {inheritFromIAMRole: true}
     wal: {compression: gzip}
     data: {compression: gzip}
 ---
 # One certificate for all generations, with the name of the Service. CloudNativePG would make a new CA for each one, and a program that
-# checks the certificate (sslmode=verify-full) would refuse the next generation. Such a program mounts only ca.crt of the Secret orders-tls.
+# checks the certificate (sslmode=verify-full) would refuse the next generation. Such a program mounts only ca.crt of the Secret {{ $name }}-tls.
 apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata:
-  name: orders-self
+  name: {{ $name }}-self
+  labels:
+    {{- $labels | nindent 4 }}
   annotations: {argocd.argoproj.io/sync-wave: "-3"}
 spec: {selfSigned: {}}
 ---
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
-  name: orders-ca
+  name: {{ $name }}-ca
+  labels:
+    {{- $labels | nindent 4 }}
   annotations: {argocd.argoproj.io/sync-wave: "-2"}
 spec:
   isCA: true
-  commonName: orders-ca
-  secretName: orders-ca
+  commonName: {{ $name }}-ca
+  secretName: {{ $name }}-ca
   duration: 87600h # ten years: programs have a copy of it
   privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Never}
-  issuerRef: {name: orders-self, kind: Issuer}
+  issuerRef: {name: {{ $name }}-self, kind: Issuer}
 ---
 apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata:
-  name: orders-ca
+  name: {{ $name }}-ca
+  labels:
+    {{- $labels | nindent 4 }}
   annotations: {argocd.argoproj.io/sync-wave: "-1"}
-spec: {ca: {secretName: orders-ca}}
+spec: {ca: {secretName: {{ $name }}-ca}}
 ---
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
-  name: orders-tls
+  name: {{ $name }}-tls
+  labels:
+    {{- $labels | nindent 4 }}
 spec:
-  secretName: orders-tls
-  dnsNames: [orders, orders.acme-orders, orders.acme-orders.svc, orders.acme-orders.svc.cluster.local]
+  secretName: {{ $name }}-tls
+  {{- $host := printf "%s.%s" $name .Release.Namespace }}
+  dnsNames: [{{ $name }}, {{ $host }}, {{ $host }}.svc, {{ $host }}.svc.cluster.local]
   usages: [server auth]
   privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
-  issuerRef: {name: orders-ca, kind: Issuer}
+  issuerRef: {name: {{ $name }}-ca, kind: Issuer}
   secretTemplate: {labels: {cnpg.io/reload: "true"}} # the database takes a new one without a restart

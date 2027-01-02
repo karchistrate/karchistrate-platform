@@ -1,0 +1,9 @@
+# An agent of kagent on Agent Substrate, with the MCP servers and the addresses on the internet that it may use. It has no secret: it calls
+# with its own identity, and the platform puts a credential into its requests where one is needed (infrastructure/AUTH.md §4.5).
+apiVersion: v2
+name: platform-agent
+description: An agent with its tools and the addresses that it may reach.
+type: application
+version: 0.1.0
+dependencies:
+  - {name: platform-lib, version: 0.1.0, repository: "file://../platform-lib"}

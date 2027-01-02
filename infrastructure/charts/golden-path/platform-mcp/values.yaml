@@ -1,0 +1,45 @@
+# --- the program (the same in platform-app and platform-mcp) ---
+# Its name, its Service's, and its account's, which the tenant's document names for its data (buckets, opensearch).
+name: ""
+# With a tag or a digest. From the installation's registry, or a repository of the grant images.repositories.
+image: ""
+command: []
+args: []
+# NAME: "value", or NAME: {secret: <name of a Secret>, key: <key>}. POD_NAME is there always.
+env: {}
+# Files for it: {/etc/shop/config.toml: "<content>"}. Changed, the program starts again.
+files: {}
+# The folders that it may write. Everything else is read-only.
+writable: [/tmp]
+port: 8080
+# Paths that answer 200. "" leaves one out.
+probes: {readiness: /healthz, liveness: /healthz}
+replicas: 1
+# Stop the old one before the new one starts: for a program that may run only once.
+recreate: false
+resources:
+  requests: {cpu: 10m, memory: 64Mi}
+  limits: {memory: 256Mi}
+# The number of an ordinary user.
+user: 65532
+# A token for the Kubernetes API. Its rights are a Role and a RoleBinding of yours.
+kubernetesToken: false
+# For the platform's Prometheus. port: only if it is another one.
+metrics: {enabled: false, path: /metrics, port: null}
+# The variables of OpenTelemetry, for Jaeger. Needs `access: [traces]`.
+traces: false
+# Namespaces that may connect to it without the gateway, also the same one. Without this only agentgateway may, and Prometheus to the metrics.
+# Whoever may connect directly can call every tool, and send any x-caller-sub.
+allowFrom: []
+
+# --- who may call it ---
+# Its name at the gateway, /mcp/actors/<publicName>, which is also the audience of the tokens. It begins with a prefix of the
+# grant namespaces.prefixes. Default: the namespace. Agents name it as their `server` (platform-agent).
+publicName: ""
+# Every namespace with agents that may come in, and the tools that they may call. Nothing else is let in, and nobody sees another tool:
+#   callers: [{namespace: acme-bot, tools: [list_notes]}]
+callers: []
+# The server's path for MCP (streamable HTTP).
+path: /mcp
+# How long one call may take.
+timeout: 60s

@@ -1,0 +1,27 @@
+- case: only an agent
+  namespace: acme-bot
+  values: {name: helper, description: Helps, systemPrompt: Be brief.}
+  objects: [Harness/helper, Agent/helper]
+  has:
+    Harness/helper: {spec: {substrate: {workerPoolRef: {name: agents}, snapshotPolicy: {location: "gs://ate-snapshots/acme-bot/"}}}}
+    Agent/helper: {spec: {template: {inline: {modelConfig: {name: shared-default, namespace: kagent}}}}}
+- case: with tools and the internet
+  namespace: acme-bot
+  values:
+    name: helper
+    description: Helps
+    systemPrompt: |
+      Use the "notes" tools: {{ nothing here is a template }}
+    mcpServers: [{server: acme-notes, tools: [list_notes], description: The team's notebook}, {server: acme-docs, tools: [search], timeout: 60s}]
+    egress: [{name: github, origin: "https://api.github.com", secret: github, key: token}, {name: open, origin: "https://api.example.test:8443"}]
+  objects: [Harness/helper, Agent/helper, RemoteMCPServer/helper-acme-notes, RemoteMCPServer/helper-acme-docs, EgressPolicy/helper-github, EgressPolicy/helper-open]
+  has:
+    # One token for both, because Substrate makes one for each origin.
+    RemoteMCPServer/helper-acme-notes: {spec: {url: "http://agentgateway.agentgateway.svc.cluster.local:8080/mcp/actors/acme-notes", actorJwt: {audiences: [acme-docs, acme-notes]}}}
+    RemoteMCPServer/helper-acme-docs: {spec: {timeout: 60s, actorJwt: {audiences: [acme-docs, acme-notes]}}}
+    EgressPolicy/helper-github: {spec: {destinations: [{origin: "https://api.github.com", authentication: {header: Authorization, prefix: "Bearer ", secretKeyRef: {name: acme-github, key: token}}}]}}
+    Agent/helper: {spec: {egressPolicyRefs: [{name: helper-github}, {name: helper-open}], template: {inline: {tools: [{mcp: {server: {name: helper-acme-notes}, tools: [list_notes]}}]}}}}
+- {case: a server twice, values: {name: helper, description: a, systemPrompt: b, mcpServers: [{server: a, tools: [x]}, {server: a, tools: [y]}]}, refused: "mcpServers has a server twice"}
+- {case: a server without tools, values: {name: helper, description: a, systemPrompt: b, mcpServers: [{server: a}]}, refused: "tools"}
+- {case: a secret without its key, values: {name: helper, description: a, systemPrompt: b, egress: [{name: a, origin: "https://a.test", secret: s}]}, refused: "key"}
+- {case: an address with a path, values: {name: helper, description: a, systemPrompt: b, egress: [{name: a, origin: "https://a.test/path"}]}, refused: "/origin"}

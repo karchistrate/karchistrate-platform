@@ -1,0 +1,7 @@
+# What the golden-path charts share: the installation's settings, labels, and a program (Deployment, Service, account).
+# It renders nothing by itself.
+apiVersion: v2
+name: platform-lib
+description: Shared templates of the golden-path charts.
+type: library
+version: 0.1.0

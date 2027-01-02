@@ -90,6 +90,8 @@ class FakeKeycloak:
                 there = next(item for item in self.clients if item["id"] == uid)
                 there.update({key: value for key, value in body.items() if key != "attributes"})
                 there["attributes"].update(body.get("attributes", {}))
+            case ("POST", "clients", uid, "protocol-mappers", "models"):
+                next(item for item in self.clients if item["id"] == uid).setdefault("protocolMappers", []).append(body)
             case ("GET", "users"):
                 return [{"id": "u1", "username": "platform-admin"}] if query["username"] == "platform-admin" else []
             case ("GET", "users", "u1", "groups"):
@@ -164,6 +166,23 @@ class Reconcile(unittest.TestCase):
     def test_only_device_clients_of_this_realm(self):
         self.run_pass(clients=[client("cli", ["DEVICE"], realm="other"), client("cli", ["STANDARD"]), client("cli", None), client("cli", ["DEVICE"], deletionTimestamp="x")])
         self.assertEqual(self.keycloak.clients[1]["attributes"], {"other": "kept"})
+
+    def test_a_client_that_asks_gets_its_own_name_as_audience_once(self):
+        asks = client("cli", ["STANDARD"], annotations={rr.AUDIENCE: "true"})
+        self.keycloak.clients[1]["protocolMappers"] = [{"name": "by-hand"}]
+        self.run_pass(clients=[asks])
+        mappers = self.keycloak.clients[1]["protocolMappers"]
+        self.assertEqual([mapper["name"] for mapper in mappers], ["by-hand", rr.AUDIENCE])
+        self.assertEqual(mappers[1]["config"]["included.client.audience"], "cli")
+        self.assertEqual(self.keycloak.clients[1]["attributes"], {"other": "kept"})  # and no device grant
+        self.assertEqual(self.run_pass(clients=[asks]), ([], []))
+        self.assertEqual(self.keycloak.calls, [])
+
+    def test_no_audience_without_the_annotation_and_none_with_a_name(self):
+        for annotations in ({}, {rr.AUDIENCE: "false"}, {rr.AUDIENCE: "argocd"}):
+            self.run_pass(clients=[client("cli", ["DEVICE"], annotations=annotations), client("cli-2", ["STANDARD"], annotations=annotations)])
+        self.run_pass(clients=[client("cli", ["STANDARD"], realm="other", annotations={rr.AUDIENCE: "true"})])
+        self.assertFalse([item for item in self.keycloak.clients if item.get("protocolMappers")])
 
     def test_a_tenant_gets_no_role_of_the_platform(self):
         for data in ({"roles": [{"name": "editor"}]}, {"groups": [{"name": "acme-x", "realmRoles": ["editor"]}]},

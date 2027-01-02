@@ -43,6 +43,8 @@ spec:
     - {group: rbac.authorization.k8s.io, kind: Role}
     - {group: rbac.authorization.k8s.io, kind: RoleBinding}
     - {group: ate.dev, kind: WorkerPool}
+    # Lets the gateway get Keycloak's keys for the tenant's routes.
+    - {group: gateway.networking.k8s.io, kind: ReferenceGrant}
     # Its data grants: one job for each product (docs/adr/0017).
     - {group: batch, kind: Job}
     # The secrets of its Keycloak clients and its SQL users, and those from outside (docs/adr/0015, 0017, 0018).

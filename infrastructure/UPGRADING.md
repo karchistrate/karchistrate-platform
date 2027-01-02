@@ -128,6 +128,9 @@ diff in step 2). Bump only the track(s) you're changing.
 restores it and switches over through Argo CD. Two texts can change without a warning: the message of the condition `ContinuousArchiving`, which the health rule in
 [`bootstrap/values.yaml`](bootstrap/values.yaml) reads, and the phases of a stopped and a sleeping database. `scripts/staging/test-health.py` has them as examples: compare those with the new version.
 
+**With a new version of PostgreSQL,** also `appVersion` in [`charts/golden-path/platform-db/Chart.yaml`](charts/golden-path/platform-db/Chart.yaml), and the next version for all golden-path charts ([README](charts/golden-path/README.md#change-one)).
+Tenants get it when they take that version. `scripts/golden-path/test.py` fails as long as the two differ. **With kgateway, agentgateway, cert-manager or kagent:** `scripts/golden-path/chainsaw.sh run`.
+
 ## Special case — operator with NO Helm chart (Keycloak)
 
 The **Keycloak operator has no Helm chart**, so the chart track (A) does **not**

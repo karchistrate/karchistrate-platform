@@ -1,0 +1,54 @@
+# ---------------------------------------------------------------------------
+# The golden-path charts (infrastructure/charts/golden-path), on PRs via the ci.yml gate (workflow_call) and before they are published
+# (publish-charts.yml):
+#   - render: the cases of each chart, the rules for all of them, and the policies of a tenant on what they make. Without a cluster
+#   - cluster: on a throwaway kind cluster with real gateways and CloudNativePG, with chainsaw
+# Locally: scripts/golden-path/test.py and chainsaw.sh
+# ---------------------------------------------------------------------------
+name: golden-path
+
+on:
+  workflow_call: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  HELM_VERSION: v4.1.1
+  YQ_VERSION: v4.53.3
+  KIND_VERSION: v0.33.0
+  KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install helm + yq
+        run: &tools |
+          set -euo pipefail
+          curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" | sudo tar -xz -C /usr/local/bin --strip-components=1 linux-amd64/helm
+          sudo curl -fsSL -o /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64"
+          sudo chmod +x /usr/local/bin/yq
+      - name: Install kyverno
+        run: INSTALL_DIR=/usr/local/bin scripts/prereqs/install-kyverno.sh
+      - run: scripts/golden-path/test.py
+
+  cluster:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install helm + yq
+        run: *tools
+      - name: Install chainsaw
+        run: INSTALL_DIR=/usr/local/bin scripts/prereqs/install-chainsaw.sh
+      - name: Install kind
+        run: |
+          set -euo pipefail
+          curl -fsSLo /tmp/kind "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+          echo "${KIND_SHA256}  /tmp/kind" | sha256sum -c -
+          sudo install -m 0755 /tmp/kind /usr/local/bin/kind
+      - run: kind create cluster --name golden-path --config scripts/golden-path/chainsaw/kind.yaml
+      - run: scripts/golden-path/chainsaw.sh run

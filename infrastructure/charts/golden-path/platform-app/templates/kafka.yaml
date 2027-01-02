@@ -1,0 +1,48 @@
+{{- $labels := include "lib.labels" (dict "root" . "name" .Values.name) }}
+{{- with .Values.kafka }}
+{{- range .topics }}
+{{- $replicas := .replicas | default 3 }}
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: {{ .name }}
+  namespace: kafka
+  labels:
+    {{- $labels | nindent 4 }}
+    strimzi.io/cluster: kafka
+  annotations:
+    {{- include "lib.keep" $ | nindent 4 }}
+spec:
+  partitions: {{ .partitions | default 3 }}
+  replicas: {{ $replicas }}
+  config:
+    {{- /* One broker may be away. */}}
+    {{- toYaml (merge (dict) (.config | default dict) (dict "min.insync.replicas" (max 1 (sub $replicas 1)) "compression.type" "zstd")) | nindent 4 }}
+{{- end }}
+{{- if or .produce .consume }}
+---
+# Kafka knows the program by its client in Keycloak, so this has the same name. It can do nothing that isn't here.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: {{ include "app.client" $ }}
+  namespace: kafka
+  labels:
+    {{- $labels | nindent 4 }}
+    strimzi.io/cluster: kafka
+spec:
+  authorization:
+    type: simple
+    acls:
+      {{- range .produce }}
+      - {resource: {type: topic, name: {{ . }}, patternType: literal}, operations: [Write, Describe]}
+      {{- end }}
+      {{- range .consume }}
+      - {resource: {type: topic, name: {{ . }}, patternType: literal}, operations: [Read, Describe]}
+      {{- end }}
+      {{- if .consume }}
+      - {resource: {type: group, name: {{ .group }}, patternType: literal}, operations: [Read, Describe]}
+      {{- end }}
+{{- end }}
+{{- end }}
