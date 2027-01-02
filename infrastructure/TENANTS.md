@@ -2,8 +2,8 @@
 
 For whoever writes the workloads of a tenant, and for the platform's owner who gives it its grants. A tenant is a team or repo
 that brings its own workloads. Its document, `<environment>/tenants/<tenant>/tenant.yaml`, says what it may use
-([ADR 0014](../docs/adr/0014-workload-tenancy-and-delivery-contract.md)). How the owner adds one:
-[bootstrap/README.md](bootstrap/README.md#tenants). Who decides what, and what stays private: [OPERATORS-MANUAL.md](../docs/OPERATORS-MANUAL.md).
+([ADR 0014](../docs/adr/0014-workload-tenancy-and-delivery-contract.md)). How the owner adds or removes one:
+[ADDING-A-TENANT.md](ADDING-A-TENANT.md). Who decides what, and what stays private: [OPERATORS-MANUAL.md](../docs/OPERATORS-MANUAL.md).
 
 Three things keep a tenant inside its document:
 
@@ -460,7 +460,8 @@ confirmed it, one by one. That applies to the tenant, to Argo CD, and to an admi
    `scripts/bootstrap/clean-tenant.sh backups <namespace> <ObjectStore>/<name>`. It shows the folder, asks for its name, and refuses if it is too early. On kind only; EKS comes with step D.6.
 
 `clean-tenant.sh unit`, `namespace` and `tenant` ask once for everything, and a deleted namespace takes its databases with it. **A deleted
-database is gone.** Its backups stay in their bucket.
+database is gone.** Its backups stay in their bucket, but on kind `tenant` deletes the bucket too. What happens to all other data:
+[ADDING-A-TENANT.md](ADDING-A-TENANT.md#what-happens-to-the-data).
 
 The confirmation is the annotation `platform.karchistrate.dev/confirm-delete: <name of the object>`. Only a person can set it: from a
 program's account, and so from Git, it is refused. A shorter `retentionPolicy` deletes backups, so it

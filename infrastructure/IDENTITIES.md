@@ -24,6 +24,7 @@ a cluster rebootstrap.
 | A tenant's clients, roles and groups | machine / SSO client | `platform` realm | clients: the tenant's repo. Roles, groups and client secrets: the tenant's document | See [TENANTS.md](TENANTS.md#keycloak-for-a-tenant). You decide who is in a tenant's group. |
 | A tenant's SQL users (`<namespace>_<name>`, `tenant_<tenant>_grafana`) | workload | ClickHouse | the tenant's document; the Job `tenant-<tenant>-clickhouse` | Generated passwords, in the cluster only. See [TENANTS.md](TENANTS.md#data). |
 | A tenant's principals in Polaris (`service-account-<client>`) | workload | Polaris | the tenant's document; the Job `tenant-<tenant>-polaris` | They sign in with Keycloak's token, which has the realm role `polaris-<client>`. |
+| A tenant's own accounts: `deployer` in `tenant-<tenant>`, and the ServiceAccounts of its programs | workload | Kubernetes | `deployer`: the platform, from the tenant's document. The others: the tenant's repo | Argo CD deploys the tenant's units as `deployer`. Nobody has a token of it. A program uses its ServiceAccount for buckets and OpenSearch. See [AUTH.md §4.14](AUTH.md#414-programs-of-a-tenant--one-identity-for-each-service). |
 | Your own M2M clients | machine | `platform` realm | Git (`KeycloakOIDCClient`) **or** the local script | Client-credentials identities for workloads or laptop tools. See §6. |
 | kagent agents (Substrate actors) | workload | Agent Substrate | Substrate, automatically per actor | Actor JWTs (`sub=actor/<atespace>/<actor>`). No Keycloak identity. See §7. |
 | MCP servers | workload | the product's namespace | nothing, by default | Usually **no identity of their own**: they forward the caller's token. A server whose backend can't validate tokens gets its own least-privilege credential. See §7.7. |
@@ -52,6 +53,8 @@ user of your own in a private window.
 | Polaris realm + root principal | polaris bootstrap Job (`products/polaris/bootstrap-job`) | tracked Job: `kind-polaris-bootstrap` is Progressing until it completes, Degraded if it fails | re-runs when its spec changes; delete the Job to re-run |
 | Polaris principals + principal roles | `environments/<env>/polaris/manifests/config/files/polaris.json` | polaris config Job (tracked: `kind-polaris-config` health = its result) | same (additive) |
 | Polaris catalogs, principals and roles of a tenant; its databases, SQL users, buckets and its organization in Grafana | the tenant's document | the Jobs `tenant-<tenant>-…` in the products' namespaces (tracked: `tenant-<tenant>-delivery`) | same. They also take away what the document doesn't have any more |
+| Roles, groups and client secrets of a tenant | the tenant's document | `keycloak-realm-reconciler`; the secrets are generated again | same. A role or group that leaves the document stays until it is deleted ([ADDING-A-TENANT.md](ADDING-A-TENANT.md#remove-a-tenant)) |
+| A tenant's secrets from outside | its vault, never Git | kind: from what `local-vaults.sh` has saved. EKS: AWS Secrets Manager | unchanged |
 | Kafka ACLs per product client | `KafkaUser` in the kafka tier ([kafka-user.yaml](environments/kind/kafka/manifests/cluster/kafka-user.yaml)) | Argo CD (`kind-kafka-cluster`) + Strimzi | same |
 | Substrate access policies (`user:<sub>`) | **live state only** | **manual** (§7.3) | unchanged |
 | Your personal users, personal M2M clients, their Polaris principals and KafkaUsers | **untracked** `scripts/local/identities.sh` | **re-run the script** | re-run (idempotent) |
@@ -249,6 +252,7 @@ An M2M identity is a **client**, not a user. It exchanges `client_id` and
 | Use | Where to declare the client | Why |
 | --- | --- | --- |
 | An in-cluster workload (anything Argo CD deploys) | **Git**: `KeycloakOIDCClient` in the product's `manifests/keycloak-client.yaml`, `loginFlows: [SERVICE_ACCOUNT]`, `serviceAccountRoles`, secret shared with the workload via ESO | It must exist on every rebootstrap without you. The workload and Keycloak read one secret. Follow [ADDING-A-PRODUCT.md](ADDING-A-PRODUCT.md) and [AUTH.md §9](AUTH.md#9-adding-a-product--auth-checklist). Example: `spark` ([keycloak-client.yaml](environments/kind/spark/manifests/keycloak-client.yaml)) |
+| A program of a tenant | **the tenant's repo**: a `KeycloakOIDCClient` within the grant `keycloak.clients`, its secret from `keycloak.clientSecrets` | Nobody has to create or copy anything. Example: [TENANTS.md](TENANTS.md#keycloak-for-a-tenant). The chart `platform-app` writes the client with `client.enabled: true` |
 | A laptop tool, notebook, CI job or external agent | **local script** `m2m_client` | Personal, not shared, recreated by re-running the script |
 
 Avoid `DIRECT_GRANT` (username/password to token) for new clients. People on a
@@ -554,6 +558,8 @@ do:
   with the actor's token, like any tool call.
 
 ### 7.5 Recipe: expose an MCP server with tool-level access
+
+**For a tenant,** the chart [`platform-mcp`](charts/golden-path/README.md) makes all of this, for agents. The recipe is for an MCP server of the platform.
 
 The OpenSearch tier is the reference implementation:
 [agentgateway-mcp.yaml](environments/kind/opensearch/manifests/agentgateway-mcp.yaml)
@@ -896,3 +902,4 @@ bypassed (§7.5, step 1).
 | Polaris principals and catalog roles | [platforms/polaris/README.md](../platforms/polaris/README.md) |
 | Argo Workflows SSO | [platforms/argo-workflows/README.md](../platforms/argo-workflows/README.md) |
 | Adding a product (clients, roles, MCP routes) | [ADDING-A-PRODUCT.md](ADDING-A-PRODUCT.md) |
+| Adding, changing and removing a tenant | [ADDING-A-TENANT.md](ADDING-A-TENANT.md) |
