@@ -29,6 +29,7 @@ each one is drafted for approval before the build step that depends on it.
 | [0017](0017-data-grants-for-tenants.md) | Data grants for tenants | Accepted |
 | [0018](0018-secrets-for-tenants.md) | Secrets for tenants, and people outside of the public repo | Accepted |
 | [0019](0019-golden-path-charts.md) | Golden-path charts for tenants | Accepted |
+| [0020](0020-tokens-only-for-their-service.md) | Tokens only for the service they are meant for | Proposed |
 
 ## Template
 
