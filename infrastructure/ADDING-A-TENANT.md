@@ -197,6 +197,7 @@ More: [AUTH.md §7](AUTH.md#7-known-gaps--hardening-backlog) and [IDENTITIES.md 
 * **ClickHouse's backups of the tenant's databases.** They are in the platform's own bucket. The daily job deletes old backups only for databases that still exist, so these stay **without an end**. Delete them yourself, [below](#afterwards).
 * **Files of its catalogs on EKS,** in the lakehouse bucket, and **its secrets in AWS Secrets Manager.** The script says where they are.
 * **OpenSearch's snapshots** on dev and prod. They expire by themselves, after 14 and 30 days.
+* **What Substrate keeps of its agents:** the agent's template was still there an hour after the cleaning on kind, and the empty atespace, which has the name of the namespace, stays. The state of sessions stays too, if nobody [deletes them first](#before-you-delete).
 * **Traces, metrics and logs** in the platform's shared tools, until they expire there.
 * **People.** They are users of the installation and not of the tenant. They only lose the tenant's groups.
 * **The tenant's Git repo and its images.**
@@ -275,4 +276,4 @@ The units' folders may stay in the tenant's repo, and you don't have to remove u
 5. **People who only used this tenant:** `scripts/keycloak/user.sh delete <env> --username <name>`.
 6. **In Keycloak,** roles and groups that were taken out of the document before it was removed. The script knows only those that the document had last.
 
-A new tenant may have the same name later. On kind it starts with nothing of the old one, except what you left in this list.
+A new tenant may have the same name later. On kind it starts with nothing of the old one, except what you left in this list, and what [no command deletes](#what-happens-to-the-data).
