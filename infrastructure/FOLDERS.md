@@ -21,7 +21,7 @@ infrastructure/
     prod/
   registry.yaml     # chart version pins — source of truth for the mirror scripts
   terraform/        # EKS/cloud substrate (VPC, EKS, IAM, ECR) — NOT applied to kind
-  ADDING-A-PRODUCT.md  UPGRADING.md  FOLDERS.md   # agent playbooks / runbooks
+  ADDING-A-PRODUCT.md  ADDING-A-TENANT.md  UPGRADING.md  FOLDERS.md   # agent playbooks / runbooks
 ```
 
 Each directory serves a specific purpose in the GitOps workflow.
