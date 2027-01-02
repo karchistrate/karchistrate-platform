@@ -84,6 +84,8 @@ stringData:
                 subject_key: preferred_username
                 roles_key: groups
                 required_issuer: "https://iam.${settings.domain}/realms/platform"
+                # Any one of them: what agentgateway gets for a person, and what Dashboards sends.
+                required_audience: "opensearch,opensearch-dashboards"
                 jwks_uri: "http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs"
                 openid_connect_idp:
                   enable_ssl: false

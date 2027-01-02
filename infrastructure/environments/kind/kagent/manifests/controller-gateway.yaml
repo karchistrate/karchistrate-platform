@@ -71,6 +71,7 @@ spec:
           name: x-forwarded-access-token
       providers:
         - issuer: https://iam.${settings.domain}/realms/platform
+          audiences: [agentgateway]
           jwks:
             remote:
               url: http://keycloak-service.keycloak.svc.cluster.local:8080/realms/platform/protocol/openid-connect/certs
