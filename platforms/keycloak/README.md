@@ -458,7 +458,7 @@ The `clickhouse-*` roles are the clickhouse tier's
 ([AUTH.md §3.8](../../infrastructure/AUTH.md#38-native-oidc-with-realm-roles--grafana)
 explains the separate organization). They grant nothing in ClickHouse itself.
 
-The realm import adds the roles, groups and `scopeMappings`; kind also
+The realm import adds the roles and groups, and [clients.yaml](../../infrastructure/products/keycloak/realm-reconciler/clients.yaml) gives them to the client; kind also
 adds the seeded `platform-admin` to `grafana-admins`. Logout ends the Keycloak
 session too (`signout_redirect_url` with `id_token_hint`); the CRD has no
 post-logout field, so `https://grafana.<host>/login` is listed in
@@ -481,7 +481,7 @@ completes the flow and admits only the realm role in `groups`:
 | `jaeger-viewer` (`jaeger-users`) | Jaeger UI + query API: search and view **every** trace, Monitor (SPM) tab. Jaeger has no per-trace or admin permissions. |
 | none | denied by oauth2-proxy |
 
-The realm import adds the role, group and `scopeMappings` in every env; kind
+The realm import adds the role and group in every env, and [clients.yaml](../../infrastructure/products/keycloak/realm-reconciler/clients.yaml) gives the role to the client; kind
 also adds the seeded `platform-admin` to `jaeger-users`. Redirect URI:
 `https://jaeger.<host>/oauth2/callback`. No break-glass user exists (Jaeger has
 none); operators can `kubectl -n jaeger port-forward svc/jaeger-query 16686`.
@@ -513,7 +513,8 @@ oauth2-proxy and agentgateway enforce the realm roles from the
 | `agentregistry-publisher` (`agentregistry-admins`) | every other API call: publish/apply, edit, delete, deploy |
 | none | denied by oauth2-proxy (UI, edge API) and agentgateway (API, MCP) |
 
-The realm import adds the roles, groups and `scopeMappings` in every env; kind
+The realm import adds the roles and groups in every env, and [clients.yaml](../../infrastructure/products/keycloak/realm-reconciler/clients.yaml) gives them, and the
+audience `agentgateway`, to both clients; kind
 also adds the seeded `platform-admin` to `agentregistry-admins`. kagent agents
 need no Keycloak identity: they reach the registry MCP server with Substrate
 actor JWTs. No break-glass user exists (the server has none); operators can
@@ -536,7 +537,7 @@ each `groups` value verbatim as a RustFS IAM policy name:
 | `rustfs-viewer` (`rustfs-viewers`) | policy `rustfs-viewer`: list buckets and objects; no object reads (backups hold database contents) |
 | none | signs in, but every request is denied |
 
-The kind realm import adds the roles, groups and `scopeMappings` and puts the
+The kind realm import adds the roles and groups, [clients.yaml](../../infrastructure/products/keycloak/realm-reconciler/clients.yaml) gives the roles to the client, and the import puts the
 seeded `platform-admin` in `rustfs-admins`. Redirect URI:
 `https://rustfs.kind.karchistrate.test/rustfs/admin/v3/oidc/callback/default`. Workloads never
 use SSO. They get 1h STS credentials for their Kubernetes ServiceAccount
@@ -549,13 +550,15 @@ user. Break-glass: the RustFS root keys in
 
 The realm import is **bootstrap only**: the operator's import Job skips a realm that exists. `keycloak-realm-reconciler`, a pod in `keycloak`,
 brings the rest in, every 30 seconds ([ADR 0015](../../docs/adr/0015-keycloak-realm-reconciler.md),
-[products/keycloak/realm-reconciler](../../infrastructure/products/keycloak/realm-reconciler)). **It only adds:** it deletes nothing, and takes no role away.
+[products/keycloak/realm-reconciler](../../infrastructure/products/keycloak/realm-reconciler)). **It only adds**, with one exception: it takes every role
+out of the shared scope `microprofile-jwt`, because every client may ask for that one ([ADR 0020](../../docs/adr/0020-tokens-only-for-their-service.md)).
 
 | Read from | What it adds to the realm |
 | --- | --- |
-| `KeycloakRealmImport` (`realm-import.yaml`) | realm roles, groups with their roles, roles in client scopes (`microprofile-jwt`: without it the `groups` claim is empty), redirect addresses and web origins of its clients, and the groups of its users |
-| ConfigMaps with the label `platform.karchistrate.dev/realm-content: "true"` | roles, groups and scope mappings of a tenant, from its document ([TENANTS.md](../../infrastructure/TENANTS.md#keycloak-for-a-tenant)) |
-| `KeycloakOIDCClient` with `loginFlows: [DEVICE]` | the device grant, which the operator ignores |
+| `KeycloakRealmImport` (`realm-import.yaml`) | realm roles, groups with their roles, redirect addresses and web origins of its clients, and the groups of its users |
+| ConfigMap `platform-clients` ([clients.yaml](../../infrastructure/products/keycloak/realm-reconciler/clients.yaml)) | which roles and which audiences the tokens of each client of the platform may have, and that `agentgateway` may exchange tokens |
+| ConfigMaps with the labels `platform.karchistrate.dev/realm-content: "true"` and `platform.karchistrate.dev/tenant` | roles and groups of a tenant, from its document ([TENANTS.md](../../infrastructure/TENANTS.md#keycloak-for-a-tenant)). The tenant's clients get its roles, and so do `kagent`, `grafana` and `argo-workflows` (`tenantRoles`) |
+| `KeycloakOIDCClient` | with `loginFlows: [DEVICE]`, the device grant, which the operator ignores. With only `[SERVICE_ACCOUNT]`, the client's `serviceAccountRoles` in its tokens, and the audience `polaris` if one of them begins with `polaris-`. With the annotation `platform.karchistrate.dev/token-audience: "true"`, its own name as an audience |
 
 Not its task: the clients and the realm roles of their service accounts (the operator), the realm's settings, new users, descriptions of roles that exist, and deletions.
 
@@ -565,7 +568,11 @@ Not its task: the clients and the realm roles of their service accounts (the ope
 kubectl -n keycloak logs deploy/keycloak-realm-reconciler
 ```
 
-**Adding a product's roles:** add the role, group, and `scopeMappings` entry (plus the kind user's group) to EVERY env's `realm-import.yaml`. Nothing to run.
+**Adding a product's roles:** add the role and group (plus the kind user's group) to EVERY env's `realm-import.yaml`, and the client with its roles to [clients.yaml](../../infrastructure/products/keycloak/realm-reconciler/clients.yaml), which is one file for all
+environments. Without that, the `groups` claim of its tokens is empty, and everybody is refused. A test compares the files. Nothing to run.
+
+**Which audience?** If its tokens go to agentgateway, OpenSearch, Polaris or Spark Connect, the client needs the one of that service. For the service itself, which others call with a token of
+Keycloak, take its name as a new audience, refuse every other token there, and add it to `scripts/staging/token-test.sh`.
 
 **Its account** is the client `realm-reconciler` of the realm `platform`, in `realm-import.yaml`, with the secret `realm-reconciler-client-secret` of Keycloak's vault entry. A realm from before
 step 1.4a doesn't have it yet. `deploy-argo-cd.sh` adds it, or by hand, also after its secret changed:
@@ -591,13 +598,13 @@ PASS=$(kubectl -n $NS get secret keycloak-bootstrap-admin -o jsonpath='{.data.pa
 KC="kubectl -n $NS exec $POD -- /opt/keycloak/bin/kcadm.sh"
 $KC config credentials --server http://localhost:8080 --realm master --user "$USER" --password "$PASS"
 
-ROLE=agentgateway-ui-viewer; GROUP=agentgateway-ui-users   # adjust per product
+ROLE=agentgateway-ui-viewer; GROUP=agentgateway-ui-users; CLIENT=agentgateway-ui   # adjust per product
 $KC create roles  -r platform -s name=$ROLE
 $KC create groups -r platform -s name=$GROUP
 $KC add-roles     -r platform --gname $GROUP --rolename $ROLE
-# operator-created clients have fullScopeAllowed=false: map the role into microprofile-jwt
-SID=$($KC get client-scopes -r platform --fields id,name | python3 -c 'import sys,json;print(next(s["id"] for s in json.load(sys.stdin) if s["name"]=="microprofile-jwt"))')
-$KC create client-scopes/$SID/scope-mappings/realm -r platform -b "[$($KC get roles/$ROLE -r platform --fields id,name)]"
+# operator-created clients have fullScopeAllowed=false: this client may have the role in its tokens, and no other
+CID=$($KC get clients -r platform -q clientId=$CLIENT --fields id --format csv --noquotes)
+$KC create clients/$CID/scope-mappings/realm -r platform -b "[$($KC get roles/$ROLE -r platform --fields id,name)]"
 ```
 
 To create **users** (yourself, testers) or **M2M clients** outside Git, use the

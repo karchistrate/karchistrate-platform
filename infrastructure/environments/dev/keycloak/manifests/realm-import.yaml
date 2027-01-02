@@ -6,7 +6,8 @@
 # `argo-workflows-admins`, `agentgateway-ui-users`, `kagent-users`,
 # `grafana-admins`/`-editors`/`-viewers`, `clickhouse-admins`/`-users`, `jaeger-users`,
 # `agentregistry-users`/`-admins` and their
-# realm roles (exposed via the microprofile-jwt `groups` claim). Product OIDC
+# realm roles (in the `groups` claim of the scope microprofile-jwt, for the clients
+# that products/keycloak/realm-reconciler/clients.yaml names). Product OIDC
 # clients are NOT here — each product ships its own KeycloakOIDCClient.
 # No seeded users: map real users into the groups (e.g. via a federated IdP).
 # The operator applies this via a one-shot import Job against the RUNNING instance.

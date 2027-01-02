@@ -63,7 +63,7 @@ client:
   flows: [STANDARD]
   # Where Keycloak sends people back to, on the route's hostname: [/oauth2/callback]
   redirectPaths: []
-  # Realm roles of the program itself. Grant: keycloak.realmRoles
+  # Realm roles of the program itself, only with flows: [SERVICE_ACCOUNT]. Grant: keycloak.realmRoles
   roles: []
 
 # A database of its own: every value of platform-db. Grants: buckets (with `databases`), secrets

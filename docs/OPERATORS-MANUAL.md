@@ -326,7 +326,7 @@ A tenant may have a private repo, and its document is in the operator's private 
   * `platform.karchistrate.dev/trust-bundle` and `substrate-trust-bundle` on a namespace bring the CA certificates
   * `platform.karchistrate.dev/tenant` marks what the platform made for a tenant. The tenant's policies select its namespaces by it, and it keeps the pods of other tenants out
   * `platform.karchistrate.dev/clickhouse-client` on a pod lets the platform's own jobs reach ClickHouse
-  * `platform.karchistrate.dev/realm-content` on a ConfigMap tells the reconciler to add its content to Keycloak's realm
+  * `platform.karchistrate.dev/realm-content` on a ConfigMap tells the reconciler to add its content to Keycloak's realm. Who may write one decides which program gets which roles in its tokens
 * **Labels of Kubernetes and the products** that the platform relies on, such as `pod-security.kubernetes.io/enforce`, `kubernetes.io/metadata.name`, `strimzi.io/cluster`, `bootstrap.wave` and `app.kubernetes.io/name`.
 * **For each one:** who sets it, what reads it, what happens without it, and who is kept from setting it, and how.
 * **Labels and annotations.** Kubernetes can select by a label, but not by an annotation. `requires` and `confirm-delete` are annotations.

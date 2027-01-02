@@ -146,10 +146,10 @@ spec:
 # authorize the USER: opensearch-rag-reader / -writer / opensearch-admin get the
 # tools, a kagent user without those roles gets 403 (the agent then has no
 # tools). Every server on an origin must opt in (agentgateway:8080 here), so an
-# passthrough agent cannot also use the /mcp/actors/* servers. Not OAuth OBO:
-# the same token (aud=kagent) is forwarded rather than exchanged for an
-# opensearch-audience token; it is accepted because agentgateway and OpenSearch
-# don't check the audience (hardening: IDENTITIES.md §7.6).
+# passthrough agent cannot also use the /mcp/actors/* servers. kagent only
+# forwards the token (aud=agentgateway). agentgateway exchanges it at Keycloak
+# for one that only OpenSearch takes, with the user's OpenSearch roles
+# (agentgateway-mcp.yaml, docs/adr/0020).
 # Discovery is disabled: the controller has no caller token. Go runtime
 # (kagent Harness) only. Verified on kind (scripts/kagent/invoke-agent-as.sh):
 # platform-admin (opensearch-admin) and a kagent-users + opensearch-rag-readers

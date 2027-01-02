@@ -33,7 +33,7 @@ Compared, on a throwaway cluster:
 **2. `keycloak-realm-reconciler` does the rest:** one pod in the namespace `keycloak` ([products/keycloak/realm-reconciler](../../infrastructure/products/keycloak/realm-reconciler)). Every 30 seconds it reads the
 `KeycloakRealmImport`, the ConfigMaps with the label `platform.karchistrate.dev/realm-content` and the `KeycloakOIDCClient`s, and adds what is missing in the realm.
 
-* **It only adds.** It deletes nothing and takes no role away. A change of a client sends the one missing field, so what the operator wrote stays. Starting it again changes nothing.
+* **It only adds.** It deletes nothing and takes no role away. One exception since step 1.8: it keeps the shared scope `microprofile-jwt` empty ([ADR 0020](0020-tokens-only-for-their-service.md)). A change of a client sends the one missing field, so what the operator wrote stays. Starting it again changes nothing.
 * **The audience of a client's tokens** (added in 1.6). The operator has no field for a mapper, so a tenant's client had no audience of its own, and a gateway that insists on one refused its tokens. With the annotation
   `platform.karchistrate.dev/token-audience: "true"`, the reconciler puts the client's own name into its access tokens. It can't be another name: that would be a token for somebody else's program. It comes within 30 seconds, and stays when
   the operator changes the client (tried on a cluster).

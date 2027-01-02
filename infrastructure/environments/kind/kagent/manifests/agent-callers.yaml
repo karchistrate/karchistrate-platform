@@ -8,7 +8,7 @@
 #   * the path names the Agent. kagent's A2A endpoint is /agents/<namespace>/<agent>;
 #     it refuses a body that names another Agent, and a conversation of another one;
 #   * the policy admits one Keycloak client (`azp`). The Gateway's Strict JWT policy
-#     has already verified the token;
+#     has already verified the token, which needs the audience `agentgateway`;
 #   * the rate limit bounds what the caller can spend on the model.
 #
 # The platform owns these routes. A ReferenceGrant that let an application route to
