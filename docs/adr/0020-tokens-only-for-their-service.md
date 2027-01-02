@@ -76,7 +76,8 @@ On a throwaway kind cluster with Keycloak 26.7.3 and its operator, the realm and
 * **The person's token is old:** refused. Right after it has expired the answer was 400 and not 401.
 * **The person loses a role or signs out:** no new exchange with it. The token that the gateway already has works for up to 5 more minutes. Before, it was the same with the token itself.
 * **A session in the browser outlives its tokens:** requests to kagent and Agent Registry for 11 minutes, all answered. The proxies got new tokens after 4 and 8 minutes.
-@@RUSTFS@@
+* **RustFS** has always insisted on its own audience: for the token of another program it gives no S3 credentials, even with the role `rustfs-admin` in it.
+
 Four things that the documentation doesn't say, or says differently:
 * agentgateway removes the person's token after it has checked it, so there is nothing to exchange. The route needs `preserveToken: true`.
 * Keycloak refuses the exchange over its address in the cluster ("Invalid token"), because the issuer then begins with `http`. The gateway has to send `X-Forwarded-Proto: https`.

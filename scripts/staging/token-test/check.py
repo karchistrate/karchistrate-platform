@@ -275,10 +275,14 @@ def spark_connect(token):
 
 
 def rustfs(token):
-    """S3 credentials for a token. Returns the status, and if there are credentials in the answer."""
+    """S3 credentials for a token. Returns the status, if RustFS took the token, and what it said (never the credentials)."""
     status, _, text = inside("rustfs", "rustfs-svc", 9000, "POST", "/", FORM, form(
         Action="AssumeRoleWithWebIdentity", Version="2011-06-15", RoleArn="arn:aws:iam::000000000000:role/x", RoleSessionName="token-test", DurationSeconds="900", WebIdentityToken=token), tls=True)
-    return status, "<SecretAccessKey>" in text, " ".join(re.sub(r"<[^>]+>", " ", text).split())[:120]
+    if "<SecretAccessKey>" in text:
+        return status, True, "credentials"
+    said = re.search(r"<Message>([^<]*)", text)
+    # Without the platform's Job for its policies (token-test.sh setup), RustFS knows the person and has no rights for them.
+    return status, "OIDC policy mapping" in text, said[1][:170] if said else text[:170]
 
 
 def until(what, seconds, try_it):
@@ -423,10 +427,15 @@ def refusals():
         else:
             skip(name)
     if there("service", "rustfs", "rustfs-svc"):
+        own = person("admin", "rustfs", f"https://rustfs.{DOMAIN}/rustfs/admin/v3/oidc/callback/default", secret("keycloak", "rustfs-oidc-client", "client-secret"))["id_token"]
+        status, taken, text = rustfs(own)
+        if "no OIDC provider" in text:
+            text += ". RustFS doesn't look for Keycloak any more: kubectl -n rustfs rollout restart deployment rustfs"
+        check("RustFS takes the token of its own sign-in", taken, f"HTTP {status} {text}")
         for whose, token in (("a tenant's program", wrong), ("kagent", of_kagent)):
             if token:
-                status, given, text = rustfs(token)
-                check(f"RustFS gives no S3 credentials for the token of {whose}", status in (400, 401, 403) and not given, f"HTTP {status} {text}")
+                status, taken, text = rustfs(token)
+                check(f"  and gives no S3 credentials for the one of {whose}, because of its audience", status == 403 and not taken and "Invalid audiences" in text, f"HTTP {status} {text}")
     else:
         skip("RustFS")
 

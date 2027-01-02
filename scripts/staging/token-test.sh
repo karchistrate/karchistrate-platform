@@ -237,7 +237,8 @@ up() {
   again kubectl -n kgateway-system get deployment platform-gateway
   again kubectl -n agentgateway get deployment agentgateway
   for namespace in keycloak kgateway-system agentgateway-system agentgateway opensearch polaris spark; do kubectl -n "$namespace" wait deployment --all --for=condition=Available --timeout=300s; done
-  # These read Keycloak's public address when they start, and begin again until it answers.
+  # RustFS stops looking for Keycloak if it is there without the realm. The others begin again until they get an answer.
+  kubectl -n rustfs rollout restart deployment rustfs
   for namespace in kagent-system agentregistry rustfs; do kubectl -n "$namespace" wait deployment --all --for=condition=Available --timeout=400s; done
 }
 
