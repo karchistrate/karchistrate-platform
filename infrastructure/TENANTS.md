@@ -39,6 +39,82 @@ Argo CD tries a refused sync again up to ten times. After a fix in Git it starts
 Argo CD gives every unit that is a Helm chart (a `Chart.yaml` in `<unit>/deploy/envs/<environment>/`) these values, as `global.platform`: `environment`, `tenant`, `domain`, `registry` and `snapshots`. So no domain has to be in the tenant's repo.
 They win over what the unit has there itself. A `Chart.yaml` that isn't YAML stops changes for all units of this tenant until it is repaired. What runs goes on running.
 
+### A chart and plain manifests in one unit
+
+It isn't one or the other: what the charts don't have goes next to them, in the folder `templates/` of the same unit. Here a database comes from `platform-db`, and a workflow and a Spark job are plain manifests. All of it is in `apps/lake/deploy/envs/kind/`, and runs in `acme-lake`.
+
+```yaml
+# Chart.yaml
+apiVersion: v2
+name: lake
+version: 0.0.0
+dependencies:
+  - {name: platform-db, version: 0.1.0, repository: "oci://ghcr.io/karchistrate/charts"}
+```
+
+```yaml
+# values.yaml
+platform-db:
+  name: trades
+  generations: [{name: g1}]
+  inUse: g1
+```
+
+```yaml
+# templates/report.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: report, labels: {app.kubernetes.io/name: report}}
+---
+# What Argo Workflows needs of the account of a step.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: report, labels: {app.kubernetes.io/name: report}}
+rules:
+  - {apiGroups: [argoproj.io], resources: [workflowtaskresults], verbs: [create, patch]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: report, labels: {app.kubernetes.io/name: report}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: report}
+subjects: [{kind: ServiceAccount, name: report, namespace: acme-lake}]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata: {name: report, labels: {app.kubernetes.io/name: report}}
+spec:
+  schedules: ["0 6 * * *"]
+  workflowSpec:
+    entrypoint: report
+    serviceAccountName: report
+    archiveLogs: false
+    templates:
+      - name: report
+        container:
+          image: ghcr.io/acme/apps/report:1.0.0
+          args: ["--day", "{{`{{workflow.scheduledTime}}`}}"]   # for Argo, not for Helm
+```
+
+```yaml
+# templates/bars.yaml
+apiVersion: spark.apache.org/v1
+kind: SparkApplication
+metadata: {name: bars, labels: {app.kubernetes.io/name: bars}}
+spec:
+  mainClass: com.acme.Bars
+  jars: local:///opt/acme/bars.jar
+  runtimeVersions: {sparkVersion: 4.0.4}
+  sparkConf:
+    spark.kubernetes.container.image: ghcr.io/acme/apps/bars:1.0.0
+    spark.kubernetes.authenticate.driver.serviceAccountName: spark   # the platform makes this account, for runs: [spark]
+```
+
+In `tenant.yaml` this needs `runs: [spark]` for the namespace, and for the database the grants of [A database and its backups](#a-database-and-its-backups). The policies check the plain manifests like those of the chart.
+
+* **A plain manifest has to be in `templates/`.** Next to `Chart.yaml`, Helm leaves it out, and nobody says so. Only a unit without a `Chart.yaml` may have its manifests directly in the folder.
+* **Helm reads `{{ }}` in `templates/` first,** and Argo Workflows uses the same signs. So write ``{{`{{workflow.scheduledTime}}`}}``. Without that, the unit isn't rendered.
+* **Don't run a program with the account of the database** (`trades` here): that one can delete the backups.
+
 ## What the policies allow
 
 **In `kafka`** (needs the grant `kafka`)

@@ -12,6 +12,7 @@ The charts are packaged as they would be published, and rendered for the tenant 
       has                       {<kind>/<name>: what has to be in it}. Of a list, each item has to match one of the object's
       refused                   instead: a part of the message with which the chart has to refuse the values
   * the example of a database, as it is and after each of its pull requests (infrastructure/examples/tenant-database)
+  * the example in TENANTS.md of a chart and plain manifests in one unit, as it is written there
 On everything that comes out:
   * no program runs with the account of a database (docs/adr/0016), and each has an account that it names
   * a tenant may have the kind, and no policy refuses the object (docs/adr/0014)
@@ -181,6 +182,15 @@ def main(with_policies):
             if check(error is None, f"{state}: rendered", error):
                 rules(state, "acme-orders", objects, kinds)
                 found[f"the example, {state}"] = objects
+        print("--- the example in TENANTS.md: a chart and plain manifests in one unit")
+        unit = mixed(folder, packages["platform-db"])
+        objects, error = render(folder, unit, "acme-lake", {})
+        if check(error is None, "rendered", error):
+            named = {f"{item['kind']}/{item['metadata']['name']}" for item in objects}
+            check({"Cluster/trades-g1", "CronWorkflow/report", "SparkApplication/bars"} <= named, "the chart's objects and the plain ones", ", ".join(sorted(named)))
+            check("{{workflow.scheduledTime}}" in json.dumps(objects), "Argo gets its own {{ }}", "Helm has changed it")
+            rules("the example in TENANTS.md", "acme-lake", objects, kinds)
+            found["the example in TENANTS.md"] = objects
         # A test that never fails proves nothing.
         control = [{"apiVersion": "postgresql.cnpg.io/v1", "kind": "Cluster", "metadata": {"name": "a-g1", "namespace": "x"}, "spec": {"serviceAccountName": "a"}},
                    {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "a", "namespace": "x"}, "spec": {"template": {"spec": {"serviceAccountName": "a"}}}}]
@@ -204,6 +214,22 @@ def main(with_policies):
                 check(not refused and checked, f"{what}: {len(objects)} objects, {len(checked)} checked by a policy", "; ".join(refused) or "no policy looked at it")
     print(f"\n{len(BAD)} failed" if BAD else "\nAll ok")
     return bool(BAD)
+
+
+def mixed(folder, package):
+    """The unit of the example in TENANTS.md: each block there begins with the name of its file."""
+    with open(f"{ROOT}/infrastructure/TENANTS.md", encoding="utf-8") as file:
+        section = file.read().split("### A chart and plain manifests in one unit\n")[1].split("\n## ")[0]
+    unit = f"{folder}/mixed"
+    for name, text in re.findall(r"```yaml\n# (\S+\.yaml)\n(.*?)```", section, re.S):
+        os.makedirs(os.path.dirname(f"{unit}/{name}"), exist_ok=True)
+        with open(f"{unit}/{name}", "w", encoding="utf-8") as file:
+            file.write(text)
+    used = yaml(None, f"{unit}/Chart.yaml")[0]["dependencies"][0]
+    check(package.endswith(f"/{used['name']}-{used['version']}.tgz"), f"it uses the charts' version: {used['version']}", f"the chart is {os.path.basename(package)}")
+    run("mkdir", f"{unit}/charts")
+    run("cp", package, f"{unit}/charts")
+    return unit
 
 
 def keys(folder, count):

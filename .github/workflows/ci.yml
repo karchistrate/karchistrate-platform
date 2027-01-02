@@ -49,7 +49,7 @@ jobs:
           match() { grep -qE "$1" <<<"$changed" && echo true || echo false; }
           {
             # With the operators and gateways that they run on, and the policies that look at what they make.
-            echo "golden=$(match '^(infrastructure/(charts|examples)/|infrastructure/environments/kind/agentgateway/|infrastructure/products/keycloak/|infrastructure/images/|scripts/golden-path/|scripts/lib/gateway-versions\.sh$|scripts/prereqs/install-(kyverno|chainsaw)\.sh$|scripts/staging/(test-policies\.py$|tenancy-test/policies/)|\.github/workflows/(golden-path|publish-charts|ci)\.yml$)')"
+            echo "golden=$(match '^(infrastructure/(charts|examples)/|infrastructure/TENANTS\.md$|infrastructure/environments/kind/agentgateway/|infrastructure/products/keycloak/|infrastructure/images/|scripts/golden-path/|scripts/lib/gateway-versions\.sh$|scripts/prereqs/install-(kyverno|chainsaw)\.sh$|scripts/staging/(test-policies\.py$|tenancy-test/policies/)|\.github/workflows/(golden-path|publish-charts|ci)\.yml$)')"
             echo "helm=$(match '^(infrastructure/charts/|infrastructure/environments/|scripts/staging/validate-helm\.sh$|\.github/workflows/(helm-validate|ci)\.yml$)')"
             echo "render=$(match '^(infrastructure/(charts|environments|products|bootstrap)/|kind/|scripts/|\.github/workflows/(render|ci)\.yml$)')"
             # Also what the platform deploys itself: the policies of tenants may not refuse it.

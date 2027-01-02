@@ -38,8 +38,11 @@ Options 2 and 3 were only compared, not built.
    * `route.callers` has to say who checks the callers: the program (`app`) or the gateway (`jwt`)
    * a program never gets the account of its database
    * an MCP server has to name its `callers`: each namespace of agents, and the tools that they may use
-6. **Agents reach a tenant's pods through agentgateway,** which knows which agent is calling and which tools it may use. So the platform's own network rule doesn't let in `ate-system` any more, from where the connections of all agents of all tenants come.
+6. **Agents reach a tenant's pods through agentgateway,** which checks the agent's token, and knows its namespace and the tools that it may use. So the platform's own network rule doesn't let in `ate-system` any more, from where the connections of all agents of all tenants come.
    **This changes what existing tenants have.** A tenant that needs direct connections writes a NetworkPolicy, and then lets in every agent of every tenant.
+   * **Such a program has no gateway in front of it, so it has to check the agent's token itself.** That is a token of Substrate, not of Keycloak: the issuer `https://idp.ate-system.svc`, the program's own audience, and the namespace in `sub`
+     (`actor/<namespace>/<actor>`).
+   * **`x-caller-sub` is as good as the pods that can connect.** The gateways replace what a caller sends under this name. But pods of the same namespace and of the platform's namespaces can connect without a gateway, and then send any name.
 7. **Data stays when it is taken out of Git.** Databases, their backups and Kafka topics have `Prune=false` and `Delete=false`. Argo CD shows the unit as *OutOfSync*, and the owner confirms the deletion.
 
 **When to look at CRDs again:** when something has to happen in the cluster that a chart can't do, for example to correct all tenants at once, or to react to a state. The values of the charts would then be a good start for the fields (D31).
@@ -51,6 +54,8 @@ Options 2 and 3 were only compared, not built.
 * A chart can't know whether a grant is there. A missing one is refused when Argo CD applies the objects, with the text of the policy.
 * **The charts don't cover everything.** They have no settings for ClickHouse, Polaris, Spark and Kafka Connect. `tenant.yaml` grants all four, and the tenant writes the rest itself: variables of the program, or plain manifests in the same unit. Step E.9, which makes
   the examples tenants, will show which settings are worth adding.
+* **`platform-mcp` knows the agent, and not the person behind it.** An agent may do the same for everybody who talks to it. Where the person counts, the person's own token has to be passed on, and the chart doesn't do that yet
+  ([IDENTITIES.md §7.6](../../infrastructure/IDENTITIES.md#76-per-user-access-to-agents-and-tools-in-practice)). One token that names both (RFC 8693) can come later: agentgateway has the fields for it, but in Keycloak delegation is off by default and not finished.
 * Two things in the platform had to change, because no tenant could let the gateway check Keycloak's tokens before: the right to read Keycloak's keys, and the audience of a client ([ADR 0015](0015-keycloak-realm-reconciler.md)).
 * New packages on GHCR are private. The owner makes each one public once, or Argo CD can't read it.
 
