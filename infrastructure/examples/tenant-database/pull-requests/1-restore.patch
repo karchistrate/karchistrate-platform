@@ -15,7 +15,7 @@ index 0000000..fe23351
 +spec:
 +  instances: 1
 +  enablePDB: false
-+  imageName: registry.example.com/platform/postgresql:18.4
++  imageName: registry.example.test/platform/postgresql:18.4
 +  serviceAccountName: orders
 +  storage: {size: 1Gi}
 +  resources:

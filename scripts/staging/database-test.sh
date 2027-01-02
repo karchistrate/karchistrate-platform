@@ -58,7 +58,7 @@ unit() { # <unit>: the example, with other names
   local file name
   for file in "$EXAMPLE"/deploy/envs/kind/*.yaml; do name="${file##*/}"; named "$1" <"$file" >"$(folder "$1")/${name/orders/$1}"; done
 }
-named() { sed "s/acme/$T/g; s/orders/$1/g; s#registry.example.com/platform#$REGISTRY#g"; }
+named() { sed "s/acme/$T/g; s/orders/$1/g; s#registry.example.test/platform#$REGISTRY#g"; }
 pull_request() { # <unit> <patch> [<sed on the new generation>]: one of the example's
   echo "==> The pull request $2 for $1"
   named "$1" <"$EXAMPLE/pull-requests/$2.patch" | git -C "$WORK/$T" apply --directory="apps/$1" -

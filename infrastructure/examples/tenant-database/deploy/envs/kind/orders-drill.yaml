@@ -60,7 +60,7 @@ spec:
             spec:
               instances: 1
               enablePDB: false
-              imageName: registry.example.com/platform/postgresql:18.4
+              imageName: registry.example.test/platform/postgresql:18.4
               serviceAccountName: orders
               storage: {size: 1Gi}
               resources:
@@ -85,7 +85,7 @@ spec:
         outputs:
           parameters: [{name: result, valueFrom: {path: /tmp/result}}]
         container:
-          image: registry.example.com/platform/postgresql:18.4
+          image: registry.example.test/platform/postgresql:18.4
           command: [bash, -ec]
           # No row is a failure: a database that is empty was restored, but its data wasn't.
           args: ['psql -v ON_ERROR_STOP=1 -Atc "$QUERY" | tee /tmp/result; test -s /tmp/result']

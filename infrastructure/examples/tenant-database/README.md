@@ -15,11 +15,11 @@ A restore is three pull requests, and a later one that deletes. `pull-requests/`
 |---|---|---|
 | `1-restore.patch` | `orders-g2` starts next to `orders-g1`, with the data of `targetTime` | set the time |
 | `2-switch.patch` | `orders-g1` stops, and then the Service leads to `orders-g2` | look at the data of `orders-g2`, and wait for its first backup |
-| `3-sleep.patch` | `orders-g1` keeps its volume and uses no CPU and no memory | the programs work with `orders-g2`. Don't wait for days: until this one, Argo CD waits for both databases in every sync |
+| `3-sleep.patch` | `orders-g1` keeps its volume and uses no CPU and no memory. It also takes the fence away, because a fenced database never falls asleep | the programs work with `orders-g2`. Don't wait for days: until this one, Argo CD waits for both databases in every sync |
 | `4-remove.patch` | `orders-g1` is out of Git. The platform's owner confirms its deletion | nobody needs `orders-g1` any more |
 | `back.patch` | instead of 3: undoes the switch, in the right order. `git revert` has the wrong one: it starts `orders-g1` last | what was written to `orders-g2` since the switch is lost |
 
-**To use it,** change these: the names `acme` and `orders`, the image's registry (`registry.example.com/platform`), and in the tenant's document:
+**To use it,** change these: the names `acme` and `orders`, the image's registry (`registry.example.test/platform`), and in the tenant's document:
 
 ```yaml
 grants:

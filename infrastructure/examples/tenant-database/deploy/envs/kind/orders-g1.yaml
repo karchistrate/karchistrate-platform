@@ -11,7 +11,7 @@ metadata:
 spec:
   instances: 1
   enablePDB: false # with one instance it would only block the node
-  imageName: registry.example.com/platform/postgresql:18.4
+  imageName: registry.example.test/platform/postgresql:18.4
   serviceAccountName: orders
   storage: {size: 1Gi}
   resources:

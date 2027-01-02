@@ -190,7 +190,7 @@ def example(folder, crd_file, policies, rendered):
         for patch in patches:
             run("git", "-C", work, "apply", f"{source}/pull-requests/{patch}.patch")
         text = json.dumps(yaml(None, *sorted(glob.glob(f"{work}/deploy/envs/kind/*.yaml"))))
-        states[state] = json.loads(text.replace("registry.example.com/platform", "registry.example.test/platform"))
+        states[state] = json.loads(text)
         for item in states[state]:
             item["metadata"]["namespace"] = "acme-orders"
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
