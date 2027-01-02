@@ -21,6 +21,7 @@
 #       deploy-argo-cd.sh.
 #       Its data, also what was taken out of its document before: buckets on kind, catalogs in Polaris, databases and SQL
 #       users in ClickHouse, indices in OpenSearch, and its organization in Grafana with the dashboards (docs/adr/0017).
+#       On kind also the vault of its secrets, and what local-vaults.sh has saved of it on this machine (docs/adr/0018).
 #
 # To stop a tenant at once, without deleting its data, take away its document and run deploy-argo-cd.sh. Then:
 #   kubectl delete namespace tenant-<tenant>
@@ -32,7 +33,7 @@
 #   kubectl --as="$USER" --as-group=karchistrate:break-glass --as-group=system:masters -n <namespace> delete <kind>/<name>
 #
 # Uses KUBECONFIG and its current context, which it shows. --yes: don't ask (scripts/staging/tenancy-test.sh).
-# Not deleted: on EKS, the files of its catalogs in S3. It says where they are.
+# Not deleted: on EKS, the files of its catalogs in S3, and its secrets in AWS Secrets Manager. It says where they are.
 # Needs kubectl, jq, yq and git.
 # ---------------------------------------------------------------------------
 set -euo pipefail
@@ -273,6 +274,13 @@ delete_data() {
       -l "$TENANT_LABEL=$1" --ignore-not-found | grep -v "^No resources found" || true
   done
 }
+# <tenant>: what local-vaults.sh has saved of its vault. Otherwise a later tenant with this name would get the old secrets.
+forget_vault() {
+  local file dir="${LOCAL_VAULTS_DIR:-$SCRIPT_DIR/../../local_mount/local-vaults}"
+  for file in "$dir/tenant-$1-vault".*.yaml; do
+    [[ ! -e "$file" ]] || { rm -f "$file"; echo "deleted the saved ${file##*/} on this machine"; }
+  done
+}
 delete_each() { while read -r name; do kubectl delete "$name" --ignore-not-found </dev/null; done; }
 
 case "${1:-}:$#" in
@@ -333,7 +341,8 @@ case "${1:-}:$#" in
     tenant="$(kubectl get namespace "$namespace" -o json | jq -r --arg key "$TENANT_LABEL" '.metadata.labels[$key] // ""')"
     [[ -n "$tenant" ]] || die "$namespace isn't a namespace of a tenant."
     [[ "$namespace" != "tenant-$tenant" ]] || die "$namespace has the account of $tenant, which goes last: $0 tenant $tenant"
-    if documents | jq -e --arg namespace "$namespace" 'any(.[].spec.grants.namespaces.names[]; .name == $namespace)' >/dev/null; then
+    if documents | jq -e --arg namespace "$namespace" 'any(.[]; any(.spec.grants.namespaces.names[]; .name == $namespace)
+      or (.spec.grants.secrets and $namespace == "tenant-\(.metadata.name)-vault"))' >/dev/null; then
       die "$namespace is still in the document of $tenant, so it would come back. Take it out, and run deploy-argo-cd.sh first."
     fi
     apps="$(argo get applications.argoproj.io -l "$TENANT_LABEL=$tenant" -o json | jq -r --arg namespace "$namespace" '[.items[] | select(.spec.destination.namespace == $namespace) | .metadata.name] | join(" ")')"
@@ -344,6 +353,7 @@ case "${1:-}:$#" in
     [[ -z "$gate" ]] || echo "  It is an approval gate: requests that wait are gone without an answer, and its policies go last."
     confirm "$namespace"
     delete_namespaces "$namespace"
+    [[ "$namespace" != "tenant-$tenant-vault" ]] || forget_vault "$tenant"
     [[ -z "$gate" ]] || delete_each <<<"$gate"
     echo "Done."
     ;;
@@ -376,6 +386,7 @@ case "${1:-}:$#" in
     [[ -z "$content" ]] || { echo "  in Keycloak, also for the people who have them:"; sed 's/^/      /' <<<"$content"; }
     [[ -z "$(cat "$found"/*)" ]] || { echo "  its data in the products:"; cat "$found"/* | sed 's/^/      /'; }
     rm -rf "$found"
+    secrets="$(kubectl get namespace "tenant-$tenant" --ignore-not-found -o json | jq -r '.metadata.annotations["platform.karchistrate.dev/secrets"] // ""')"
     data="$(data_jobs "$tenant")" indices="$(indices "$tenant" || true)" # before what makes them is gone
     echo "  and its ApplicationSet, project, rights, repository credentials, its account (tenant-$tenant), and last its policies"
     confirm "$tenant"
@@ -384,6 +395,7 @@ case "${1:-}:$#" in
     argo delete applicationsets.argoproj.io "tenant-$tenant" --ignore-not-found --cascade=orphan
     [[ ${#apps[@]} -eq 0 ]] || delete_with_objects "${apps[@]}"
     delete_namespaces ${namespaces[@]+"${namespaces[@]}"}
+    forget_vault "$tenant"
     delete_data "$tenant" "$indices" "$data"
     kubectl get roles,rolebindings -A -l "$TENANT_LABEL=$tenant" -o json \
       | jq -r --arg account "tenant-$tenant" '.items[] | select(.metadata.namespace != $account) | "\(.metadata.namespace) \(.kind) \(.metadata.name)"' \
@@ -394,6 +406,7 @@ case "${1:-}:$#" in
     kubectl delete namespace "tenant-$tenant" --ignore-not-found --timeout="${TIMEOUT}s"
     # They limit the account, so they go after it.
     policies "$tenant" | delete_each
+    [[ -z "$secrets" ]] || echo "Note: its secrets in AWS Secrets Manager are still there, if it had any. Their names begin with $secrets"
     echo "Done."
     ;;
   *) usage ;;

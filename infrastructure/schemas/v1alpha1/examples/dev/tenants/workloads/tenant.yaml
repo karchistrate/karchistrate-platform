@@ -41,6 +41,8 @@ spec:
         - {name: wl-ledger-readers, roles: [wl-ledger-reader]}
       clientSecrets:                # Secret workloads-ledger, next to the client and in wl-ledger
         - {name: ledger, namespaces: [wl-ledger]}
+    secrets:                        # from outside. The operator writes the value, the platform makes the Secret workloads-github
+      - {name: github, namespaces: [wl-platform-mcp]}
     egress:
       origins: ["https://api.github.com"]
     gateway:

@@ -1,7 +1,7 @@
 # What a tenant may deploy: <where>.<API group>.<kind>: <its plural>. The project of the tenant gets the kinds, its
 # account the plurals. What isn't here is refused. Left out on purpose:
-#   Secret, SecretStore            the platform creates a tenant's store (ADR 0014)
-#   ExternalSecret                 comes with that store (step 1.4c). Before, on EKS one could read every secret
+#   Secret                         a value in Git. The grant `secrets` brings them (ADR 0018)
+#   SecretStore, ExternalSecret    the platform makes them for that grant. With its own, a tenant could read every secret on EKS
 #   Namespace, ResourceQuota, LimitRange   the owner's decision, in the tenant document
 #   WorkerPool                     whoever may write one can take over a node
 #   Application, ApplicationSet, AppProject   everything of Argo CD

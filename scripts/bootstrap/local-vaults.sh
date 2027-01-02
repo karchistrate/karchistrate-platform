@@ -10,8 +10,12 @@
 # its old root credentials, a restored Grafana its admin password, restored
 # Keycloak clients their old client secrets, and so on.
 #
-#   snapshot   save every `*-local-vault` Secret (all namespaces) to
-#              $LOCAL_VAULTS_DIR
+# The secrets of tenants (docs/adr/0018) are in a namespace each, tenant-<tenant>-vault, with the label
+# platform.karchistrate.dev/vault. Nobody can generate those again: the operator has typed them.
+#
+#   snapshot   save every `*-local-vault` Secret (all namespaces), and every Secret in
+#              the vault of a tenant, to $LOCAL_VAULTS_DIR. What is saved there and
+#              isn't on the cluster stays: clean-tenant.sh deletes a tenant's
 #   restore    re-create each saved vault Secret that does not exist yet,
 #              waiting (bounded) for its namespace from the Argo CD prereq
 #              waves. Optional namespace arguments restore only those
@@ -19,8 +23,8 @@
 #              keeps the restored values.
 #
 # Each seeder restores its own namespace right after it appears
-# (seed-namespace.sh), and scripts/bootstrap/seed-secrets.sh runs
-# `snapshot` after the seeders. Snapshots are plaintext (like the in-cluster mock vault):
+# (seed-namespace.sh), and scripts/bootstrap/seed-secrets.sh restores the tenants'
+# and runs `snapshot` after the seeders. Snapshots are plaintext (like the in-cluster mock vault):
 # kept under the gitignored local_mount/, directory 0700, files 0600. Delete
 # $LOCAL_VAULTS_DIR to start with fresh credentials (then do not restore
 # databases from backups taken with the old ones).
@@ -50,7 +54,8 @@ command -v yq >/dev/null 2>&1 || { echo "Error: yq is required."; exit 1; }
 
 snapshot() {
   mkdir -p "$DIR"; chmod 700 "$DIR"
-  local n=0 ns name
+  local n=0 ns name vaults
+  vaults="$(kubectl get namespaces -l platform.karchistrate.dev/vault=true -o jsonpath='{range .items[*]}{.metadata.name}{" "}{end}')"
   while read -r ns name; do
     [[ -z "$name" ]] && continue
     ( umask 077
@@ -60,7 +65,7 @@ snapshot() {
             "type": .type, "data": .data}' > "$DIR/$ns.$name.yaml" )
     n=$((n + 1))
   done < <(kubectl get secrets -A -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}' \
-             | awk '$2 ~ /-local-vault$/')
+             | awk -v vaults=" $vaults" '$2 ~ /-local-vault$/ || index(vaults, " " $1 " ")')
   echo "==> local-vaults: saved $n vault Secret(s) to $DIR"
 }
 

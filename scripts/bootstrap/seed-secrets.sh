@@ -87,6 +87,11 @@ for i in ${SEED_PIDS[@]+"${!SEED_PIDS[@]}"}; do
 done
 
 if [[ "$ENVIRONMENT" == "kind" ]]; then
+  # The vaults of the tenants, as the root Application has them (docs/adr/0018): Argo CD has made their namespaces before every product.
+  read -r -a VAULTS <<<"$(kubectl -n argocd get applications.argoproj.io kind-applicationsets --ignore-not-found -o json \
+    | yq -p json '[.spec.source.helm.valuesObject.tenants // [] | .[] | select(.spec.grants.secrets) | "tenant-" + .metadata.name + "-vault"] | join(" ")')"
+  [[ ${#VAULTS[@]} -eq 0 ]] || bash "$REPO_ROOT/scripts/bootstrap/local-vaults.sh" restore "$ENVIRONMENT" "${VAULTS[@]}" \
+    || echo "==> WARNING: restoring the vaults of tenants failed; re-run scripts/bootstrap/local-vaults.sh restore kind ${VAULTS[*]}."
   bash "$REPO_ROOT/scripts/bootstrap/local-vaults.sh" snapshot "$ENVIRONMENT" \
     || echo "==> WARNING: local vault snapshot failed; re-run scripts/bootstrap/local-vaults.sh snapshot."
 fi

@@ -46,6 +46,9 @@ spec:
         domain: {{ $root.Values.settings.domain | quote }}
         registry: {{ $root.Values.settings.registry | quote }}
         snapshots: {{ $snapshots | quote }}
+        {{- if ne $root.Values.environment "kind" }}
+        secretsManager: {region: {{ $root.Values.settings.aws.region }}, prefix: {{ printf "%s/tenants/%s/" $root.Values.settings.namePrefix $tenant.metadata.name | quote }}}
+        {{- end }}
         {{- if and $workerPool (eq $part "delivery") }}
         workerPool:
           {{- toYaml $workerPool | nindent 10 }}
