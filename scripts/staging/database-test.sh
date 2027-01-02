@@ -129,6 +129,9 @@ YAML
 }
 deploy() { # <with|without>
   echo "==> deploy-argo-cd.sh kind, $1 the tenant $T..."
+  # deploy-argo-cd.sh reads the tenant's repo too, for the names of its databases, and can't reach the Git server in the cluster: it gets the same
+  # repo from here.
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$WORK/repos/$T.git.insteadOf" GIT_CONFIG_VALUE_0="https://$GIT_HOST:8443/$T.git" \
   TENANTS_DIR="$WORK/$1" TENANT_REPO_CREDENTIAL_DBTEST="$(cat "$WORK/repos/$T.token" 2>/dev/null || true)" "$DEPLOY" kind >"$WORK/deploy.log" 2>&1 || { tail -30 "$WORK/deploy.log"; exit 1; }
 }
 password() { # <unit>: as the operator of the installation writes it. After a rebuild, local-vaults.sh has brought it back
@@ -179,7 +182,9 @@ cluster() { kubectl -n "$T-$1" get clusters.postgresql.cnpg.io "$2" -o json; } #
 ready() { cluster "$1" "$2" | jq -e '.status.readyInstances == 1' >/dev/null; }
 backed_up() { kubectl -n "$T-$1" get objectstores.barmancloud.cnpg.io "$1" -o json | jq -er --arg name "$2" '.status.serverRecoveryWindow[$name].firstRecoverabilityPoint // empty | "can be restored since \(.)"'; }
 archived() { # <unit> <generation>: what was written until now is in the archive. Without this it takes up to five minutes
-  local wal; wal="$(in_generation "$1" "$2" "SELECT pg_walfile_name(pg_switch_wal())")"
+  local wal
+  in_generation "$1" "$2" "SELECT pg_create_restore_point('database-test')" >/dev/null # without anything new, there would be no file to archive
+  wal="$(in_generation "$1" "$2" "SELECT pg_walfile_name(pg_switch_wal())")"
   await 120 "the archive of $2 has all until now" archive_has "$1" "$2" "$wal"
 }
 archive_has() { [[ ! "$(in_generation "$1" "$2" "SELECT coalesce(last_archived_wal, '') FROM pg_stat_archiver")" < "$3" ]]; }
@@ -367,6 +372,7 @@ case "$ACTION" in
     rm "$(folder stock)/bare.yaml"; push "Without the database that has no backup"
     if [[ -n "$KEEP" ]]; then
       archived orders orders-g2; archived stock stock-g1
+      "$REPO_ROOT/scripts/bootstrap/local-vaults.sh" snapshot kind >/dev/null # the passwords, as after every secret that the operator writes
       echo "The tenant is still there. Make the cluster again, with the same local_mount/, and then: $0 rebuilt $WORK"
     else down; fi ;;
   rebuilt)

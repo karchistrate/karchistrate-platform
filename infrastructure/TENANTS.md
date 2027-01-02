@@ -289,7 +289,7 @@ secrets:
 
 * **The name of the `Cluster` is the generation,** `orders-g1`, and also its folder in the bucket. **Never use a name twice:** not for a restored database, and not after the cluster was made again.
 * **Programs connect to the Service `orders`,** never to `orders-g1-rw`: the next generation has another name. They run with a ServiceAccount of their own.
-* **Nothing else may have the name of a database,** no `Role`, `RoleBinding` or Secret: CloudNativePG makes its own with this name, and then a restore waits without an end.
+* **Nothing else may have the name of a database,** no `Role` and no `RoleBinding`: CloudNativePG makes its own with this name, and then a restore waits without an end.
 * **Backups** are the write-ahead log (WAL) all the time, and a base backup every day. Before the first base backup, nothing can be restored. A change is in the archive after at most 5 minutes.
 * **On EKS** buckets for tenants don't work yet (step D.6).
 
