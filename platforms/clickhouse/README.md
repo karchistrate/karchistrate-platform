@@ -662,13 +662,19 @@ clickhouse client --host clickhouse-native.kind.karchistrate.test --port 443 --s
 
   The Job `clickhouse-people` (chart [`products/clickhouse/people`](../../infrastructure/products/clickhouse/people/)) makes the user, and the cluster the password.
 * **Take a person out of the list,** and the same Job drops the user. If a view runs with its rights, ClickHouse doesn't drop it: the user loses its rights and its sign-in, and the Job's log names the views.
-* **Change a password:** `kubectl -n clickhouse delete secret clickhouse-person-<name>`, then `kubectl -n clickhouse delete job clickhouse-people`. Argo CD makes both again. After a rebuild of the cluster every password is a new one.
-* **The Job fails with `there is an SQL user … already that this job didn't make`:** it changes nobody else's user. If it is the same person's, from the time when people were in `15-people.sql`, drop it. The server's `platform_admin` does that:
+* **Change a password:** delete its Secret, and the cluster makes a new one. Then sync the Application, which runs the Job again. Deleting the Job isn't enough: nothing
+  brings it back before the next sync. After a rebuild of the cluster every password is a new one.
 
   ```bash
-  kubectl -n clickhouse get secret clickhouse-platform-admin -o jsonpath='{.data.password}' | base64 -d \
-    | kubectl -n clickhouse exec -i clickhouse-clickhouse-0-0-0 -c clickhouse-server -- sh -c 'CLICKHOUSE_PASSWORD="$(cat)" clickhouse-client --user platform_admin -q "DROP USER <name>"'
-  kubectl -n clickhouse delete job clickhouse-people
+  kubectl -n clickhouse delete secret clickhouse-person-<name>
+  kubectl -n argocd patch application <env>-clickhouse-people --type merge -p '{"operation":{"sync":{}}}'
+  ```
+* **The Job fails with `there is an SQL user … already that this job didn't make`:** it changes nobody else's user. Everybody else in the list is done. If it is the same person's, from the
+  time when people were in `15-people.sql`, drop it:
+
+  ```bash
+  kubectl -n clickhouse exec clickhouse-clickhouse-0-0-0 -c clickhouse-server -- clickhouse-client -q 'DROP USER <name>'
+  kubectl -n argocd patch application <env>-clickhouse-people --type merge -p '{"operation":{"sync":{}}}'
   ```
 * **Only `/` and `/ping` are routed.** ClickHouse serves `/play` and `/dashboard` without a login.
 * **`http://` gets a 404, and no redirect,** because the client would already have sent the password in plaintext.

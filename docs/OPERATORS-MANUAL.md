@@ -141,14 +141,20 @@ global:
       people: [{name: ann, admin: true}, {name: bob}]   # lower-case letters and digits
 ```
 
-The cluster makes the password. Read it once, give it to the person, and they keep it in a password manager:
+`kubectl -n clickhouse logs job/clickhouse-people` says whom it made, and whom it couldn't. The cluster makes the password. Read it once, give it to the person, and they keep it in a password manager:
 
 ```bash
 kubectl -n clickhouse get secret clickhouse-person-ann -o jsonpath='{.data.password}' | base64 -d; echo
 ```
 
-**Read it again after a rebuild of the cluster,** which makes new passwords, and after you changed one. A change of the settings leaves the passwords of the others as they are. To change one: `kubectl -n clickhouse delete secret clickhouse-person-ann`, and then
-`kubectl -n clickhouse delete job clickhouse-people`. Argo CD makes both again. More: [platforms/clickhouse/README.md §14](../platforms/clickhouse/README.md#14-desktop-sql-clients).
+**Read it again after a rebuild of the cluster,** which makes new passwords, and after you changed one. A change of the settings leaves the passwords of the others as they are. To change one, delete it, and let the Job `clickhouse-people` run again:
+
+```bash
+kubectl -n clickhouse delete secret clickhouse-person-ann
+kubectl -n argocd patch application <env>-clickhouse-people --type merge -p '{"operation":{"sync":{}}}'
+```
+
+More, also if that Job fails: [platforms/clickhouse/README.md §14](../platforms/clickhouse/README.md#14-desktop-sql-clients).
 
 **To let somebody read a tenant's data,** put them into the tenant's group with a role of `grafana.roles`. That is all: this one role gives the sign-in to Grafana and the tenant's data in ClickHouse and Polaris.
 
@@ -261,7 +267,7 @@ Vault. The products on kind do the same on a smaller scale, with their Secret `<
    printf 'token: '; read -rs value; echo; printf %s "$value" | jq -Rs '{token: .}' \
      | aws secretsmanager create-secret --name <namePrefix>/tenants/acme/github --secret-string file:///dev/stdin; unset value
    ```
-3. The copy is there after at most 5 minutes on kind and 15 on EKS. At once: `kubectl -n wl-platform-mcp annotate --overwrite externalsecret acme-github force-sync=$(date +%s)`.
+3. The copy is there after at most 7 minutes, and a changed value after at most 5 on kind and 15 on EKS. At once: `kubectl -n wl-platform-mcp annotate --overwrite externalsecret acme-github force-sync=$(date +%s)`.
 
 **To change a value:** on kind `kubectl -n tenant-acme-vault delete secret github`, then step 2 again. In between, the copies keep the old value. On EKS `aws secretsmanager put-secret-value --secret-id …` instead of `create-secret --name …`.
 A pod that reads the secret only at its start has to be restarted.

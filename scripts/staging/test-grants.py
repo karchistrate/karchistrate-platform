@@ -738,9 +738,11 @@ def personal_users(test, sql, admin, access):
 
     admin("CREATE USER carl IDENTIFIED WITH sha256_password BY 'password-of-carl'")
     passwords(test, carl="another", platform_smoke="another")
-    for what, name in (("somebody else's user with that name is refused, and stays as it is", "carl"), ("and so is one of the platform", "platform_smoke")):
-        said = job({"name": name}, expected=1)
-        test.check(what, f"there is an SQL user {name} already" in said and ann("SELECT 1")[0] and sql(name, f"password-of-{name.replace('_', '-')}", "SELECT 1")[0], said)
+    said = job({"name": "bob"}, {"name": "carl"}, expected=1)
+    test.check("somebody else's user with that name is refused, and stays as it is", "there is an SQL user carl already" in said and sql("carl", "password-of-carl", "SELECT 1")[0], said)
+    test.check("everybody else is done all the same: who left is gone, who came is there", there() == ["bob", "carl"] and sql("bob", "new-password-of-bob", "SELECT 1")[0], (said, there()))
+    said = job({"name": "platform_smoke"}, expected=1)
+    test.check("one of the platform is refused, too", "there is an SQL user platform_smoke already" in said and sql("platform_smoke", "password-of-platform-smoke", "SELECT 1")[0], said)
     admin("DROP USER carl")
     said = job()
     test.check("without people again, nobody is left", there() == [] and "done: 0 people" in said, said)

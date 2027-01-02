@@ -219,7 +219,7 @@ secrets:
   ([OPERATORS-MANUAL.md](../docs/OPERATORS-MANUAL.md#give-a-tenant-a-secret)). Tell the operator which keys it needs. Never put it into a repo or an issue.
 * **The copy** is the Secret `<tenant>-<name>` in each of these namespaces, here `workloads-github`, with the same keys. A pod uses it like any other Secret. The tenant's other namespaces don't get it.
 * **A new value** is in the copy after at most 5 minutes on kind and 15 on EKS. A pod that reads it only at its start has to be restarted.
-* **Until the value is there,** the Secret doesn't exist, and a pod that needs it waits (`CreateContainerConfigError`, or `ContainerCreating` for a volume). Nothing else of the tenant waits for it.
+* **Until the value is there,** the Secret doesn't exist, and a pod that needs it waits (`CreateContainerConfigError`, or `ContainerCreating` for a volume). Nothing else of the tenant waits for it. After that, the copy comes within 7 minutes.
 * **Taken out of the document,** the copy is deleted at once.
 * A tenant can't write a Secret, a `SecretStore` or an `ExternalSecret`: Argo CD says `is not permitted in project`.
 

@@ -102,13 +102,14 @@ def main():
         server = ClickHouse(env["CLICKHOUSE_URL"], env["CLICKHOUSE_USER"], env["CLICKHOUSE_PASSWORD"], env.get("CA_FILE", "/ca/ca.crt"))
         server.wait(int(env.get("WAIT_SECONDS", "300")))
         ours = set(server.run(f"SELECT user_name FROM system.role_grants WHERE granted_role_name = '{MARK}' AND user_name IS NOT NULL FORMAT TabSeparatedRaw"))
-        if others := sorted((set(server.run("SELECT name FROM system.users FORMAT TabSeparatedRaw")) & set(people)) - ours):
-            raise Failed(f"there is an SQL user {', '.join(others)} already that this job didn't make. Nothing was changed. Choose another name in "
-                         "the settings. Or, if it is the same person's from before, drop it and delete this Job: platforms/clickhouse/README.md §14")
+        others = (set(server.run("SELECT name FROM system.users FORMAT TabSeparatedRaw")) & set(people)) - ours
         for name in sorted(ours - set(people)):
             remove(server, name)
-        for name, admin in people.items():
-            ensure(server, name, admin, passwords[name])
+        for name in sorted(set(people) - others):
+            ensure(server, name, people[name], passwords[name])
+        if others: # last, so that nobody who left the list keeps the access because of this
+            raise Failed(f"there is an SQL user {', '.join(sorted(others))} already that this job didn't make. It is as it was, and everybody else is "
+                         "done. Choose another name in the settings. Or, if it is the same person's from before, drop it: platforms/clickhouse/README.md §14")
     except (Failed, OSError) as error:
         log(f"FAILED: {error}")
         return 1
