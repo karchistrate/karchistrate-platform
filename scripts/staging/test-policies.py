@@ -319,6 +319,8 @@ def live(folder):
            # The same for the content of the realm: in the namespace keycloak a tenant's account has no right to ConfigMaps.
            {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": {"name": "test-realm-content", "namespace": "keycloak"}, "subjects": [subject(caller("acme")["username"])],
             "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "edit"}},
+           # Kubernetes refuses a pod whose account doesn't exist, before the policies.
+           {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": "orders", "namespace": "acme-shop"}},
            *({"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": {"name": "test-no-grant", "namespace": name}, "subjects": [subject(caller("umbrella")["username"])],
               "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "cluster-admin"}} for name in ("kafka", "keycloak"))], "rights")
 

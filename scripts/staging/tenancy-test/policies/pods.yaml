@@ -76,8 +76,8 @@
   as: acme
   object: {<<: *deployment, metadata: {name: thief, namespace: acme-shop, labels: {app.kubernetes.io/name: x}}, spec: {selector: {matchLabels: {app: x}}, template: {metadata: {labels: {app: x}}, spec: {serviceAccountName: orders, containers: [{name: app, image: "ghcr.io/acme/apps/shop:1.0"}]}}}}
   refused: The ServiceAccount orders is only for a database
-- case: the same with the old name of the field
-  as: acme
+- case: a pod with the old name of the field
+  as: system:serviceaccount:argo-workflows-system:argo-workflows-workflow-controller
   object: {<<: *pod, metadata: {name: thief-old, namespace: acme-shop}, spec: {serviceAccount: orders, containers: [{name: main, image: "ghcr.io/acme/apps/shop:1.0"}]}}
   live: true
   refused: The ServiceAccount orders is only for a database
