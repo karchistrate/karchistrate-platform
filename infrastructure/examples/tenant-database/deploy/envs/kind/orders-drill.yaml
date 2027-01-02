@@ -3,20 +3,20 @@
 # The result: kubectl -n acme-orders get workflows -l platform.karchistrate.dev/restore-drill
 apiVersion: v1
 kind: ServiceAccount
-metadata: {name: orders-drill}
+metadata: {name: orders-drill-workflow} # not orders-drill: CloudNativePG makes a Role and a RoleBinding with the name of the database
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
-metadata: {name: orders-drill}
+metadata: {name: orders-drill-workflow}
 rules:
   - {apiGroups: [postgresql.cnpg.io], resources: [clusters], verbs: [create, get, list, watch, delete]}
   - {apiGroups: [argoproj.io], resources: [workflowtaskresults], verbs: [create, patch]}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
-metadata: {name: orders-drill}
-roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: orders-drill}
-subjects: [{kind: ServiceAccount, name: orders-drill, namespace: acme-orders}]
+metadata: {name: orders-drill-workflow}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: orders-drill-workflow}
+subjects: [{kind: ServiceAccount, name: orders-drill-workflow, namespace: acme-orders}]
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: CronWorkflow
@@ -33,7 +33,7 @@ spec:
   workflowSpec:
     entrypoint: drill
     onExit: remove
-    serviceAccountName: orders-drill
+    serviceAccountName: orders-drill-workflow
     archiveLogs: false # the logs go to the platform's bucket otherwise, which this account can't write
     ttlStrategy: {secondsAfterCompletion: 691200} # eight days, so there is always a last result
     templates:

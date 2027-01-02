@@ -28,6 +28,7 @@ OK, FAILS = condition("ContinuousArchiving", True), condition("ContinuousArchivi
 CASES = [
     ("just created", TENANT, None, {}, "Progressing", "Waiting for the CloudNativePG operator"),
     ("in its first seconds", TENANT, {"phase": "Setting up primary"}, {}, "Progressing", ""),
+    ("no room for its volume", TENANT, {"conditions": [condition("Initialized", False)]}, {}, "Progressing", "Waiting for the first instance"),
     ("being restored", TENANT, {"phase": "Setting up primary", "conditions": [condition("Ready", False)]}, {}, "Progressing", ""),
     ("runs and archives", TENANT, {"phase": HEALTHY, "readyInstances": 1, "conditions": [OK]}, {}, "Healthy", ""),
     ("archiving fails", TENANT, {"phase": HEALTHY, "readyInstances": 1, "conditions": [condition("ContinuousArchiving", False, "no route to host")]}, {}, "Degraded", "no route to host"),

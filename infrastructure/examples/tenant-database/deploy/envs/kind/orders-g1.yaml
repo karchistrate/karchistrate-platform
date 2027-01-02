@@ -25,6 +25,7 @@ spec:
       secret: {name: acme-orders-db} # username and password, from the grant `secrets`
   plugins:
     - name: barman-cloud.cloudnative-pg.io
+      enabled: true # Kubernetes adds it otherwise, and Argo CD calls the database OutOfSync
       isWALArchiver: true
       parameters: {barmanObjectName: orders}
 ---

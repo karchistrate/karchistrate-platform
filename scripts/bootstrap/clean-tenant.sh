@@ -351,7 +351,8 @@ case "${1:-}:$#" in
     read -r next since <<<"$next"
     retention="$(jq -r '.spec.retentionPolicy // ""' <<<"$object")"
     [[ "$retention" =~ ^([1-9][0-9]*)([dwm])$ ]] || die "the ObjectStore $store has no retentionPolicy: it keeps everything, so these backups stay, too."
-    days=$((BASH_REMATCH[1] * $(case "${BASH_REMATCH[2]}" in d) echo 1 ;; w) echo 7 ;; m) echo 30 ;; esac)))
+    days="${BASH_REMATCH[1]}"
+    case "${BASH_REMATCH[2]}" in w) days=$((days * 7)) ;; m) days=$((days * 30)) ;; esac
     [[ "$since" != - ]] || die "$next has no backup yet. The backups of $old stay."
     jq -en --arg since "$since" --argjson days "$days" 'now - ($since | sub("\\.[0-9]+"; "") | fromdate) >= $days * 86400' >/dev/null \
       || die "$next can be restored only since $since, and not for the whole retention time ($retention). Until then the backups of $old are needed."

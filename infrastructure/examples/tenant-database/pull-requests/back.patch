@@ -1,5 +1,5 @@
 diff --git a/deploy/envs/kind/orders-drill.yaml b/deploy/envs/kind/orders-drill.yaml
-index 9f531f9..f3673ea 100644
+index e365788..8646543 100644
 --- a/deploy/envs/kind/orders-drill.yaml
 +++ b/deploy/envs/kind/orders-drill.yaml
 @@ -78,7 +78,7 @@ spec:
@@ -12,7 +12,7 @@ index 9f531f9..f3673ea 100644
          activeDeadlineSeconds: 600
          archiveLocation: {archiveLogs: false}
 diff --git a/deploy/envs/kind/orders-g1.yaml b/deploy/envs/kind/orders-g1.yaml
-index e301213..d17f22d 100644
+index ca16b2a..1044bb2 100644
 --- a/deploy/envs/kind/orders-g1.yaml
 +++ b/deploy/envs/kind/orders-g1.yaml
 @@ -7,8 +7,7 @@ metadata:
@@ -25,7 +25,7 @@ index e301213..d17f22d 100644
  spec:
    instances: 1
    enablePDB: false # with one instance it would only block the node
-@@ -36,7 +35,6 @@ metadata:
+@@ -37,7 +36,6 @@ metadata:
    labels: {app.kubernetes.io/name: orders}
    annotations: {argocd.argoproj.io/sync-wave: "3"}
  spec:
@@ -34,7 +34,7 @@ index e301213..d17f22d 100644
    immediate: true # without a first base backup, nothing of it can be restored
    backupOwnerReference: cluster
 diff --git a/deploy/envs/kind/orders-g2.yaml b/deploy/envs/kind/orders-g2.yaml
-index ce3d6b8..abcec77 100644
+index 5b0d3fd..ee489a9 100644
 --- a/deploy/envs/kind/orders-g2.yaml
 +++ b/deploy/envs/kind/orders-g2.yaml
 @@ -5,7 +5,8 @@ metadata:
@@ -47,7 +47,7 @@ index ce3d6b8..abcec77 100644
  spec:
    instances: 1
    enablePDB: false
-@@ -41,6 +42,7 @@ metadata:
+@@ -44,6 +45,7 @@ metadata:
    labels: {app.kubernetes.io/name: orders}
    annotations: {argocd.argoproj.io/sync-wave: "3"}
  spec:

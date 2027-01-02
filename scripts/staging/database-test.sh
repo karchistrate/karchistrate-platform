@@ -157,6 +157,7 @@ spec:
         - {name: PGUSER, valueFrom: {secretKeyRef: {name: $T-$1-db, key: username}}}
         - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: $T-$1-db, key: password}}}
       resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+      securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, capabilities: {drop: [ALL]}, seccompProfile: {type: RuntimeDefault}}
       volumeMounts: [{name: ca, mountPath: /ca}]
   volumes: [{name: ca, secret: {secretName: $1-tls, items: [{key: ca.crt, path: ca.crt}]}}]
 YAML
@@ -168,11 +169,11 @@ in_generation() { kubectl -n "$T-$1" exec "$2-1" -c postgres -- psql -v ON_ERROR
 health() { argo get applications.argoproj.io "$T-$1" -o json | jq -r '.status.health.status // "none"'; }
 healthy() { [[ "$(health "$1")" == "$2" ]]; } # <unit> <health>
 says() { argo get applications.argoproj.io "$T-$1" -o json | jq -r '[.status.operationState.message, .status.operationState.syncResult.resources[]?.message, .status.conditions[]?.message] | .[] | select(.)'; }
-# <unit>: Argo CD has deployed the last commit, all of it.
+# <unit>: Argo CD has deployed the last commit, all of it, and sees no difference to Git.
 synced() {
   argo get applications.argoproj.io "$T-$1" -o json | jq -er --arg commit "$(git -C "$WORK/$T" rev-parse HEAD)" \
-    '.status.operationState | select(.phase == "Succeeded" and .syncResult.revision == $commit) | .message' \
-    || { argo annotate --overwrite applications.argoproj.io "$T-$1" argocd.argoproj.io/refresh=normal >/dev/null; says "$1"; return 1; }
+    '.status | select(.sync.status == "Synced" and .operationState.phase == "Succeeded" and .operationState.syncResult.revision == $commit) | .operationState.message' \
+    || { argo get applications.argoproj.io "$T-$1" -o json | jq -r '.status.resources[]? | select(.status != "Synced") | "\(.kind) \(.name) is \(.status)"'; argo annotate --overwrite applications.argoproj.io "$T-$1" argocd.argoproj.io/refresh=normal >/dev/null; says "$1"; return 1; }
 }
 cluster() { kubectl -n "$T-$1" get clusters.postgresql.cnpg.io "$2" -o json; } # <unit> <generation>
 ready() { cluster "$1" "$2" | jq -e '.status.readyInstances == 1' >/dev/null; }
@@ -185,7 +186,7 @@ archive_has() { [[ ! "$(in_generation "$1" "$2" "SELECT coalesce(last_archived_w
 selected() { kubectl -n "$T-$1" get service "$1" -o json | jq -r '.spec.selector["cnpg.io/cluster"]'; }
 # A program with a connection that stays open, and that comes back when it ends.
 writer() { # <unit>
-  kubectl -n "$T-$1" exec shop -- bash -c 'pkill -f [w]riter-loop; nohup bash -c ": writer-loop; while :; do while :; do echo \"INSERT INTO writes DEFAULT VALUES;\"; sleep 0.2; done | psql -v ON_ERROR_STOP=1 -q; sleep 0.3; done" >/tmp/writer.log 2>&1 &'
+  kubectl -n "$T-$1" exec shop -- bash -c 'nohup bash -c "while :; do while :; do echo \"INSERT INTO writes DEFAULT VALUES;\"; sleep 0.2; done | psql -v ON_ERROR_STOP=1 -q; sleep 0.3; done" >/tmp/writer.log 2>&1 &'
 }
 writes() { in_generation "$1" "$2" "SELECT count(*) FROM writes WHERE at > now() - interval '5 seconds'"; }
 writing() { [[ "$(writes "$1" "$2")" -gt 0 ]]; }

@@ -1,9 +1,9 @@
 diff --git a/deploy/envs/kind/orders-g2.yaml b/deploy/envs/kind/orders-g2.yaml
 new file mode 100644
-index 0000000..39ae1f0
+index 0000000..fe23351
 --- /dev/null
 +++ b/deploy/envs/kind/orders-g2.yaml
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,52 @@
 +# Restored from orders-g1 to just before the mistake. orders-g1 isn't touched.
 +apiVersion: postgresql.cnpg.io/v1
 +kind: Cluster
@@ -34,9 +34,12 @@ index 0000000..39ae1f0
 +    - name: orders-g1
 +      plugin:
 +        name: barman-cloud.cloudnative-pg.io
++        enabled: true
++        isWALArchiver: false
 +        parameters: {barmanObjectName: orders, serverName: orders-g1}
 +  plugins:
 +    - name: barman-cloud.cloudnative-pg.io
++      enabled: true # Kubernetes adds it otherwise, and Argo CD calls the database OutOfSync
 +      isWALArchiver: true
 +      parameters: {barmanObjectName: orders}
 +---

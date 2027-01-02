@@ -1,6 +1,6 @@
 diff --git a/deploy/envs/kind/orders-g1.yaml b/deploy/envs/kind/orders-g1.yaml
 deleted file mode 100644
-index 4754f40..0000000
+index 55403d3..0000000
 --- a/deploy/envs/kind/orders-g1.yaml
 +++ /dev/null
 @@ -1,46 +0,0 @@
@@ -14,8 +14,7 @@ index 4754f40..0000000
 -  annotations:
 -    # The last wave, for which Argo CD doesn't wait. A database that fails, or one that is being restored, would hold up everything after it.
 -    argocd.argoproj.io/sync-wave: "3" # the last wave: Argo CD would wait for a sleeping one without an end
--    cnpg.io/hibernation: "on"
--    cnpg.io/fencedInstances: '["*"]'
+-    cnpg.io/hibernation: "on" # instead of fencedInstances: a fenced one never falls asleep
 -spec:
 -  instances: 1
 -  enablePDB: false # with one instance it would only block the node
@@ -33,6 +32,7 @@ index 4754f40..0000000
 -      secret: {name: acme-orders-db} # username and password, from the grant `secrets`
 -  plugins:
 -    - name: barman-cloud.cloudnative-pg.io
+-      enabled: true # Kubernetes adds it otherwise, and Argo CD calls the database OutOfSync
 -      isWALArchiver: true
 -      parameters: {barmanObjectName: orders}
 ----

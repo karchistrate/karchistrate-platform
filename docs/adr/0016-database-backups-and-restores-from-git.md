@@ -194,6 +194,9 @@ The decision stands. This is what the build has added to it or made more precise
 * **Certificates:** a tenant may have an `Issuer` (`selfSigned` or `ca`) and `Certificate`s from it. Not from the platform's issuer: it would make one for any name.
 * **The databases are in the last wave.** Only during a switch the new one is in wave 0 and the old one in wave 1, before the Service. So a restore that takes an hour, or a database that fails, holds up nothing else.
 * **Argo CD waits until the old database has really stopped.** The health rule calls a fenced one *Healthy* only when no instance is ready any more, and *Progressing* before that. So the Service never moves while the old one still takes writes.
+* **A fenced database never falls asleep.** CloudNativePG 1.30 first waits until its pod is ready, and a fenced one never is. So the pull request that puts the old database to sleep also takes the fence away. It then runs once more for about half a
+  minute, while the Service leads to the new one.
+* **No object may have the name of a database.** CloudNativePG makes a Role and a RoleBinding with it. The drill's workflow had a Role with the same name at first, and the restore waited without an end.
 * **The way back is a pull request of its own.** `git revert` of the switch has the wrong order: the old database would be in the last wave, and the Service would lead to one that is still stopped.
 * **The check for databases without backups** is a job every hour in `cnpg-system`. It looks at the platform's and the tenants', and at the last restore drill. It is the alert for the platform's own databases, where *Degraded* would stop the rollout.
 * **The check for names that were used before** only names them, on kind at the beginning of `deploy-argo-cd.sh`. It doesn't stop the deployment: one tenant would keep all others out.

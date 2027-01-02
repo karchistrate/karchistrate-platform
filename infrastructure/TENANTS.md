@@ -289,6 +289,7 @@ secrets:
 
 * **The name of the `Cluster` is the generation,** `orders-g1`, and also its folder in the bucket. **Never use a name twice:** not for a restored database, and not after the cluster was made again.
 * **Programs connect to the Service `orders`,** never to `orders-g1-rw`: the next generation has another name. They run with a ServiceAccount of their own.
+* **Nothing else may have the name of a database,** no `Role`, `RoleBinding` or Secret: CloudNativePG makes its own with this name, and then a restore waits without an end.
 * **Backups** are the write-ahead log (WAL) all the time, and a base backup every day. Before the first base backup, nothing can be restored. A change is in the archive after at most 5 minutes.
 * **On EKS** buckets for tenants don't work yet (step D.6).
 
@@ -314,7 +315,8 @@ Three pull requests in the tenant's repo, with a look at the database after each
    * it has its first backup: `kubectl -n acme-orders get backups`
 2. **Switch** (`2-switch.patch`). `orders-g1` stops, and then the Service leads to `orders-g2`. Programs lose their connections and have to connect again. **What was written to `orders-g1` after the `targetTime` isn't in `orders-g2`.**
    It also works if `orders-g1` is broken or can't archive any more.
-3. **Sleep** (`3-sleep.patch`), as soon as the programs work. `orders-g1` keeps its volume and uses no CPU and no memory. The unit then shows *Suspended*.
+3. **Sleep** (`3-sleep.patch`), as soon as the programs work. `orders-g1` keeps its volume and uses no CPU and no memory. The unit then shows *Suspended*. The fence (`fencedInstances`) has to go in the same pull request, because a fenced
+   database never falls asleep. So `orders-g1` starts once more for about half a minute, and no program notices: the Service leads to `orders-g2`.
 4. **Remove** (`4-remove.patch`), days later. Argo CD is refused, and the platform's owner confirms it: [Deleting a database](#deleting-a-database). Then the same for its backups.
 
 **Back to the old one,** instead of step 3: `back.patch`. What was written to `orders-g2` is lost. Don't use `git revert`: it would start `orders-g1` last, after the Service has changed.

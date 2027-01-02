@@ -258,6 +258,13 @@ argo-cd:
             end
             return hs
           end
+          -- Without a phase CloudNativePG has only begun, or can't begin: for example, the quota has no room for its volume. Unknown would
+          -- hide another database of the same Application that is Degraded.
+          if (obj.status.phase or "") == "" then
+            hs.status = "Progressing"
+            hs.message = "Waiting for the first instance"
+            return hs
+          end
           hs.status = cnpgStatus[obj.status.phase] or "Unknown"
           hs.message = obj.status.phaseReason
           if archiving then
