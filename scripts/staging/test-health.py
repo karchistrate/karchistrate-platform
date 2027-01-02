@@ -15,7 +15,7 @@ import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 TENANT, PLATFORM = "acme-orders", "kind-keycloak-db"
-HEALTHY, EMPTY = "Cluster in healthy state", "unexpected failure invoking barman-cloud-wal-archive: exit status 1. Expected empty archive"
+HEALTHY, EMPTY = "Cluster in healthy state", "rpc error: code = Unknown desc = unexpected failure invoking barman-cloud-wal-archive: exit status 1"
 FENCED = {"cnpg.io/fencedInstances": '["*"]'}
 
 
@@ -32,8 +32,8 @@ CASES = [
     ("being restored", TENANT, {"phase": "Setting up primary", "conditions": [condition("Ready", False)]}, {}, "Progressing", ""),
     ("runs and archives", TENANT, {"phase": HEALTHY, "readyInstances": 1, "conditions": [OK]}, {}, "Healthy", ""),
     ("archiving fails", TENANT, {"phase": HEALTHY, "readyInstances": 1, "conditions": [condition("ContinuousArchiving", False, "no route to host")]}, {}, "Degraded", "no route to host"),
-    ("empty after a rebuild of the cluster", TENANT, {"phase": HEALTHY, "readyInstances": 1, "conditions": [FAILS]}, {}, "Degraded", "this one isn't that database"),
-    ("the same, of the platform", PLATFORM, {"phase": HEALTHY, "readyInstances": 1, "conditions": [FAILS]}, {}, "Healthy", "Expected empty archive"),
+    ("empty after a rebuild of the cluster", TENANT, {"phase": HEALTHY, "readyInstances": 1, "conditions": [FAILS]}, {}, "Degraded", "another database had this name before"),
+    ("the same, of the platform", PLATFORM, {"phase": HEALTHY, "readyInstances": 1, "conditions": [FAILS]}, {}, "Healthy", "another database had this name before"),
     ("a tenant whose name begins like an environment", "kindred-orders", {"phase": HEALTHY, "readyInstances": 1, "conditions": [FAILS]}, {}, "Degraded", ""),
     ("fenced, Postgres still runs", TENANT, {"phase": HEALTHY, "readyInstances": 1, "conditions": [OK]}, FENCED, "Progressing", "waiting until Postgres has stopped"),
     ("fenced and stopped", TENANT, {"phase": "Waiting for the instances to become active", "conditions": [OK]}, FENCED, "Healthy", "Postgres is stopped"),

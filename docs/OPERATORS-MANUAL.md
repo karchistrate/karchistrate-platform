@@ -352,7 +352,7 @@ Every hour the job `database-backups` in `cnpg-system` looks at all databases. I
 | What it says | What it is, and what to do |
 | --- | --- |
 | `has no backup` | nobody has set one up. Set it up, or write down why it needs none: the annotation `platform.karchistrate.dev/no-backup: "<reason>"` |
-| `can't archive`, with `Expected empty archive` | its name was used before, for example before the cluster was rebuilt. It is **probably empty, and the data is in the old folder**. Don't delete the folder. The tenant makes the pull request of *When the cluster was made again* |
+| `can't archive`, and the log of the container `plugin-barman-cloud` says `Expected empty archive` | its name was used before, for example before the cluster was rebuilt. It is **probably empty, and the data is in the old folder**. Don't delete the folder. The tenant makes the pull request of *When the cluster was made again* |
 | `can't archive`, for another reason | the bucket can't be reached, or its rights are missing: `kubectl -n <namespace> logs <database>-1 -c plugin-barman-cloud`. The changes stay in the database's volume until it works again, and can fill it |
 | `has no ScheduledBackup`, `has no base backup`, `has no new base backup since …` | `kubectl -n <namespace> get backups,scheduledbackups`, and look at the last one that failed |
 | `the last restore drill …` failed, or is too old | **the backup may be useless.** `kubectl -n <namespace> get workflows -l platform.karchistrate.dev/restore-drill`, then the message of the step that failed |

@@ -243,8 +243,9 @@ argo-cd:
             end
             if c.type == "ContinuousArchiving" and c.status == "False" then
               archiving = "Archiving fails, so what is written now has no backup: " .. (c.message or "")
-              if string.find(c.message or "", "Expected empty archive", 1, true) then
-                archiving = archiving .. ". Another database had this name before. Its backups are safe, and this one isn't that database: take the next name (infrastructure/TENANTS.md)"
+              -- Barman says "Expected empty archive" only in its log. What comes here is its exit code: 1 is a refused check, 2 the network.
+              if string.find(c.message or "", "exit status 1$") then
+                archiving = archiving .. ". If the log of its container plugin-barman-cloud says `Expected empty archive`, another database had this name before. Its backups are safe, and this one is a new, empty database: take the next name (infrastructure/TENANTS.md)"
               end
             end
           end

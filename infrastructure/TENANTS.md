@@ -330,7 +330,7 @@ The bucket outlives the cluster, and Git still says `orders-g1`. That name has a
 
 | How that generation began | What you see |
 | --- | --- |
-| with `initdb` | the database runs, but it is **empty**. It can't archive (`Expected empty archive`), so the unit is *Degraded*, with the text "Another database had this name before" |
+| with `initdb` | the database runs, but it is **empty**. It can't archive, so the unit is *Degraded*. The reason is in the log of its container `plugin-barman-cloud`: `Expected empty archive` |
 | with `recovery` | it doesn't start. The unit stays *Progressing*, with "Setting up primary" |
 
 The old backups are safe in both cases. On kind, `deploy-argo-cd.sh` names these databases before it deploys the tenants, and so does this command, on EKS too:

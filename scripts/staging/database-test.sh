@@ -324,10 +324,12 @@ rebuilt() {
   has "and the one that would be restored again" "$said" "$T-orders/orders-g2 was used before"
   await 400 "stock-g1 runs" ready stock stock-g1
   await 300 "and Argo CD shows that it isn't the old one: Degraded" healthy stock Degraded
-  has "why" "$(cluster stock stock-g1 | jq -r '.status.conditions[] | select(.type == "ContinuousArchiving") | .message')" "Expected empty archive"
+  # Argo CD's text and that of the hourly check say where to look (test-health.py): both depend on this message, and on that line of the log.
+  has "what CloudNativePG says about it" "$(cluster stock stock-g1 | jq -r '.status.conditions[] | select(.type == "ContinuousArchiving") | .message')" "exit status 1$"
+  has "and Barman, in its log" "$(kubectl -n "$T-stock" logs stock-g1-1 -c plugin-barman-cloud | jq -rR 'fromjson? | .msg')" "Expected empty archive"
   is "it is empty" "$(in_generation stock stock-g1 "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")" 0
   if ! ready orders orders-g2 && ! healthy orders Healthy; then ok "orders-g2, which began with a restore, doesn't run: $(cluster orders orders-g2 | jq -r .status.phase), and the unit is $(health orders)"; else bad "orders-g2 runs"; fi
-  backup_check "the check of all databases names it, too" "WRONG $T-stock/stock-g1 can't archive: .*Expected empty archive"
+  backup_check "the check of all databases names it, too" "WRONG $T-stock/stock-g1 can't archive: .*another database had this name before"
 
   echo "--- restored from what it had before, away from a database whose archiving fails"
   shop stock

@@ -19,6 +19,9 @@ PLUGIN = "barman-cloud.cloudnative-pg.io"
 NEW = datetime.timedelta(hours=float(os.environ.get("NEW_HOURS", "2")))  # until then it may have no backup yet
 BACKUP_AGE = datetime.timedelta(hours=float(os.environ.get("BACKUP_AGE_HOURS", "50")))  # daily, and one may be missing
 DRILL_AGE = datetime.timedelta(days=float(os.environ.get("DRILL_AGE_DAYS", "9")))  # weekly
+# Barman says it only in its log. What CloudNativePG shows is the exit code: 1 is a refused check, 2 the network.
+NAME_USED = (". If the log of its container plugin-barman-cloud says `Expected empty archive`, another database had this name before, and this one is empty"
+             " (infrastructure/TENANTS.md)")
 
 
 def when(text):
@@ -67,7 +70,7 @@ def database(cluster, schedules, stores, backups, now):
         return []
     if archive(cluster) is None:
         return [f"has no backup. If it needs none, say why with the annotation {KEY}no-backup"]
-    wrong = [f"can't archive: {condition.get('message', '')}" for condition in (cluster.get("status") or {}).get("conditions") or []
+    wrong = [f"can't archive: {condition.get('message', '')}{NAME_USED if condition.get('message', '').endswith('exit status 1') else ''}" for condition in (cluster.get("status") or {}).get("conditions") or []
              if condition["type"] == "ContinuousArchiving" and condition["status"] == "False"]
     if age < NEW:
         return wrong

@@ -13,10 +13,10 @@ STORE = {"metadata": {"namespace": "acme", "name": "orders"}, "status": {"server
 SCHEDULE = {"metadata": {"namespace": "acme", "name": "orders-g1"}, "spec": {"cluster": {"name": "orders-g1"}}}
 
 
-def cluster(created=OLD, archives=True, annotations=None, labels=None, archiving="True", **parameters):
+def cluster(created=OLD, archives=True, annotations=None, labels=None, archiving="True", message="no route to host", **parameters):
     plugins = [{"name": check.PLUGIN, "isWALArchiver": True, "parameters": {"barmanObjectName": "orders", **parameters}}] if archives else []
     return {"metadata": {"namespace": "acme", "name": "orders-g1", "creationTimestamp": created, "annotations": annotations, "labels": labels}, "spec": {"plugins": plugins},
-            "status": {"conditions": [{"type": "ContinuousArchiving", "status": archiving, "message": "Expected empty archive"}]}}
+            "status": {"conditions": [{"type": "ContinuousArchiving", "status": archiving, "message": message}]}}
 
 
 def cron(created=OLD):
@@ -52,7 +52,9 @@ class Databases(unittest.TestCase):
         self.expect(wrong(cluster(archives=False, annotations={check.KEY + "no-backup": "only a cache"})))
 
     def test_archiving_fails_also_when_new(self):
-        self.expect(wrong(cluster(created="2027-01-20T11:50:00Z", archiving="False"), schedules=(), stores=()), "can't archive: Expected empty archive")
+        self.expect(wrong(cluster(created="2027-01-20T11:50:00Z", archiving="False"), schedules=(), stores=()), "can't archive: no route to host")
+        refused = "unexpected failure invoking barman-cloud-wal-archive: exit status 1"  # what CloudNativePG 1.30 says
+        self.expect(wrong(cluster(created="2027-01-20T11:50:00Z", archiving="False", message=refused), schedules=(), stores=()), "another database had this name before")
 
     def test_new_one_has_time(self):
         self.expect(wrong(cluster(created="2027-01-20T11:00:00Z"), schedules=(), stores=()))

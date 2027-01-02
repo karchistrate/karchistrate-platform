@@ -196,6 +196,7 @@ The decision stands. This is what the build has added to it or made more precise
 * **Argo CD waits until the old database has really stopped.** The health rule calls a fenced one *Healthy* only when no instance is ready any more, and *Progressing* before that. So the Service never moves while the old one still takes writes.
 * **A fenced database never falls asleep.** CloudNativePG 1.30 first waits until its pod is ready, and a fenced one never is. So the pull request that puts the old database to sleep also takes the fence away. It then runs once more for about half a
   minute, while the Service leads to the new one.
+* **CloudNativePG doesn't show why the archive is refused,** only `exit status 1`. `Expected empty archive` is in the log of the container `plugin-barman-cloud`. Argo CD and the hourly check say to look there.
 * **No object may have the name of a database.** CloudNativePG makes a Role and a RoleBinding with it. The drill's workflow had a Role with the same name at first, and the restore waited without an end.
 * **The way back is a pull request of its own.** `git revert` of the switch has the wrong order: the old database would be in the last wave, and the Service would lead to one that is still stopped.
 * **The check for databases without backups** is a job every hour in `cnpg-system`. It looks at the platform's and the tenants', and at the last restore drill. It is the alert for the platform's own databases, where *Degraded* would stop the rollout.
