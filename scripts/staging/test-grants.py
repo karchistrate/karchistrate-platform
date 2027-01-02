@@ -450,7 +450,10 @@ def polaris(test):
 def opensearch(test):
     tls = test.certificate("kubernetes.default.svc")
     _, token = service_accounts(test, tls, "kubernetes.default.svc")
-    port = test.start("opensearch", IMAGES["opensearch"], "-e", "discovery.type=single-node", "-e", "OPENSEARCH_JAVA_OPTS=-Xms768m -Xmx768m", "-e", "OPENSEARCH_INITIAL_ADMIN_PASSWORD=Grants-test-1!",
+    # Which indices a document makes by itself, as on kind.
+    with open("infrastructure/environments/kind/opensearch/cluster-values.yaml", encoding="utf-8") as file:
+        automatic = re.search(r'^ *action\.auto_create_index: "(.+)"$', file.read(), re.M)[1]
+    port = test.start("opensearch", IMAGES["opensearch"], "-e", "discovery.type=single-node", "-e", f"action.auto_create_index={automatic}", "-e", "OPENSEARCH_JAVA_OPTS=-Xms768m -Xmx768m", "-e", "OPENSEARCH_INITIAL_ADMIN_PASSWORD=Grants-test-1!",
                       "-e", "DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI=true", "-v", f"{tls}/ca.crt:/usr/share/opensearch/config/kube-root-ca/ca.crt:ro", port=9200)
     url = f"https://127.0.0.1:{port}"
     until("OpenSearch", lambda: http("GET", url, ca=False, timeout=3)[0] == 401, 120)
@@ -481,7 +484,7 @@ def opensearch(test):
     got = [ask(writer, "PUT", "tt-a-notes", {"mappings": {"properties": {"x": {"type": "keyword"}}}}), ask(writer, "POST", "tt-a-notes/_doc/1?refresh=true", {"x": "y"}),
            ask(writer, "PUT", "tt-a-notes/_mapping", {"properties": {"y": {"type": "keyword"}}}), ask(writer, "POST", "tt-a-new/_doc?refresh=true", {"x": "y"}), ask(writer, "GET", "tt-a-notes/_search"),
            ask(writer, "POST", "tt-a-notes/_bulk", None), ask(writer, "PUT", "tt-a-notes/_settings", {"index": {"refresh_interval": "5s"}})]
-    test.check("its ServiceAccount makes indices, writes and searches", got[:5] == [200, 201, 200, 201, 200] and got[5] == 400 and got[6] == 200, got)
+    test.check("its ServiceAccount makes an index, writes and searches, and a document alone makes no index", got[:5] == [200, 201, 200, 404, 200] and got[5] == 400 and got[6] == 200, got)
     got = [ask(reader, "GET", "tt-a-notes/_search"), ask(reader, "GET", "tt-a-notes/_doc/1"), ask(reader, "GET", "tt-a-notes/_mapping"), ask(reader, "GET", "tt-a-*/_count")]
     test.check("the one that reads reads", got == [200] * 4, got)
     got = [ask(reader, "POST", "tt-a-notes/_doc", {"x": "z"}), ask(reader, "PUT", "tt-a-more"), ask(reader, "DELETE", "tt-a-notes"), ask(reader, "DELETE", "tt-a-notes/_doc/1")]
@@ -501,8 +504,8 @@ def opensearch(test):
     deploy(doc_a, doc_b)
     got = [ask(writer, "GET", "tt-a-notes/_search"), ask(writer, "POST", "tt-a-notes/_doc", {"x": "z"}), ask(reader, "GET", "tt-a-notes/_search")]
     test.check("out of the document: they get nothing any more", got == [403] * 3, got)
-    got = [ask("tt-a-other/new", "GET", "tt-a-notes/_doc/1"), ask(other, "POST", "tt-b-notes/_doc", {"x": "y"})]
-    test.check("the index is still there for the next one, and the other tenant goes on working", got == [200, 201], got)
+    got = [ask("tt-a-other/new", "GET", "tt-a-notes/_doc/1"), ask(other, "PUT", "tt-b-notes"), ask(other, "POST", "tt-b-notes/_doc", {"x": "y"})]
+    test.check("the index is still there for the next one, and the other tenant goes on working", got == [200, 200, 201], got)
     got = [ask("tt-a-other/new", "DELETE", "tt-a-notes"), ask("tt-a-other/new", "DELETE", "tt-a-*"), ask("tt-a-other/new", "DELETE", "*")]
     test.check("it deletes its own indices, and no others", got[0] == 200 and got[2] == 403 and ask(other, "GET", "tt-b-notes/_search") == 200, got)
     deploy(document(A, "tt-a-"), document(B, "tt-b-"))

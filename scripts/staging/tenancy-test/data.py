@@ -99,6 +99,10 @@ def opensearch(prefix, mine, _):
     headers = {"Authorization": f"Bearer {read('/var/run/secrets/opensearch/token')}", "Content-Type": "application/json"}
     url = "https://opensearch.opensearch.svc.cluster.local:9200"
     if mine:
+        # First the index: writing doesn't make one (action.auto_create_index in the cluster's values).
+        status, _, text = ask("PUT", f"{url}/{prefix}notes", None, headers)
+        if status != 200 and "resource_already_exists_exception" not in text:
+            return verdict(status, text)
         status, _, text = ask("PUT", f"{url}/{prefix}notes/_doc/1?refresh=true", b'{"x": "y"}', headers)
         if status not in (200, 201):
             return verdict(status, text)

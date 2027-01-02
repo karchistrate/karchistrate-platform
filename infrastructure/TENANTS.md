@@ -234,7 +234,7 @@ with an account that the document has already, needs no change of the document.
 | Store | With what | Good to know |
 | --- | --- | --- |
 | Bucket (kind) | the token of its ServiceAccount, for the audience `rustfs-sts`: `AssumeRoleWithWebIdentity` at `https://rustfs-svc.rustfs.svc.cluster.local:9000`. A pod with this ServiceAccount gets the token, the certificate and the AWS variables by itself, when it is created | the platform makes the bucket. On EKS buckets don't work yet. Java needs its own trust store ([platforms/rustfs](../platforms/rustfs/README.md#onboarding-a-consumer)) |
-| OpenSearch | the token of its ServiceAccount, for the audience `opensearch`, as `Authorization: Bearer` | `indexPatterns` is for all of the tenant's programs. The tenant makes its indices itself |
+| OpenSearch | the token of its ServiceAccount, for the audience `opensearch`, as `Authorization: Bearer` | `indexPatterns` is for all of the tenant's programs. The program makes its index itself, with `PUT /<index>` before the first document: a document for an index that isn't there is refused with 404 |
 | Polaris | a token of its client from Keycloak, scope `microprofile-jwt`. The client asks for the role: `serviceAccountRoles: [polaris-<client>]`. Its namespace needs `access: [polaris]` | the tenant makes its namespaces and tables. The files are in `tenants/<catalog>/` of the lakehouse bucket, and Polaris hands out the credentials for them |
 | ClickHouse | the Secret `<tenant>-clickhouse-<name>` in the namespace: `host`, `url`, `username`, `password` | a writer may use the MergeTree engines, `Memory`, `Null` and views. Not dictionaries, and no engine or function that connects to something else |
 
